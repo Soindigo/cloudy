@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"slices"
 	"time"
@@ -196,6 +198,48 @@ func (a *app) playGrey(tracks []music.Track, i int, play func(music.Track)) {
 			a.say("unplayable", "这首歌暂无版权")
 			return
 		}
-		a.say("unplayable", "这首歌需要 VIP 才能播放")
+		a.playIfStreams(req, song, play)
 	})
+}
+
+// streamProbe asks the source for where song plays from; tests replace it.
+var streamProbe = func(ctx context.Context, song music.Track, quality string) (*music.Stream, error) {
+	return sources.Stream(ctx, song.Ref(), quality)
+}
+
+// playIfStreams plays song, which its privilege says needs VIP, if the
+// source gives where the whole of it plays from all the same: the official
+// client plays the VIP songs of the daily picks to a listener without one
+// (#502), which their privilege does not show. Otherwise a toast says why.
+func (a *app) playIfStreams(req playRequest, song music.Track, play func(music.Track)) {
+	if a.profile == nil {
+		a.say("unplayable", vipToast(nil, nil))
+		return
+	}
+	quality := a.qualityFor(song.Source)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		st, err := streamProbe(ctx, song, quality)
+		a.post(func() {
+			if !a.acceptPlay(req) {
+				return
+			}
+			if toast := vipToast(st, err); toast != "" {
+				a.say("unplayable", toast)
+				return
+			}
+			song.Unavailable = false
+			play(song)
+		})
+	}()
+}
+
+// vipToast is what a toast says of a VIP song the source gave st for, or
+// err: "" when it plays whole all the same.
+func vipToast(st *music.Stream, err error) string {
+	if err == nil && st != nil && st.URL != "" {
+		return ""
+	}
+	return cmp.Or(refusal(err), "这首歌需要 VIP 才能播放")
 }
