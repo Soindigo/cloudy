@@ -22,7 +22,7 @@ func TestGreyVIPSongAsksForItsStream(t *testing.T) {
 
 	a := newTestApp()
 	a.profile = &music.Account{ID: "1"}
-	a.playIfStreams(playRequest{a.playGen, a.pl.Choice(), a.accountGen}, vip, func(music.Track) {})
+	a.playIfStreams(playRequest{a.playGen, a.pl.Choice(), a.accountGen}, a.greyPress, vip, func(music.Track) {})
 	if ref := wait(t, asked, "the stream"); ref != vip.Ref() {
 		t.Fatalf("asked for %v", ref)
 	}
@@ -36,17 +36,17 @@ func TestGreyVIPSongAsksForItsStream(t *testing.T) {
 }
 
 // Each grey song pressed takes the place of the one before it: pressed
-// one after the other, the last plays (review).
-func TestGreyProbeTakesThePlaceOfTheOneBefore(t *testing.T) {
-	streamProbe = func(context.Context, music.Track, string) (*music.Stream, error) { return nil, music.ErrUnavailable }
-	defer func(old func(context.Context, music.Track, string) (*music.Stream, error)) { streamProbe = old }(streamProbe)
+// one after the other, the last plays, whichever answer comes first; and
+// what still loads is not dropped for a grey song (review).
+func TestGreyPressTakesThePlaceOfTheOneBefore(t *testing.T) {
 	a := newTestApp()
-	a.profile = &music.Account{ID: "1"}
-	first := playRequest{a.playGen, a.pl.Choice(), a.accountGen}
-	a.playIfStreams(first, fixtureTrack(7, music.Track{}), func(music.Track) {})
-	a.playIfStreams(playRequest{a.playGen, a.pl.Choice(), a.accountGen}, fixtureTrack(8, music.Track{}), func(music.Track) {})
-	if a.playGen != first.gen+2 {
-		t.Fatalf("play requests went %d → %d", first.gen, a.playGen)
+	gen := a.playGen
+	tracks := []music.Track{fixtureTrack(7, music.Track{Source: music.NetEase, Unavailable: true}), fixtureTrack(8, music.Track{Source: music.NetEase, Unavailable: true})}
+	a.playGrey(tracks, 0, func(music.Track) {})
+	first := a.greyPress
+	a.playGrey(tracks, 1, func(music.Track) {})
+	if a.greyPress != first+1 || a.playGen != gen {
+		t.Fatalf("presses %d → %d, play requests %d → %d", first, a.greyPress, gen, a.playGen)
 	}
 }
 

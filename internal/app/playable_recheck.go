@@ -174,14 +174,18 @@ func (a *app) recheckQueue(force bool) {
 func (a *app) playGrey(tracks []music.Track, i int, play func(music.Track)) {
 	// Something chosen while NetEase answers takes its place. It takes the
 	// place of what still loads only if it plays.
+	// Of grey songs pressed one after another, the last plays, whichever
+	// answer comes first.
 	req := playRequest{a.playGen, a.pl.Choice(), a.accountGen}
+	a.greyPress++
+	press := a.greyPress
 	song := tracks[i]
 	if song.Source != music.NetEase {
 		a.say("unplayable", "这首歌暂时无法播放")
 		return
 	}
 	a.recheckPlayable(tracks, false, func() {
-		if !a.acceptPlay(req) {
+		if !a.acceptPlay(req) || press != a.greyPress {
 			return
 		}
 		for j := range tracks {
@@ -198,7 +202,7 @@ func (a *app) playGrey(tracks []music.Track, i int, play func(music.Track)) {
 			a.say("unplayable", "这首歌暂无版权")
 			return
 		}
-		a.playIfStreams(req, song, play)
+		a.playIfStreams(req, press, song, play)
 	})
 }
 
@@ -211,21 +215,18 @@ var streamProbe = func(ctx context.Context, song music.Track, quality string) (*
 // source gives where the whole of it plays from all the same: the official
 // client plays the VIP songs of the daily picks to a listener without one
 // (#502), which their privilege does not show. Otherwise a toast says why.
-func (a *app) playIfStreams(req playRequest, song music.Track, play func(music.Track)) {
+func (a *app) playIfStreams(req playRequest, press int, song music.Track, play func(music.Track)) {
 	if a.profile == nil {
 		a.say("unplayable", vipToast(nil, nil))
 		return
 	}
-	// The press is the latest choice from here on: a second grey song
-	// pressed while this one is asked of plays, this one does not.
-	req = a.requestPlay()
 	quality := a.qualityFor(song.Source)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		st, err := streamProbe(ctx, song, quality)
 		a.post(func() {
-			if !a.acceptPlay(req) {
+			if !a.acceptPlay(req) || press != a.greyPress {
 				return
 			}
 			if toast := vipToast(st, err); toast != "" {
