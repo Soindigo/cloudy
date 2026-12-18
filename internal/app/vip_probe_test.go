@@ -34,3 +34,34 @@ func TestGreyVIPSongAsksForItsStream(t *testing.T) {
 		t.Errorf("toast %q", got)
 	}
 }
+
+// Each grey song pressed takes the place of the one before it: pressed
+// one after the other, the last plays (review).
+func TestGreyProbeTakesThePlaceOfTheOneBefore(t *testing.T) {
+	streamProbe = func(context.Context, music.Track, string) (*music.Stream, error) { return nil, music.ErrUnavailable }
+	defer func(old func(context.Context, music.Track, string) (*music.Stream, error)) { streamProbe = old }(streamProbe)
+	a := newTestApp()
+	a.profile = &music.Account{ID: "1"}
+	first := playRequest{a.playGen, a.pl.Choice(), a.accountGen}
+	a.playIfStreams(first, fixtureTrack(7, music.Track{}), func(music.Track) {})
+	a.playIfStreams(playRequest{a.playGen, a.pl.Choice(), a.accountGen}, fixtureTrack(8, music.Track{}), func(music.Track) {})
+	if a.playGen != first.gen+2 {
+		t.Fatalf("play requests went %d → %d", first.gen, a.playGen)
+	}
+}
+
+// A queued song pressed plays where it is once NetEase answers, the queue
+// changed meanwhile, or not at all once gone (review).
+func TestJumpQueuedFindsTheSong(t *testing.T) {
+	a := newTestApp()
+	x, y, z := fixtureTrack(1, music.Track{}), fixtureTrack(2, music.Track{}), fixtureTrack(3, music.Track{})
+	a.pl.Cue([]music.Track{y, z})
+	a.jumpQueued(2, z) // pressed at 2 of [x y z]; x left since
+	if cur := a.pl.Current(); cur == nil || cur.Ref() != z.Ref() {
+		t.Fatalf("playing %v, want %v", cur, z.Ref())
+	}
+	a.jumpQueued(0, x)
+	if cur := a.pl.Current(); cur == nil || cur.Ref() != z.Ref() {
+		t.Fatalf("a song gone from the queue played: %v", cur)
+	}
+}

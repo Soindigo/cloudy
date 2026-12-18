@@ -216,6 +216,9 @@ func (a *app) playIfStreams(req playRequest, song music.Track, play func(music.T
 		a.say("unplayable", vipToast(nil, nil))
 		return
 	}
+	// The press is the latest choice from here on: a second grey song
+	// pressed while this one is asked of plays, this one does not.
+	req = a.requestPlay()
 	quality := a.qualityFor(song.Source)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -242,4 +245,18 @@ func vipToast(st *music.Stream, err error) string {
 		return ""
 	}
 	return cmp.Or(refusal(err), "这首歌需要 VIP 才能播放")
+}
+
+// jumpQueued plays song, pressed at i of the queue: where it is now, as the
+// queue may have changed while NetEase was asked of it, or not at all once
+// it has gone from it.
+func (a *app) jumpQueued(i int, song music.Track) {
+	q, ref := a.pl.Queue(), song.Ref()
+	if i < len(q) && q[i].Ref() == ref {
+		a.pl.Jump(i)
+		return
+	}
+	if k := slices.IndexFunc(q, func(t music.Track) bool { return t.Ref() == ref }); k >= 0 {
+		a.pl.Jump(k)
+	}
 }
