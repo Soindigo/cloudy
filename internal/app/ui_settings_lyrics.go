@@ -162,7 +162,7 @@ func (a *app) deskSample(look deskLook) {
 func (a *app) lyricPicture(k *settingsKit) {
 	ink, s, sv := k.ink, &a.settings, &a.settingsView
 	by(func() string {
-		return fmt.Sprint(s.DeskStyle, s.DeskScale, s.DeskWords, s.DeskVertical, s.DeskLyrics, s.TaskbarLyrics, s.TaskbarLyricsSide, a.pal.dark)
+		return fmt.Sprint(s.DeskStyle, s.DeskScale, s.DeskWords, s.DeskVertical, s.TaskbarLyricsSide, a.pal.dark, a.pal.accent)
 	}, func(string) {
 		windows := runtime.GOOS == "windows"
 		place := func(at lyricPlace, label string, radius float32) ui.Element {
@@ -181,8 +181,8 @@ func (a *app) lyricPicture(k *settingsKit) {
 			})
 			return b
 		}
-		shown := func(b ui.Element, on bool) ui.Element {
-			return b.Style(style.Opacity(pick2(on, float32(1), .3)))
+		shown := func(b ui.Element, on *bool) ui.Element {
+			return b.Style(ui.LiveOpacity(eased(func() float32 { return pick2(*on, float32(1), .3) }, motionHover)))
 		}
 		ui.Box().Style(style.Height(lyricArtH)).Label("歌词示意图").Draw(func(p *ui.Painter, r ui.Rect) {
 			clipTop(p, r, mainRadius, func() {
@@ -209,7 +209,7 @@ func (a *app) lyricPicture(k *settingsKit) {
 			})
 
 			look := a.deskLookOf(s.DeskStyle)
-			desk := shown(place(lyricsDesk, "桌面", 14), s.DeskLyrics)
+			desk := shown(place(lyricsDesk, "桌面", 14), &s.DeskLyrics)
 			if s.DeskVertical {
 				desk.Style(style.Right(40)).Style(style.Top(28))
 			} else {
@@ -226,7 +226,7 @@ func (a *app) lyricPicture(k *settingsKit) {
 			})
 			ui.Text(time.Now().Format("15:04")).Style(style.FontSize(12)).Style(style.FontFeatures("tnum")).Style(style.TextColor(style.Hex("#d9d8e2"))).Style(style.Position(style.Absolute)).Style(style.Right(14)).Style(style.Bottom(11))
 			if tbSupported {
-				tb := shown(place(lyricsTaskbar, "任务栏", 8), s.TaskbarLyrics).Style(style.Bottom(4)).Style(style.Width(190)).Style(style.Height(32)).Style(style.Background(style.Hex("#302e42")))
+				tb := shown(place(lyricsTaskbar, "任务栏", 8), &s.TaskbarLyrics).Style(style.Bottom(4)).Style(style.Width(190)).Style(style.Height(32)).Style(style.Background(style.Hex("#302e42")))
 				if s.TaskbarLyricsSide == "right" {
 					tb.Style(style.Right(58))
 				} else {
@@ -358,7 +358,7 @@ func (a *app) nowPlayingLyricRows(k *settingsKit) {
 // deskLyricRows set the desktop's.
 func (a *app) deskLyricRows(k *settingsKit) {
 	s := &a.settings
-	k.block("样式 桌面歌词样式 深色胶囊 浅色胶囊 白字描边 彩色描边 无背景", func() { by(func() string { return s.DeskStyle }, func(string) { a.deskStyleRow(k) }) })
+	k.block("样式 桌面歌词样式 深色胶囊 浅色胶囊 白字描边 彩色描边 无背景", func() { a.deskStyleRow(k) })
 	k.row("字号", "", func() {
 		labels, values := scaleChoices(int(deskScaleMin*100), int(deskScaleMax*100))
 		k.choose("desk-scale", "桌面歌词字号", func() string { return scaleLabel(s.DeskScale) }, labels, func(i int) {
@@ -386,19 +386,20 @@ func (a *app) deskStyleRow(k *settingsKit) {
 		ui.Text("样式").Style(style.FontSize(14)).Style(style.Grow(1)).Tooltip("鼠标移到歌词上点「样式」也能切换")
 		for i, d := range deskStyles {
 			look := a.deskLookOf(d.id)
-			on := s.DeskStyle == d.id || i == 0 && s.DeskStyle == ""
-			b := ui.ButtonBase().Style(style.Width(62), style.Height(40)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).FocusRing(false).Label("桌面歌词样式：" + d.label).Tooltip(d.label).Checked(on).Style(style.Background(style.Hex("#6f5580")))
-			ring := b2f(on)
+			on := func() bool { return s.DeskStyle == d.id || i == 0 && s.DeskStyle == "" }
+			b := ui.ButtonBase().Style(style.Width(62), style.Height(40)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).FocusRing(false).Label("桌面歌词样式：" + d.label).Tooltip(d.label).Checked(now(on)).Style(style.Background(style.Hex("#6f5580")))
+			lit := easedOn(on, motionHover)
+			redrawn(b, func() { lit.Get(); _ = a.pal.accent })
 			b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if ring > 0.01 {
+				if ring := lit.Get(); ring > 0.01 {
 					p.Border(ui.Rect{X: r.X - 4, Y: r.Y - 4, W: r.W + 8, H: r.H + 8}, a.pal.accent.Alpha(ring), 2, 12)
 				}
 			})
 			b.Children(func() {
-				ui.Box().Style(style.Padding(2)).Style(style.Radius(999)).Style(style.Background(look.pill)).Children(func() { edged("词", 14, 700, look.sung, look.edge) })
+				ui.Box().Style(style.Padding(2, 9)).Style(style.Radius(999)).Style(style.Background(look.pill)).Children(func() { edged("词", 14, 700, look.sung, look.edge) })
 			})
 			b.OnClick(func() {
-				if on {
+				if on() {
 					return
 				}
 				s.DeskStyle = d.id

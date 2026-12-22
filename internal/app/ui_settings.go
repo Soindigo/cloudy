@@ -226,11 +226,11 @@ func (a *app) settingsSidebar() {
 		})
 		ui.ScrollView().Style(style.Grow(1)).Style(style.MinHeight(0)).Style(style.Gap(2)).Style(style.Margin(0, -6, 0, -6)).Style(style.Padding(0, 6)).Children(func() {
 			by(func() [3]string {
-				name, url := "", ""
+				name := "-"
 				if a.profile != nil {
-					name, url = a.profile.Name, a.profile.ImageURL
+					name = "+" + a.profile.Name
 				}
-				return [3]string{name, url, accountSourceName()}
+				return [3]string{name, accountSourceName(), fmt.Sprint(installedSource(accountSource()))}
 			}, func([3]string) { a.settingsNavItems(ink) })
 		})
 	})
@@ -353,7 +353,7 @@ type rowOpens struct {
 	toggle    func()
 	hovered   func() bool       // whether the pointer is over it
 	lit       *ui.AnimatedColor // its light under the pointer
-	at        ui.Rect           // where it is in the window, for what it opens to grow out of
+	row       ui.Element        // the row itself, for what it opens to grow out of
 }
 
 func (k *settingsKit) match(texts ...string) bool {
@@ -626,7 +626,7 @@ func settingAction(ink paneInk, color style.Color, label any, icon *ui.SVG, disa
 		color = ink.muted
 		b.Style(style.Hover(style.TextColor(dangerColor)))
 	}
-	b.Style(style.TextColor(color), style.Hover(style.Background(ink.hover)), style.When(off, style.Opacity(.4)), turnColors)
+	b.Style(style.TextColor(color), style.Hover(style.Background(ink.hover)), style.Disabled(style.Background(style.Transparent), style.TextColor(color)), style.When(off, style.Opacity(.4)), turnColors)
 	b.Children(func() {
 		if icon == iconPlus {
 			ui.Icon(icon).Style(style.Width(13), style.Height(13))
@@ -739,7 +739,7 @@ func settingButton(ink paneInk, label any, icon *ui.SVG, disabled any, danger bo
 	if danger {
 		fg = dangerColor
 	}
-	b := ui.ButtonBase().FocusRing(false).Label(words).Disabled(off).Style(style.Height(32), style.PaddingX(16), style.Gap(6), style.Radius(999), style.Align(style.Center), style.Shrink(0), style.Background(ink.hover), style.TextColor(fg), style.BorderWidth(.5), style.BorderColor(ink.line), style.Hover(style.Background(ink.press)), style.Pressed(style.Scale(.96)), style.When(off, style.Opacity(.45)), turnColors, ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+	b := ui.ButtonBase().FocusRing(false).Label(words).Disabled(off).Style(style.Height(32), style.PaddingX(16), style.Gap(6), style.Radius(999), style.Align(style.Center), style.Shrink(0), style.Background(ink.hover), style.TextColor(fg), style.BorderWidth(.5), style.BorderColor(ink.line), style.Hover(style.Background(ink.press)), style.Pressed(style.Scale(.96)), style.Disabled(style.Background(ink.hover), style.Scale(1)), style.When(off, style.Opacity(.45)), turnColors, ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 	b.Children(func() {
 		if icon != nil {
 			ui.Icon(icon).Style(style.Width(14), style.Height(14))
@@ -793,8 +793,12 @@ func (a *app) settingsBody() {
 		q       string
 		support bool
 	}
-	first := true
+	first, was := true, pageKey{}
 	by(func() pageKey { return pageKey{v.tab, strings.TrimSpace(v.query), a.support.page} }, func(key pageKey) {
+		// Typed on, a search stays the same page, and 支持 Cloudy is in 关于's.
+		turned := !first && (key.tab != was.tab || (key.q == "") != (was.q == ""))
+		rises := turned || !first && key.support != was.support
+		first, was = false, key
 		k := &settingsKit{a: a, c: ui.Current(), ink: a.inkOn(false), plain: true, query: strings.ToLower(strings.TrimSpace(a.settingsView.query))}
 		k.searching = k.query != ""
 		scroll, label := &a.settingsView.scroll[a.settingsView.tab], settingsCategories[a.settingsView.tab].label
@@ -815,8 +819,7 @@ func (a *app) settingsBody() {
 		// entire viewport, softening even the text well outside its fade band.
 		viewport.Children(func() {
 			page := ui.ScrollView().Label(label + "设置项").TrackScroll(scroll).Style(fills).Style(style.Padding(4+clear-top, 30, 12+clear, 26)).ScrollbarInsets(style.Pad(clear-top, 0, clear, 0))
-			swap := !first && key.q == "" && a.motion != motionOff
-			first = false
+			swap := turned && a.motion != motionOff
 			if swap {
 				a.enters(page, came{fade: true}, motionSwap)
 			}
@@ -826,14 +829,14 @@ func (a *app) settingsBody() {
 					if a.settingsView.tab == settingsAbout && a.support.page {
 						// 支持 Cloudy, in place of 关于's page, which it goes back to.
 						col := ui.Column()
-						if swap {
+						if rises && a.motion != motionOff {
 							a.enters(col, came{y: 8}, motionSwap)
 						}
 						col.Children(func() { a.supportPage(k) })
 						return
 					}
 					col := ui.Column()
-					if swap {
+					if rises && a.motion != motionOff {
 						// What it holds rises, only moved: a move the renderer
 						// folds into where it draws.
 						a.enters(col, came{y: 8}, motionSwap)
@@ -869,15 +872,16 @@ func (a *app) settingsBody() {
 				}
 			}
 			page.Children(func() {
-				body()
 				when(a.previewPinned, func() {
 					// Scrolled past, Now Playing in small stays at the top of
 					// the view, where it stood as it reached it, over the
-					// settings passing under it: a scroll's absolute child
-					// stays where it is in it. In the scroll, not over it, so
-					// that the wheel over it scrolls the page.
-					ui.Column().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(26)).Style(style.Right(30)).Children(func() { a.nowPlayingPreview(true) })
+					// settings passing under it: sticky, and taking no room. In
+					// the scroll, not over it, so that the wheel over it
+					// scrolls the page.
+					ui.Column().Style(style.Position(style.Sticky), style.Top(0), style.Height(pinnedHeight), style.Margin(0, 0, -pinnedHeight, 0), style.NoShrink(true)).
+						Children(func() { a.nowPlayingPreview(true) })
 				})
+				body()
 			})
 		})
 	})
@@ -972,29 +976,32 @@ func (a *app) themeRows(k *settingsKit) {
 			a.revealTheme(a.mk.segAt, a.changed)
 		}, "浅色", "深色", "跟随系统")
 	})
-	settingsBy(k, func() [16]bool {
-		return [16]bool{s.GlobalGlass, s.SidebarGlass, s.MainGlass, s.GlassPanels, s.LiquidGlass, s.MenuPlain, s.DialogPlain, s.AnalysisPlain, s.BarFrost, s.frosted(sceneMenu), s.frosted(sceneDialog), s.AnalysisFrost, a.pal.dark, a.sysOpaque, s.IgnoreSystemTransparency, s.BarDocked}
-	}, func(k *settingsKit) {
-		a.materialRow(k)
-		a.materialParts(k)
-	})
+	settingsBy(k, func() bool { return s.material() < 0 }, a.materialRow)
+	a.materialParts(k)
 	// One row for where the accent comes from: a color of ours, the
 	// desktop's, the cover's or one of the listener's own, a swatch
 	// each, the one chosen ringed.
 	k.row("主题色", "窗口和侧栏的底色、按钮与高亮都跟着它；也可以"+onSystem("跟随", "主题色")+"、当前歌曲的封面，或自己调一个颜色", func() {
 		by(func() [4]string {
-			return [4]string{fmt.Sprint(a.pal.dark, s.AccentCover), s.Accent, a.sysAccent, func() string { _, _, url := a.sampleSong(); return url }()}
+			art := ""
+			if tr := a.pl.Current(); tr != nil {
+				art = tr.Album.ImageURL
+			}
+			return [4]string{fmt.Sprint(a.pal.dark, s.Accent == accentSystem), a.sysAccent, art}
 		}, func([4]string) {
 			dark := a.pal.dark
 			base := paletteFor(ui.Untrack(ui.Current().Theme))
-			cover := s.AccentCover
+			// Whether the accent is the one of hex, rather than the cover's.
+			is := func(hex string) func() bool {
+				return func() bool { return !s.AccentCover && s.Accent == hex }
+			}
 			ui.Row().Style(style.Wrap(true)).Style(style.Gap(2)).Style(style.Justify(style.End)).Style(style.Align(style.Center)).Children(func() {
 				for _, ac := range accentColors {
 					fill := base.accent
 					if ac.hex != "" {
 						fill = accentFor(style.Hex(ac.hex), dark)
 					}
-					a.accentSwatch(ink, "主题色："+ac.label, !cover && s.Accent == ac.hex, func(b ui.Element) { b.Style(style.Background(fill)) }).OnClick(func() {
+					a.accentSwatch(ink, "主题色："+ac.label, is(ac.hex), func(b ui.Element) { b.Style(style.Background(fill)) }).OnClick(func() {
 						s.Accent, s.AccentCover = ac.hex, false
 						a.changed()
 					})
@@ -1005,7 +1012,7 @@ func (a *app) themeRows(k *settingsKit) {
 					if a.sysAccent != "" {
 						sys = accentFor(style.Hex(a.sysAccent), dark)
 					}
-					a.accentSwatch(ink, onSystem("跟随", "主题色"), !cover && s.Accent == accentSystem, func(b ui.Element) {
+					a.accentSwatch(ink, onSystem("跟随", "主题色"), is(accentSystem), func(b ui.Element) {
 						b.Style(style.Background(sys)).Style(centered).Children(func() { ui.Icon(iconMonitor).Style(style.Width(11), style.Height(11)).Style(style.TextColor(white)) })
 					}).OnClick(func() {
 						s.Accent, s.AccentCover = accentSystem, false
@@ -1016,24 +1023,29 @@ func (a *app) themeRows(k *settingsKit) {
 				if tr := a.pl.Current(); tr != nil {
 					art = tr.Album.ImageURL
 				}
-				a.accentSwatch(ink, "跟随当前歌曲的封面", cover, func(b ui.Element) {
+				a.accentSwatch(ink, "跟随当前歌曲的封面", func() bool { return s.AccentCover }, func(b ui.Element) {
 					if art == "" {
 						b.Style(style.Background(ink.hover)).Style(centered).Children(func() { ui.Icon(iconDisc).Style(style.Width(12), style.Height(12)).Style(style.TextColor(ink.muted)) })
 						return
 					}
 					b.Children(func() { a.coverFill(just(art), 60, 11) })
 				}).OnClick(func() {
-					s.AccentCover = !cover
+					s.AccentCover = !s.AccentCover
 					a.changed()
 				})
-				own := s.Accent != "" && s.Accent != accentSystem
-				for _, ac := range accentColors {
-					if ac.hex == s.Accent {
-						own = false
+				own := func() bool {
+					if s.AccentCover || s.Accent == "" || s.Accent == accentSystem {
+						return false
 					}
+					for _, ac := range accentColors {
+						if ac.hex == s.Accent {
+							return false
+						}
+					}
+					return true
 				}
 				var wheel ui.Element
-				a.accentSwatch(ink, "自定义主题色", !cover && own, func(b ui.Element) {
+				a.accentSwatch(ink, "自定义主题色", own, func(b ui.Element) {
 					wheel = b
 					b.Draw(func(pt *ui.Painter, r ui.Rect) { colorWheel(pt, r) })
 				}).OnClick(func() {
@@ -1056,11 +1068,11 @@ func (a *app) themeRows(k *settingsKit) {
 		where = "程序坞"
 	}
 	k.row("应用图标", "Cloudy 开着时"+where+"里的图标，跟着浅色、深色换配色；桌面和开始菜单里的快捷方式不变", func() {
-		by(func() string { return fmt.Sprint(a.pal.dark, s.IconLook, a.customIconAt) }, func(string) {
+		by(func() string { return fmt.Sprint(a.pal.dark, s.IconLook == "custom", a.customIconAt) }, func(string) {
 			dark := a.pal.dark
 			ui.Row().Style(style.Gap(4)).Style(style.Align(style.Center)).Children(func() {
 				for _, l := range iconLooks {
-					on := s.IconLook == l.id
+					on := func() bool { return s.IconLook == l.id }
 					var bmp *ui.Bitmap
 					label := "应用图标：" + l.label
 					tip := label
@@ -1069,7 +1081,7 @@ func (a *app) themeRows(k *settingsKit) {
 						switch {
 						case bmp == nil:
 							label = "选一张图片做应用图标"
-						case on:
+						case on():
 							label = "换一张图片做应用图标"
 						}
 						tip = label + "\n" + customIconTip
@@ -1077,7 +1089,7 @@ func (a *app) themeRows(k *settingsKit) {
 						bmp = brandBitmap(l.id, dark)
 					}
 					a.iconSwatch(ink, label, tip, on, bmp).OnClick(func() {
-						if l.id == "custom" && (bmp == nil || on) {
+						if l.id == "custom" && (bmp == nil || on()) {
 							a.pickCustomIcon()
 							return
 						}
@@ -1093,17 +1105,16 @@ func (a *app) themeRows(k *settingsKit) {
 // accentSwatch is a swatch of the accent row: a round of 22, filled by
 // fill, ringed 3 out while it is chosen and lifting a little under the
 // pointer. It reports a click.
-func (a *app) accentSwatch(ink paneInk, label string, on bool, fill func(dot ui.Element)) ui.Element {
+func (a *app) accentSwatch(ink paneInk, label string, on func() bool, fill func(dot ui.Element)) ui.Element {
 	// The ring is the swatch's outline, 2 wide, leaving 2 between it and
 	// the round: both laid out in the swatch and moved by its pose, so
 	// they stay on one center at any scale.
 	const box, dot = 30, 22
 	b := ui.ButtonBase().Style(style.Width(box), style.Height(box)).Style(style.Radius(999)).Style(centered).FocusRing(false).Label(label).Tooltip(label)
-	b.Style(style.When(just(!on), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
+	ring := easedOn(on, motionHover)
+	b.Style(style.When(now(func() bool { return !on() }), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
 	b.Children(func() {
-		if on {
-			ui.Box().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(0)).Style(style.Right(0)).Style(style.Bottom(0)).Style(style.Radius(999)).Style(style.BorderWidth(2), style.BorderColor(ink.text)).PassThrough(true)
-		}
+		ui.Box().Style(fills, style.Radius(999), style.BorderWidth(2), style.BorderColor(ink.text), ui.LiveOpacity(ring)).PassThrough(true)
 		d := ui.Box().Style(style.Width(dot), style.Height(dot)).Style(style.Radius(999)).Style(style.BorderWidth(0.5), style.BorderColor(ink.line))
 		fill(d)
 	})
@@ -1113,14 +1124,13 @@ func (a *app) accentSwatch(ink paneInk, label string, on bool, fill func(dot ui.
 // iconSwatch is a preview of an app icon: the icon at 26, ringed while it
 // is chosen and lifting a little under the pointer, or a plus where there
 // is no picture yet. It reports a click.
-func (a *app) iconSwatch(ink paneInk, label, tip string, on bool, bmp *ui.Bitmap) ui.Element {
+func (a *app) iconSwatch(ink paneInk, label, tip string, on func() bool, bmp *ui.Bitmap) ui.Element {
 	const box, icon = 34, 26
 	b := ui.ButtonBase().Style(style.Width(box), style.Height(box)).Style(style.Radius(8)).Style(centered).FocusRing(false).Label(label).Tooltip(tip)
-	b.Style(style.When(just(!on), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
+	ring := easedOn(on, motionHover)
+	b.Style(style.When(now(func() bool { return !on() }), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
 	b.Children(func() {
-		if on {
-			ui.Box().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(0)).Style(style.Right(0)).Style(style.Bottom(0)).Style(style.Radius(8)).Style(style.BorderWidth(2), style.BorderColor(ink.text)).PassThrough(true)
-		}
+		ui.Box().Style(fills, style.Radius(8), style.BorderWidth(2), style.BorderColor(ink.text), ui.LiveOpacity(ring)).PassThrough(true)
 		if bmp == nil {
 			ui.Box().Style(style.Width(icon-2), style.Height(icon-2)).Style(style.Radius(8)).Style(style.Background(ink.hover)).Style(centered).Children(func() {
 				ui.Icon(iconPlus).Style(style.Width(12), style.Height(12)).Style(style.TextColor(ink.muted))

@@ -344,7 +344,7 @@ func (a *app) settingsAccountPage(k *settingsKit) {
 		}
 		return others
 	}
-	settingsBy(k, func() string { return fmt.Sprintf("%p", others()) + a.pluginsKey() }, func(k *settingsKit) {
+	settingsBy(k, func() string { return fmt.Sprint(others()) + a.pluginsKey() }, func(k *settingsKit) {
 		list := others()
 		if len(list) == 0 {
 			return

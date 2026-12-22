@@ -201,7 +201,7 @@ func (a *app) deskPicture(k *settingsKit) {
 			b.OnClick(func() {
 				back()
 			})
-			ui.Text(time.Now().Format("15:04")).Style(style.FontSize(12.5)).Style(style.FontFeatures("tnum"))
+			ui.Text(now(func() string { return time.Now().Format("15:04") })).Style(style.FontSize(12.5)).Style(style.FontFeatures("tnum"))
 		})
 	})
 	// What has just happened, and the way back.

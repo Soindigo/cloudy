@@ -243,8 +243,7 @@ func (a *app) keyboardShows(acts []shortcutAction, chosen shortcutAction) (layer
 func (a *app) keyboard(k *settingsKit, acts []shortcutAction, chosen func() shortcutAction) {
 	st := &a.keys.setup
 	layer := func() string { l, _, _ := a.keyboardShows(acts, chosen()); return l }
-	box := ui.Column().Key("keyboard").Style(s.Padding(2, 12, 14, 16), s.Gap(5),
-		s.When(now(func() bool { return !a.settings.GlobalKeys }), s.Opacity(0.45))).
+	box := ui.Column().Key("keyboard").Style(s.Padding(2, 12, 14, 16), s.Gap(5)).
 		Label(now(func() string { return "键盘，按住 " + layerName(layer()) }))
 	box.Children(func() {
 		by(func() bool { _, _, f := a.keyboardShows(acts, chosen()); return f }, func(fRow bool) {
@@ -266,7 +265,7 @@ func (a *app) keyboard(k *settingsKit, acts []shortcutAction, chosen func() shor
 			if len(all) < 2 {
 				return
 			}
-			ui.Row().Style(s.Justify(s.Center), s.Margin(8, 4, 0, 0)).Children(func() {
+			ui.Row().Style(s.Justify(s.Center), s.Margin(8, 4, 0, 0), s.When(now(func() bool { return !a.settings.GlobalKeys }), s.Opacity(0.45))).Children(func() {
 				names := make([]string, len(all))
 				for i, l := range all {
 					names[i] = layerName(l)
@@ -303,6 +302,7 @@ func (a *app) boardKeyCap(k *settingsKit, j int, key boardKey, acts []shortcutAc
 	b := ui.ButtonBase().Key(j).Style(s.Basis(0), s.Grow(float32(key.span)), s.MinWidth(0), s.Margin(0, 4, 0, 0), s.Height(42), s.Radius(8), centered).
 		FocusRing(false)
 	over := hovering(b)
+	dim := func() float32 { return pick2(a.settings.GlobalKeys, float32(1), 0.45) }
 	// look is the key's face, the shade under it, its ink and its weight.
 	look := func() (fill, under, fg s.Color, weight int) {
 		dark := a.pal.dark
@@ -321,7 +321,11 @@ func (a *app) boardKeyCap(k *settingsKit, j int, key boardKey, acts []shortcutAc
 		if on && over.Get() {
 			fill = fill.Mix(white, 0.1)
 		}
-		return fill, under, fg, weight
+		// With the global keys off, each of the key's colors fades by itself,
+		// white on the accent staying whitish: an opacity would fade the key
+		// whole, its words into grey.
+		d := dim()
+		return fill.Alpha(d), under.Alpha(d), fg.Alpha(d), weight
 	}
 	fill := inkTo(func() s.Color { f, _, _, _ := look(); return f }, motionHover)
 	weight := now(func() s.Weight { _, _, _, w := look(); return s.Weight(w) })
@@ -339,6 +343,7 @@ func (a *app) boardKeyCap(k *settingsKit, j int, key boardKey, acts []shortcutAc
 			return s.CursorDefault
 		})),
 		s.When(now(func() bool { act, on := lit(); return on && act.id == chosen().id }), s.BorderWidth(2), s.BorderColor(ink.text)),
+		s.When(now(func() bool { return !a.settings.GlobalKeys }), s.BorderColor(ink.text.Alpha(0.45))),
 		// Held down, the modifiers of the layer sit lower.
 		s.Dynamic(now(func() s.Attr {
 			_, under, _, _ := look()
@@ -442,7 +447,7 @@ func (a *app) shortcutBar(k *settingsKit, chosen func() shortcutAction) {
 				}
 				return ""
 			})
-			ui.Text(said).Style(s.FontSize(12.5), s.TextColor(warnColor), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Tooltip(said())
+			ui.Text(said).Style(s.FontSize(12.5), s.TextColor(warnColor), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Tooltip(said)
 			when(func() bool { return !recording() }, func() {
 				k.button("record", func() string {
 					if is().key == "" {
