@@ -28,10 +28,12 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	bar, ok := tt.Find("播放进度")
+	// As a screen reader finds it, which leaves out the player bar's, covered.
+	found, ok := tt.AccessNamed("播放进度")
 	if !ok {
 		t.Fatal("no progress bar")
 	}
+	bar := found.Bounds
 	y := bar.Y + bar.H/2
 	at := func(f float32) float32 { return bar.X + bar.W*f }
 

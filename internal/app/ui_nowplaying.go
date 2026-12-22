@@ -682,7 +682,11 @@ func (a *app) npInfo(v *npView, titleSize func() float32) {
 			a.radioChip(radio)
 		}
 	})
-	_, title := a.marqueeLine("np-title", func() string { return v.tr().Name }, titleSize, 700, -0.3)
+	line, title := a.marqueeLine("np-title", func() string { return v.tr().Name }, titleSize, 700, -0.3)
+	// Match fly-title's grayscale glyph coverage so landing on Windows
+	// does not snap from grayscale AA to ClearType RGB subpixel fringes
+	// after the opening motion finishes.
+	line.Style(ui.LivePose(s.Transform{X: -1e-4}))
 	a.npSpot.title = title.Style(ui.LiveOpacity(func() float32 { return b2f(!a.npTitleFlying()) }))
 	links := func() ui.Element {
 		return a.artistLinks(v.tr, white.Alpha(0.6), white, true).Style(s.FontSize(15), s.SingleLine(true))

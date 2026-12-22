@@ -121,6 +121,11 @@ func TestSceneSameFrame(t *testing.T) {
 		if draws == drawn {
 			panic("the stage was not drawn again")
 		}
+		// Text whose scale changed since the last frame settles on the
+		// pixels over the next few.
+		for range 8 {
+			tt.Frame()
+		}
 		im := *tt.Image()
 		im.Pix = bytes.Clone(im.Pix)
 		return &im

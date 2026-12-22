@@ -100,8 +100,10 @@ func TestNowPlayingSettingsAtTheCorner(t *testing.T) {
 		a.redraw()
 		tt.MoveTo(ui.Point{X: 600, Y: 400})
 		settle(tt)
-		gear, ok := tt.Find("设置")
-		full, fullOK := tt.Find("全屏 (F11)")
+		// As a screen reader finds them, which leaves out the page covered.
+		gearAt, ok := tt.AccessNamed("设置")
+		fullAt, fullOK := tt.AccessNamed("全屏 (F11)")
+		gear, full := gearAt.Bounds, fullAt.Bounds
 		if !ok || !fullOK {
 			t.Fatalf("pane %d: settings %v, full screen %v", tc.pane, ok, fullOK)
 		}
