@@ -468,6 +468,7 @@ func (a *app) backdropOver(p *ui.Painter, win, band ui.Rect, alpha func(t float3
 	if bd.before != nil {
 		if k := float32(p.Now().Sub(bd.fadeAt)) / float32(backdropFade); k < 1 {
 			before = (1 - k) * (1 - k) * (1 - k)
+			p.AnimationFrame()
 		}
 	}
 	const strip = 2
