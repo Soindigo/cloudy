@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"testing"
 	"time"
 
@@ -196,7 +197,20 @@ func TestNowPlayingGlowIsTheWholeLine(t *testing.T) {
 	// over those, and next to none over the last.
 	sung, coming := added(0, 1.0/3), added(5.0/6, 1)
 	if sung == 0 || coming > sung/3 {
-		t.Logf("line at %+v, lit %v, plain %v, glow %+v", r, lit.RGBAAt(int(r.X+r.W/4), int(r.Y+r.H/2)), plain.RGBAAt(int(r.X+r.W/4), int(r.Y+r.H/2)), a.glowColor)
+		bright := func(m *image.RGBA) (n int, x0, x1 int) {
+			x0 = 9999
+			for y := int(r.Y); y < int(r.Y+r.H); y++ {
+				for x := int(r.X); x < int(r.X+r.W); x++ {
+					if m.RGBAAt(x, y).G > 100 {
+						n, x0, x1 = n+1, min(x0, x), max(x1, x)
+					}
+				}
+			}
+			return
+		}
+		n, x0, x1 := bright(lit)
+		m, y0, y1 := bright(plain)
+		t.Logf("line at %+v; lit %d bright from %d to %d, plain %d from %d to %d; glow %+v gain %v, at %v, lamp %v", r, n, x0, x1, m, y0, y1, a.glowColor, a.glowGain(), a.pl.Position(), a.npScrub.lamp)
 		t.Fatalf("the glow adds %.2f a pixel over the words sung and %.2f over the last to come", sung, coming)
 	}
 }
