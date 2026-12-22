@@ -47,7 +47,103 @@ func (g *sceneG) doodle(kind int, x, y, size, q float64, c style.Color) {
 
 // drawNote is 横线纸: ruled paper with pen marks and a strip of tape.
 func (g *sceneG) drawNote(si int) {
-	panicStub()
+	W, H, t := g.W, g.H, g.t
+	txt, inv, tape := style.Hex("#1f2a5a"), style.Hex("#fffaf0"), g.pal.b.Mix(white, 0.12)
+	g.fillBg(style.Hex("#f6f3ea"))
+	pt := g.paperTime(si)
+	offset := g.ruledPaper(pt)
+	g.paperLight(pt)
+	g.grain(0.05)
+	g.drawShots(si, func(s *sceneShot, L *sceneLayout, xf shotXf, _ [2]float64) []scenePan {
+		flow := g.fl(s, 1, xf)
+		g.impression(s, L, txt)
+		g.in(flow, func() {
+			for i := range 3 {
+				q := g.paperCue(s, 0.06+float64(i)*0.29, 0.29)
+				if q > 0 {
+					r := func(o float64) float64 { return rnd(s.seed*3+float64(i), o) }
+					y := H * (0.12 + r(2)*0.16)
+					if i%2 == 0 {
+						y = H - y
+					}
+					g.doodle((s.idx+i)%3, W*(0.2+(float64(i)+r(1))*0.24), y, min(W, H)*(0.035+r(3)*0.03), q, style.Hex("#2f4ea8").Alpha(0.8))
+				}
+			}
+			m := min(W, H)
+			q := g.paperCue(s, 0.11, 0.65)
+			g.withAlpha(clamp(q*3, 0, 1), func() {
+				if s.idx%2 == 0 {
+					x, y := g.aside(L, s, 60)
+					g.coffeeRing(x, y, m*0.11, s.seed)
+				}
+				switch s.idx % 3 {
+				case 1:
+					g.paperclip(W*(0.7+rnd(s.seed, 62)*0.15), m*(0.07-0.21*(1-eoc(q))*g.amp()), m*0.22, (rnd(s.seed, 63)-0.5)*0.3)
+				case 2:
+					x, y := g.aside(L, s, 64)
+					g.correction(x, y, m*0.32, (rnd(s.seed, 66)-0.5)*0.12, q)
+				}
+			})
+		})
+		e := g.stag(s, 0.03, 0.35)
+		if L == nil || e <= 0 {
+			return nil
+		}
+		ph, dr := rnd(s.seed, 54)*6, g.drift()
+		var x, y, a, w, h float64
+		switch s.idx % 3 {
+		case 0:
+			x = L.bcx() + L.bw()*0.18
+			y = mix(L.y0, L.y1, 0.68) + math.Sin(t*0.6+ph)*L.bh()*0.08*dr
+			a, w, h = -0.04, L.bw()*0.9*e, L.bh()*0.55
+		case 1:
+			x, y = L.bcx(), L.bcy()
+			a = -0.5 + math.Sin(t*0.3+ph)*0.04*dr
+			w, h = math.Hypot(L.bw(), L.bh())*1.1*e, max(L.f*1.1, L.bh()*0.5)
+		default:
+			x, y = L.x0+L.bw()*0.25, L.bcy()-L.bh()*0.1
+			a, w, h = 0.08, L.bw()*0.7*e, L.bh()*0.6
+		}
+		f := flow.of(L.frame()).of(sim{x: x, y: y, r: a * s.lean, s: 1})
+		// The tape is drawn whole and stretched out by e: a path that
+		// keeps its shape is filled from a mask made once.
+		w /= e
+		edge := min(h*0.12, w/2)
+		var path ui.Path
+		path.MoveTo(f32(-w/2), f32(-h/2))
+		for i := 1; i <= 6; i++ {
+			path.LineTo(f32(-w/2+float64(i%2)*edge), f32(-h/2+h*float64(i)/6))
+		}
+		path.LineTo(f32(w/2), f32(h/2))
+		for i := 1; i <= 6; i++ {
+			path.LineTo(f32(w/2-float64(i%2)*edge), f32(h/2-h*float64(i)/6))
+		}
+		g.in(f, func() {
+			g.p.Transform(ui.Scaling(f32(e), 1), func() { g.p.FillPath(path.Close(), g.col(tape)) })
+		})
+		w, edge = w*e, edge*e
+		g.in(f, func() { g.staple(-w/2+edge*3, -h*0.1, min(h*0.45, 26), 1.4) })
+		return []scenePan{pan(f, -w/2+edge, -h/2, w-2*edge, h, 0)}
+	}, func(s *sceneShot, L *sceneLayout, inverse bool, par [2]float64) {
+		c, accent := txt, g.pal.b
+		if inverse {
+			c, accent = inv, inv
+		} else {
+			g.misreg = penRed.Alpha(0.2)
+		}
+		g.drawLine(s, L, setNote, c, accent, accent, par)
+		g.misreg = style.Color{}
+		// Over the words, in a panel too: the words there are drawn
+		// again over the first marks.
+		g.penMarks(s, L)
+	}, txt)
+	g.margin(W*0.9, H*0.08, si)
+	// Scale the same folded corner about its tip, keeping its path cached.
+	g.in(simT(W, H).of(sim{s: 1 + 0.16*math.Sin(pt*1.3)}).of(simT(-W, -H)), func() {
+		g.curl(min(W, H)*0.09, style.Hex("#f6f3ea"))
+	})
+	g.paperWear(0.35, 0.12, offset)
+	g.vignette(0.24, style.Hex("#3a2a14"))
 }
 
 type sceneStrand struct {

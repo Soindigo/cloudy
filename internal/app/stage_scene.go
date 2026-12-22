@@ -206,8 +206,9 @@ type scenePlan struct {
 
 // sceneState is what 换景 keeps between frames.
 type sceneState struct {
-	dim  float32 // how far a hot comment has come over the words
-	plan *scenePlan
+	repaint func()
+	dim     float32 // how far a hot comment has come over the words
+	plan    *scenePlan
 	// The cover, procedural window and sprites, made once.
 	sprites sceneSprites
 	pick    scenePick
@@ -223,54 +224,88 @@ func (a *app) sceneOn(lines []lyrics.Line) bool {
 // bar.
 // art is the song's own cover, nil while it loads, which the group is
 // chosen by; shown is the cover showing, perhaps still the last song's.
-func (a *app) sceneStage(tr *music.Track, art, shown *artwork, accent style.Color) {
-	lines, _ := a.shownLyrics()
-	dur := a.pl.Duration()
-	ui.Box().Key("scene").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W < 2 || r.H < 2 {
+func (a *app) sceneStage(track func() *music.Track, art, shown func() *artwork, accent func() style.Color) {
+	hidden := ui.Current().WindowHidden()
+	el := ui.Box().Style(fills).PassThrough(true)
+	a.scene.repaint = el.Repaint
+	ui.OnCleanup(func() { a.scene.repaint = nil })
+	type sceneView struct {
+		visible, playing, measured bool
+		tr                         *music.Track
+		cover, pic                 *artwork
+		bmp                        *ui.Bitmap
+		lines                      listID
+		pos, dur                   time.Duration
+		family                     string
+		motion, group              int
+		own                        bool
+		amp                        float64
+		ink                        style.Color
+	}
+	var view sceneView
+	follow(func() sceneView {
+		lines, _ := a.shownLyrics()
+		if hidden.Get() || !a.stageVisible() || !a.sceneOn(lines) {
+			return sceneView{}
+		}
+		tr, pic := track(), shown()
+		_, measured := a.pl.LoudnessCurve()
+		group, own := 0, false
+		if tr != nil {
+			group, own = a.sceneOwnGroup(tr)
+		}
+		return sceneView{
+			visible: true, playing: a.pl.Playing(), measured: measured,
+			tr: tr, cover: art(), pic: pic, bmp: bitmap(pic), lines: sliceID(lines),
+			pos: a.lyricPos(), dur: a.pl.Duration(), family: a.lyricFamily(),
+			motion: a.motion, group: group, own: own, amp: a.stageAmp(), ink: accent(),
+		}
+	}, func(v, _ sceneView) { view = v; el.Repaint() })
+	el.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !view.visible || r.W < 2 || r.H < 2 {
+			return
+		}
+		lines, _ := a.shownLyrics()
+		// The stage is painted again, not the view built again: as a
+		// video is, at 60 frames a second or as near as the display
+		// shows evenly.
+		if a.pl.Playing() {
+			switch a.motion {
+			case motionFull:
+				p.AnimationFrameRate(60)
+			case motionLite:
+				p.RepaintAfter(33 * time.Millisecond)
+			default:
+				p.RepaintAfter(66 * time.Millisecond)
+			}
+		}
+		t := a.lyricNow(p.Now(), a.pl).Seconds()
+		plan := a.scenePlanFor(view.tr, lines, view.dur, t)
+		plan.size(float64(r.W), float64(r.H), view.family, view.amp)
+		group, from := a.sceneGroup(view.tr, lines, view.cover, plan, t)
+		lyricA := 1 - (1-quietFaded)*float64(a.scene.dim)
+		if a.scene.dim > 0.98 {
+			lyricA = 0
+		}
+		g := &sceneG{
+			p: p, W: float64(r.W), H: float64(r.H), a: 1,
+			t:     t,
+			still: a.motion != motionFull, off: a.motion == motionOff,
+			plan: plan, group: group, from: from, lyricA: lyricA, pal: scenePalette(view.ink),
+			art: view.pic, sp: &a.scene.sprites, beat: 1,
+		}
+		// The clip outside the move: a clip moved is drawn through a
+		// mask, which everything in it would be.
+		p.Clip(r, 0, func() {
+			if r.X == 0 && r.Y == 0 {
+				// Unmoved, the transitions' slats and strips are cut
+				// straight too.
+				g.frame()
 				return
 			}
-			// The stage is painted again, not the view built again: as a
-			// video is, at 60 frames a second or as near as the display
-			// shows evenly.
-			if a.pl.Playing() {
-				switch a.motion {
-				case motionFull:
-					p.AnimationFrameRate(60)
-				case motionLite:
-					p.RepaintAfter(33 * time.Millisecond)
-				default:
-					p.RepaintAfter(66 * time.Millisecond)
-				}
-			}
-			t := a.lyricNow(p.Now(), a.pl).Seconds()
-			plan := a.scenePlanFor(tr, lines, dur, t)
-			plan.size(float64(r.W), float64(r.H), a.lyricFamily(), a.stageAmp())
-			group, from := a.sceneGroup(tr, lines, art, plan, t)
-			lyricA := 1 - (1-quietFaded)*float64(a.scene.dim)
-			if a.scene.dim > 0.98 {
-				lyricA = 0
-			}
-			g := &sceneG{
-				p: p, W: float64(r.W), H: float64(r.H), a: 1,
-				t:     t,
-				still: a.motion != motionFull, off: a.motion == motionOff,
-				plan: plan, group: group, from: from, lyricA: lyricA, pal: scenePalette(accent),
-				art: shown, sp: &a.scene.sprites, beat: 1,
-			}
-			// The clip outside the move: a clip moved is drawn through a
-			// mask, which everything in it would be.
-			p.Clip(r, 0, func() {
-				if r.X == 0 && r.Y == 0 {
-					// Unmoved, the transitions' slats and strips are cut
-					// straight too.
-					g.frame()
-					return
-				}
-				p.Transform(ui.Translation(r.X, r.Y).Around(0, 0), g.frame)
-			})
+			p.Transform(ui.Translation(r.X, r.Y), g.frame)
 		})
+	})
 }
 
 // scenePlanFor returns the plan of the song playing, with lines, made
@@ -640,7 +675,135 @@ func (g *sceneG) drawSet(si int) {
 
 // transition draws section from giving way to section to, p of the way.
 func (g *sceneG) transition(tr, from, to int, p float64) {
-	panicStub()
+	W, H := g.W, g.H
+	if g.still {
+		// A crossfade, in place.
+		g.drawPrev(from)
+		g.withAlpha(eio(p), func() { g.drawSet(to) })
+		return
+	}
+	switch tr {
+	case trWipe:
+		// The new set comes in behind a slanted accent band, from the left
+		// or the right section by section. It is cut straight down the
+		// band's middle, which the band covers: a slanted cut would draw
+		// the set through a mask made again each frame.
+		bw := W * 0.2
+		sl := min(0.45, 0.8*bw/H)
+		d := float64(1 - 2*(to%2))
+		bx := mix(-H*sl/2-1, W+H*sl/2+1.22*bw+1, eio(p))
+		mid := bx - bw/2
+		g.drawPrev(from)
+		cut := ui.Rect{W: f32(max(mid, 0)), H: f32(H)}
+		if d < 0 {
+			cut.X = f32(W - max(mid, 0))
+		}
+		g.p.Clip(cut, 0, func() { g.drawSet(to) })
+		// From the right, the bands are mirrored: turned half round, which
+		// for bands as tall up as down is the same.
+		x, rot := W/2+(bx-W/2)*d, -math.Atan(sl)
+		if d < 0 {
+			rot = math.Pi + math.Atan(sl)
+		}
+		g.in(sim{x: x, y: H / 2, r: rot, s: 1}, func() {
+			g.rect(-bw, -H*2, bw, H*4, g.pal.b)
+			g.rect(-bw*1.22, -H*2, bw*0.1, H*4, style.Hex("#111111"))
+		})
+	case trGlitch:
+		g.drawPrev(from)
+		const n = 10
+		var xs [n + 1]float64
+		for i := 1; i < n; i++ {
+			xs[i] = xs[i-1] + W/n*(0.4+rnd(float64(i), 9)*1.2)
+		}
+		xs[n] = xs[n-1] + W/n
+		cols := []style.Color{g.pal.bg, g.pal.ink, g.pal.slab, white, style.Hex("#111111")}
+		pp := p * 0.85
+		// Strips all the way in are drawn together, the new set once.
+		run := -1.0
+		flush := func(end float64) {
+			if run >= 0 {
+				g.p.Clip(ui.Rect{X: f32(run), W: f32(end - run), H: f32(H)}, 0, func() { g.drawSet(to) })
+				run = -1
+			}
+		}
+		for i := range n {
+			a, b := xs[i]*W/xs[n], xs[i+1]*W/xs[n]
+			q := (pp - rnd(float64(i), 5)*0.55) / 0.3
+			if q >= 1 {
+				if run < 0 {
+					run = a
+				}
+				continue
+			}
+			flush(a)
+			if q <= 0 {
+				continue
+			}
+			g.p.Clip(ui.Rect{X: f32(a), W: f32(b - a), H: f32(H)}, 0, func() {
+				dx := math.Pow(1-q, 2) * (rnd(float64(i), 6) - 0.5) * W * 0.3
+				dy := (rnd(float64(i), 8) - 0.5) * H * 0.08 * (1 - q)
+				g.in(sim{x: dx, y: dy, s: 1}, func() { g.drawSet(to) })
+				g.rect(a, rnd(float64(i), 7)*H*0.7, b-a, H*(0.15+rnd(float64(i), 4)*0.4), cols[i%len(cols)].Alpha(f32((1-q)*0.85)))
+			})
+		}
+		flush(W)
+	case trPull:
+		g.drawSet(to)
+		a := eio(clamp(p/0.5, 0, 1))
+		b := eio(clamp((p-0.4)/0.6, 0, 1))
+		s := mix(1, 0.52, a)
+		// It is pulled off to the left or the right, section by section.
+		d := float64(1 - 2*(to%2))
+		// The card is not turned: its edge then cuts it straight, on the
+		// stage, rather than through a mask.
+		card := sim{x: W/2 + mix(0, -W*1.15, b)*d, y: H/2 + mix(0, -H*0.3, b), s: s}
+		g.in(card, func() {
+			g.rect(-W/2+16, -H/2+20, W, H, black.Alpha(f32(0.35*a)))
+		})
+		x0, y0 := card.apply(-W/2, -H/2)
+		g.p.Clip(ui.Rect{X: f32(x0), Y: f32(y0), W: f32(W * s), H: f32(H * s)}, 0, func() {
+			g.in(card.of(simT(-W/2, -H/2)), func() { g.drawPrev(from) })
+		})
+		if a > 0.001 {
+			g.in(card, func() {
+				g.p.Border(ui.Rect{X: f32(-W / 2), Y: f32(-H / 2), W: f32(W), H: f32(H)}, style.Hex("#f4f1ea"), f32(14*a), 0)
+			})
+		}
+	default: // trBlinds
+		g.drawPrev(from)
+		const n = 9
+		bh := H / n
+		// Slats all the way open are drawn together, the new set once.
+		run := -1.0
+		flush := func(end float64) {
+			if run >= 0 {
+				g.p.Clip(ui.Rect{Y: f32(run), W: f32(W), H: f32(end - run)}, 0, func() { g.drawSet(to) })
+				run = -1
+			}
+		}
+		for i := range n {
+			q := eio((p - float64(i)*0.045) / (1 - 0.045*(n-1)))
+			if q >= 1 {
+				if run < 0 {
+					run = float64(i) * bh
+				}
+				continue
+			}
+			flush(float64(i) * bh)
+			if q <= 0 {
+				continue
+			}
+			yc, hh := (float64(i)+0.5)*bh, bh*q
+			g.p.Clip(ui.Rect{Y: f32(yc - hh/2 - 0.5*q), W: f32(W), H: f32(hh + q)}, 0, func() { g.drawSet(to) })
+			if ea := clamp(min(q, 1-q)/0.12, 0, 1); ea > 0 {
+				c := g.pal.b.Alpha(f32(ea))
+				g.rect(0, yc-hh/2-1, W, 2, c)
+				g.rect(0, yc+hh/2-1, W, 2, c)
+			}
+		}
+		flush(H)
+	}
 }
 
 // A scenePalette is the colors of the sets, from the cover's: a its

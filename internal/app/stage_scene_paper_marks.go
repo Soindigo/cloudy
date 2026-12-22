@@ -6,6 +6,8 @@ import (
 	"math"
 	"math/rand/v2"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -354,7 +356,55 @@ func (g *sceneG) sticky(x, y, size, rot, q float64) {
 // ransom draws it as letters cut from different papers, each on its own
 // scrap, at its own size and slant.
 func (g *sceneG) ransom(it *sceneItem, x, y, rot, k float64, c style.Color) {
-	panicStub()
+	papers := [5]style.Color{white, style.Hex("#e8e2d4"), g.pal.a, style.Hex("#161616"), style.Hex("#cdb48a")}
+	// The clipping stays white even when it crosses the black panel.
+	if c == white {
+		c = penRed
+	}
+	inks := [5]style.Color{c, style.Hex("#161616"), white, white, style.Hex("#161616")}
+	rs := []rune(strings.TrimSpace(it.t.s))
+	type letter struct {
+		t       *sceneText
+		w, size float64
+		paper   int
+	}
+	ls := make([]letter, len(rs))
+	total := 0.0
+	for i, r := range rs {
+		sd := float64(it.wi)*17 + float64(i)
+		size := it.size * k * (0.86 + rnd(sd, 401)*0.28)
+		if unicode.IsSpace(r) {
+			ls[i] = letter{w: size * 0.3}
+		} else {
+			t := g.plan.text(string(r))
+			ls[i] = letter{t, t.w * size / sceneRef, size, int(rnd(sd, 402) * 5)}
+		}
+		total += ls[i].w + it.size*k*0.08
+	}
+	g.in(sim{x: x, y: y, r: rot, s: 1}, func() {
+		lx := -total / 2
+		for i, l := range ls {
+			if l.t == nil {
+				lx += l.w + it.size*k*0.08
+				continue
+			}
+			sd := float64(it.wi)*17 + float64(i)
+			cx := lx + l.w/2
+			w, h := l.w+l.size*0.2, l.size*1.04
+			// A scrap of one shape, stretched to the letter: its torn edge
+			// is made once for the few shapes there are.
+			ar := math.Round(h/w*4) / 4
+			p := g.torn(100, 100*ar, math.Floor(sd))
+			g.in(sim{x: cx, y: (rnd(sd, 403) - 0.5) * l.size * 0.12, r: (rnd(sd, 404) - 0.5) * 0.3, s: 1}, func() {
+				g.p.Transform(ui.Scaling(f32(w/100), f32(h/100/ar)), func() {
+					g.in(simT(4, 5), func() { g.p.FillPath(p, g.col(black.Alpha(0.22))) })
+					g.p.FillPath(p, g.col(papers[l.paper]))
+				})
+				g.word(l.t, l.size, 0, 0, 0, 1, inks[l.paper])
+			})
+			lx += l.w + it.size*k*0.08
+		}
+	})
 }
 
 // halftone is a newspaper photo of the cover: printed in dots, w by h,
@@ -427,5 +477,26 @@ func (g *sceneG) stamp(x, y, size, rot, q float64, ground style.Color) {
 
 // rubberStamp strikes 已刊 in red by the main word as it is sung.
 func (g *sceneG) rubberStamp(s *sceneShot, L *sceneLayout) {
-	panicStub()
+	x, y, w, _, ok := L.heroBox()
+	if !ok {
+		return
+	}
+	u := g.t - s.words[s.hero].start
+	if g.still {
+		u = 1
+	}
+	if u < 0 {
+		return
+	}
+	e := eoc(u / 0.16)
+	sh, sw := L.f*0.85, L.f*0.85*1.9
+	g.in(L.frame(), func() {
+		g.in(sim{x: x + w - sw*0.25, y: y - sh*0.15, r: -0.22 * s.lean, s: 1 + (1-e)*0.9}, func() {
+			g.withAlpha(0.85*clamp(e*2, 0, 1), func() {
+				g.p.Border(ui.Rect{X: f32(-sw / 2), Y: f32(-sh / 2), W: f32(sw), H: f32(sh)}, g.col(stampRed), f32(max(2, sh*0.07)), f32(sh*0.12))
+				g.p.Border(ui.Rect{X: f32(-sw/2 + sh*0.12), Y: f32(-sh/2 + sh*0.12), W: f32(sw - sh*0.24), H: f32(sh * 0.76)}, g.col(stampRed), 1.2, f32(sh*0.06))
+				g.word(g.plan.text("已刊"), sh*0.5, 0, 0, 0, 1, stampRed)
+			})
+		})
+	})
 }

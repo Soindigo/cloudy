@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -86,7 +87,7 @@ const (
 // shaped at, for the camera far out.
 var chisuLods = [...]float32{0.5, 0.25, 0.125}
 
-// A chisuGlyph is a character of a line: when it is written, its UTF-16
+// A chisuGlyph is a character of a line: when it is written, its rune
 // range in the line's text, and where it lies in the line's layout.
 type chisuGlyph struct {
 	at     time.Duration
@@ -94,14 +95,13 @@ type chisuGlyph struct {
 	r      ui.Rect
 }
 
-// TODO(mygo 1.0): a *ui.TextLayout is made by ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and painted with p.Text(l, x, y, color); its Width, Height and Lines are fields, Caret and CaretAt return (x, y, h), IndexAt and PositionAt take (x, y), and its offsets count runes, not UTF-16 units
 // A chisuBlock is a line on the page, in the page's units.
 type chisuBlock struct {
 	line       int
 	text       string
 	x, y, w, h float32
 	size       float32
-	font       ui.Font
+	font       style.Attr
 	lay        *ui.TextLayout
 	lods       [len(chisuLods)]*ui.TextLayout
 	g          []chisuGlyph
@@ -194,9 +194,99 @@ type chisuEntry struct {
 // layoutChisu lays lines out as Folia's buildArticleLayout does, for a
 // stage w by h.
 func layoutChisu(lines []lyrics.Line, w, h float32, key chisuKey) *chisuPage {
-	panicStub()
-	var r0 *chisuPage
-	return r0
+	page := &chisuPage{key: key}
+	var entries []chisuEntry
+	seen := map[string]int{}
+	for i := range lines {
+		text := chisuText(&lines[i])
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		seen[strings.TrimSpace(text)]++
+		lay := ui.ShapeText(text, style.Of(style.Font(key.family), style.FontSize(100), style.FontWeight(chisuWeight)), 0)
+		lw, _ := lay.Width, lay.Height
+		n := 0
+		for _, r := range text {
+			if r != ' ' && r != '\t' && r != '　' {
+				n++
+			}
+		}
+		entries = append(entries, chisuEntry{line: i, text: text, n: max(n, 1), words: len(lines[i].Words), w100: max(lw, 1)})
+	}
+	for k := range entries {
+		entries[k].chorus = seen[strings.TrimSpace(entries[k].text)] > 1
+	}
+	if len(entries) == 0 {
+		return page
+	}
+
+	paperW := clampF(max(w*1.95, w+520), 920, 2400)
+	maxCols := 1
+	switch {
+	case paperW >= 1120:
+		maxCols = 4
+	case paperW >= 760:
+		maxCols = 3
+	case paperW >= 500:
+		maxCols = 2
+	}
+	target := h * 2.45
+	best, bestScore := struct {
+		cols int
+		dens float32
+	}{maxCols, 1}, float32(math.MaxFloat32)
+	orders := make([][]int, maxCols+1)
+	for cols := maxCols; cols >= 1; cols-- {
+		orders[cols] = chisuOrder(entries, cols, paperW, key)
+		lo, hi := float32(0.82), float32(1.42)
+		for range 8 {
+			dens := (lo + hi) / 2
+			got := chisuPlace(entries, lines, w, h, paperW, cols, dens, orders[cols], key, nil)
+			score := abs32(got - target)
+			if got > target {
+				score += (got - target) * 0.14
+			}
+			if score < bestScore {
+				bestScore = score
+				best.cols, best.dens = cols, dens
+			}
+			if got < target {
+				lo = dens
+			} else {
+				hi = dens
+			}
+		}
+	}
+	page.blocks = make([]*chisuBlock, 0, len(entries))
+	chisuPlace(entries, lines, w, h, paperW, best.cols, best.dens, orders[best.cols], key, func(b *chisuBlock) { page.blocks = append(page.blocks, b) })
+	sort.Slice(page.blocks, func(i, j int) bool { return page.blocks[i].line < page.blocks[j].line })
+	// The overview frames what is written, not the paper round it: a
+	// short song leaves most of the paper bare.
+	x0, y0, x1, y1 := float32(math.MaxFloat32), float32(math.MaxFloat32), float32(-math.MaxFloat32), float32(-math.MaxFloat32)
+	for _, b := range page.blocks {
+		for _, g := range b.g {
+			x0, y0 = min(x0, b.x+g.r.X), min(y0, b.y+g.r.Y)
+			x1, y1 = max(x1, b.x+g.r.X+g.r.W), max(y1, b.y+g.r.Y+g.r.H)
+		}
+	}
+	page.paper = ui.Rect{X: x0, Y: y0, W: max(x1-x0, 1), H: max(y1-y0, 1)}
+	// The caret waits at a line only once the one before is written, and
+	// a line fades as the next takes the caret, or two seconds after it is
+	// written, whichever comes first.
+	for k, b := range page.blocks {
+		if k > 0 {
+			b.from = max(b.from, min(page.blocks[k-1].done(), b.g[0].at))
+		}
+	}
+	for k, b := range page.blocks {
+		b.pass = b.done() + 1200*time.Millisecond
+		if k+1 < len(page.blocks) {
+			b.pass = min(page.blocks[k+1].from, b.done()+2*time.Second)
+		}
+	}
+	last := page.blocks[len(page.blocks)-1]
+	page.overviewAt = last.g[0].at + (last.done()-last.g[0].at)/2
+	return page
 }
 
 // chisuPlace places entries in cols columns of a paper paperW wide, at
@@ -351,9 +441,88 @@ func chisuHero(e chisuEntry, i, n int) bool {
 // column bw wide, and times each of its characters, all before end, the
 // song's, if its words were spread over a time guessed.
 func shapeChisu(l *lyrics.Line, i int, text string, size, bw float32, family string, end time.Duration) *chisuBlock {
-	panicStub()
-	var r0 *chisuBlock
-	return r0
+	font := style.Of(style.Font(family), style.FontSize(size*chisuWorld), style.FontWeight(chisuWeight), style.LineHeight(1.1))
+	width := bw*chisuWorld + 1
+	b := &chisuBlock{line: i, text: text, w: width, size: size * chisuWorld, font: font, lay: ui.ShapeText(text, font, width)}
+	b.h = b.lay.Height
+	b.from = l.At - chisuLead
+
+	// When each rune offset of the text is written: a word's inked
+	// characters spread over its singing, the spaces after it as it ends.
+	units := len(b.lay.Runes)
+	at := make([]time.Duration, units+1)
+	if len(l.Words) == 0 {
+		for k := range at {
+			at[k] = l.At + (max(l.End, l.At+time.Second)-l.At)*time.Duration(k)/time.Duration(max(units, 1))
+		}
+	} else {
+		off := 0
+		for wi, w := range l.Words {
+			n := utf8.RuneCountInString(w.Text)
+			ink := utf8.RuneCountInString(w.Text[:lyrics.Inked(w.Text)])
+			end := lyrics.SungEnd(l.Words, wi)
+			// Its characters, by the layout's boundaries.
+			var starts []int
+			for k := off; k < off+ink; {
+				starts = append(starts, k)
+				next := b.lay.NextBoundary(k)
+				if next <= k {
+					break
+				}
+				k = next
+			}
+			for c, k := range starts {
+				t := w.Start + (end-w.Start)*time.Duration(c)/time.Duration(max(len(starts), 1))
+				hi := off + ink
+				if c+1 < len(starts) {
+					hi = starts[c+1]
+				}
+				for u := k; u < hi && u <= units; u++ {
+					at[u] = t
+				}
+			}
+			for u := off + ink; u < off+n && u <= units; u++ {
+				at[u] = end
+			}
+			off += n
+		}
+	}
+	// A plain LRC's last line is given a few seconds past where the song
+	// may end: its characters are pressed into what is left.
+	if limit := end - 500*time.Millisecond; !l.Timed && end > 0 && limit > l.At {
+		last := l.At
+		for _, t := range at[:units] {
+			last = max(last, t)
+		}
+		if last > limit {
+			for u := range at {
+				at[u] = l.At + time.Duration(float64(at[u]-l.At)*float64(limit-l.At)/float64(last-l.At))
+			}
+		}
+	}
+	for k := 0; k < units; {
+		next := b.lay.NextBoundary(k)
+		if next <= k {
+			next = k + 1
+		}
+		g := chisuGlyph{at: at[k], lo: k, hi: next}
+		if n := len(b.g); n > 0 && g.at < b.g[n-1].at {
+			g.at = b.g[n-1].at // written in order
+		}
+		if rs := b.lay.Selection(k, next); len(rs) > 0 {
+			g.r = ui.Rect(rs[0])
+			for _, r := range rs[1:] {
+				x0, y0 := min(g.r.X, r.X), min(g.r.Y, r.Y)
+				g.r = ui.Rect{X: x0, Y: y0, W: max(g.r.X+g.r.W, r.X+r.W) - x0, H: max(g.r.Y+g.r.H, r.Y+r.H) - y0}
+			}
+		} else if n := len(b.g); n > 0 {
+			p := b.g[n-1].r
+			g.r = ui.Rect{X: p.X + p.W, Y: p.Y, H: p.H}
+		}
+		b.g = append(b.g, g)
+		k = next
+	}
+	return b
 }
 
 // done is when the last character of b is written.
@@ -364,19 +533,47 @@ func (b *chisuBlock) written(pos time.Duration) int {
 	return sort.Search(len(b.g), func(k int) bool { return b.g[k].at > pos })
 }
 
-// TODO(mygo 1.0): a *ui.TextLayout is made by ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and painted with p.Text(l, x, y, color); its Width, Height and Lines are fields, Caret and CaretAt return (x, y, h), IndexAt and PositionAt take (x, y), and its offsets count runes, not UTF-16 units
 // lod returns b shaped at part f of its size.
 func (b *chisuBlock) lod(k int) *ui.TextLayout {
-	panicStub()
-	var r0 *ui.TextLayout
-	return r0
+	if b.lods[k] == nil {
+		f := chisuLods[k]
+		font := style.Of(b.font, style.FontSize(b.size*f))
+		b.lods[k] = ui.ShapeText(b.text, font, b.w*f+2)
+	}
+	return b.lods[k]
 }
 
-// chisuStage shows the page of lines, filling the stage, at pos. The page
+// chisuStage shows the page of lines, filling the stage. The page
 // is painted frame by frame; what is built round it, the translation
 // along the foot, is built again as each line comes.
-func (a *app) chisuStage(lines []lyrics.Line, pos time.Duration, accent style.Color) {
-	panicStub()
+func (a *app) chisuStage(lines []lyrics.Line, accent func() style.Color) {
+	hidden := ui.Current().WindowHidden()
+	el := ui.Box().Style(fills).PassThrough(true)
+	type pageView struct {
+		visible, playing, sparks bool
+		pos, end                 time.Duration
+		tune                     chisuTune
+		family                   string
+		motion                   int
+		amp                      float64
+		ink                      style.Color
+	}
+	var view pageView
+	follow(func() pageView {
+		if hidden.Get() || !a.stageVisible() {
+			return pageView{}
+		}
+		return pageView{
+			visible: true, playing: a.pl.Playing(), sparks: a.settings.StageSparks,
+			pos: a.lyricPos(), end: a.pl.Duration(), tune: a.settings.Chisu,
+			family: a.lyricFamily(), motion: a.motion, amp: a.stageAmp(), ink: accent(),
+		}
+	}, func(v, _ pageView) { view = v; el.Repaint() })
+	el.Draw(func(p *ui.Painter, r ui.Rect) {
+		if view.visible {
+			a.paintChisu(p, r, a.chisuPageFor(lines, view.end, r.W, r.H), view.ink)
+		}
+	})
 }
 
 // paintChisu paints page in r as it is now, moving the camera and the
@@ -477,8 +674,9 @@ func (a *app) paintChisu(p *ui.Painter, r ui.Rect, page *chisuPage, accent style
 	view := ui.Translation(-cam.x, -cam.y).Then(ui.Scaling(cam.s, cam.s)).Then(ui.Translation(r.X+r.W/2, r.Y+r.H/2))
 	x0, x1 := cam.x-r.W/2/cam.s, cam.x+r.W/2/cam.s
 	y0, y1 := cam.y-r.H/2/cam.s, cam.y+r.H/2/cam.s
+	caretShown := cur >= 0 && !overview && tune.Caret != "none"
 	p.Clip(r, 0, func() {
-		p.Transform(view.Around(0, 0), func() {
+		p.Transform(view, func() {
 			for _, b := range page.blocks {
 				if b.x > x1 || b.x+b.w < x0 || b.y-b.size > y1 || b.y+b.h+b.size < y0 {
 					continue
@@ -491,7 +689,7 @@ func (a *app) paintChisu(p *ui.Painter, r ui.Rect, page *chisuPage, accent style
 			}
 			// The caret, flying with the camera between lines, gliding or
 			// stepping along one.
-			if cur >= 0 && !overview && tune.Caret != "none" {
+			if caretShown {
 				far := abs32(caret.Y-cam.cy) > caret.H*1.5 || abs32(caret.X-cam.cx) > cb.size*8
 				switch {
 				case still || (tune.Move == "step" && !far):
@@ -513,7 +711,7 @@ func (a *app) paintChisu(p *ui.Painter, r ui.Rect, page *chisuPage, accent style
 	})
 
 	a.chisuNextFrame(p, page, cur, n, pos, overview, abs32(tx-cam.x)*cam.s > 0.5 || abs32(ty-cam.y)*cam.s > 0.5 || abs32(ts-cam.s) > 0.001 ||
-		(abs32(caret.X-cam.cx)+abs32(caret.Y-cam.cy))*cam.s > 0.5, now.Sub(cam.typedAt))
+		caretShown && (abs32(caret.X-cam.cx)+abs32(caret.Y-cam.cy))*cam.s > 0.5, now.Sub(cam.typedAt))
 }
 
 // chisuNextFrame asks for the next frame of page as soon as it changes:
@@ -550,7 +748,7 @@ func (a *app) chisuNextFrame(p *ui.Painter, page *chisuPage, cur, n int, pos tim
 		}
 		soon(page.overviewAt - pos)
 	}
-	if a.settings.Chisu.Caret != "none" && !overview && cur >= 0 {
+	if a.pl.Playing() && a.settings.Chisu.Caret != "none" && !overview && cur >= 0 {
 		soon(chisuBlinkWait(since))
 	}
 	if wait > 0 {
@@ -579,7 +777,79 @@ func chisuBlinkWait(since time.Duration) time.Duration {
 // paintChisuBlock paints what is written of b at pos: what is settled at
 // once, row by row, and each character still coming in on its own.
 func (a *app) paintChisuBlock(p *ui.Painter, b *chisuBlock, pos time.Duration, scale, trace, ov float32, accent, white style.Color, appear string, sparks bool) {
-	panicStub()
+	n := b.written(pos)
+	if n == 0 {
+		return
+	}
+	alpha := float32(1)
+	if pos >= b.pass {
+		alpha = lerp(1, trace, easeOutCubic(float32((pos-b.pass).Seconds())/1.2))
+	}
+	alpha += (max(alpha, 0.62) - alpha) * ov
+	if alpha <= 0.003 {
+		return
+	}
+	settled := sort.Search(n, func(k int) bool { return pos-b.g[k].at < chisuFresh })
+	pad := b.size * 0.4
+
+	if settled == len(b.g) {
+		// Whole: from the copy shaped nearest the size it shows at.
+		lay, f, lod := b.lay, float32(1), -1
+		for k, part := range chisuLods {
+			if scale <= part {
+				lod = k
+			}
+		}
+		if lod >= 0 {
+			lay, f = b.lod(lod), chisuLods[lod]
+		}
+		if f == 1 {
+			p.Text(lay, b.x, b.y, white.Alpha(alpha))
+			return
+		}
+		p.Transform(ui.Scaling(1/f, 1/f).Around(b.x, b.y), func() { p.Text(lay, b.x, b.y, white.Alpha(alpha)) })
+		return
+	}
+	if settled > 0 {
+		for _, rr := range b.lay.Selection(0, b.g[settled-1].hi) {
+			left := rr.X
+			if left <= 1 {
+				left = -pad
+			}
+			p.Clip(ui.Rect{X: b.x + left, Y: b.y + rr.Y - pad, W: rr.X + rr.W - left, H: rr.H + 2*pad}, 0, func() {
+				p.Text(b.lay, b.x, b.y, white.Alpha(alpha))
+			})
+		}
+	}
+	for k := settled; k < n; k++ {
+		g := b.g[k]
+		since := float32((pos - g.at).Seconds())
+		e, lift := float32(1), float32(0)
+		switch appear {
+		case "fade":
+			e = clamp01(since / 0.09)
+		case "pop":
+		default:
+			if a.motion != motionOff {
+				e = easeOutCubic(since / 0.16)
+				lift = (1 - e) * b.size * 0.18 * float32(a.stageAmp())
+			}
+		}
+		ink := alpha * e
+		if ink <= 0.003 || g.r.W <= 0 {
+			continue
+		}
+		color := accent.Mix(white, clamp01(since/float32(chisuFresh.Seconds()))).Alpha(ink)
+		cell := ui.Rect{X: b.x + g.r.X, Y: b.y + g.r.Y + lift - pad, W: g.r.W, H: g.r.H + 2*pad}
+		if k == 0 || g.r.X <= 1 {
+			cell.X -= pad
+			cell.W += pad
+		}
+		p.Clip(cell, 0, func() { p.Text(b.lay, b.x, b.y+lift, color) })
+		if sparks && since < 0.45 {
+			chisuSparks(p, b.x+g.r.X+g.r.W/2, b.y+g.r.Y+g.r.H/2, b.size, since/0.45, float64(g.at/time.Millisecond), scale, accent)
+		}
+	}
 }
 
 // chisuSparks throws a few short streaks off a character as it is

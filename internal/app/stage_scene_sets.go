@@ -334,7 +334,68 @@ func (g *sceneG) rainPatch(s *sceneShot, L *sceneLayout, xf shotXf) (scenePan, b
 // drawRain is 雨窗: the cover behind misted glass, drops on it, and a
 // patch wiped clear through the words.
 func (g *sceneG) drawRain(si int) {
-	panicStub()
+	W, H, t := g.W, g.H, g.t
+	txt, inv := style.Hex("#1c2433"), style.Hex("#f4f6fa")
+	b, dark := g.view()
+	src := coverCrop(b, W*1.1, H*1.1)
+	cover := func(d float64) {
+		ox := 0.0
+		if !g.still {
+			ox = math.Sin(t*0.09) * W * 0.015
+		}
+		g.image(b, src, -W*0.05+ox, -H*0.05, W*1.1, H*1.1, false, white)
+		g.rect(-W*0.15, -H*0.15, W*1.3, H*1.3, style.RGB(8, 12, 24).Alpha(f32(min(0.85, d+dark))))
+	}
+	g.fillBg(black)
+	cover(0.15)
+	g.fillBg(style.RGBA(214, 222, 234, 0.66))
+	g.grain(0.05)
+	g.drawShots(si, func(s *sceneShot, L *sceneLayout, xf shotXf, par [2]float64) []scenePan {
+		// The drops on the glass, a batch each shot, some running down.
+		g.in(g.fl(s, 1, xf), func() {
+			for i := range 34 {
+				r := func(o float64) float64 { return rnd(s.seed*5+float64(i), o) }
+				e := 1.0
+				if !g.still {
+					e = eoc((t - s.t0 - float64(i)*0.02) / 0.3)
+				}
+				if e <= 0 {
+					continue
+				}
+				rr := mix(1.5, 5, r(3)) * e
+				x, y := r(1)*W, r(2)*H
+				if r(4) < 0.25 && !g.still {
+					y += max(0, t-s.t0-0.6) * mix(8, 30, r(5))
+				}
+				g.circle(x, y, rr, white.Alpha(0.55))
+				g.circle(x+rr*0.25, y+rr*0.35, rr*0.55, style.Hex("#2a3448").Alpha(0.35))
+			}
+		})
+		p, ok := g.rainPatch(s, L, xf)
+		if !ok {
+			return nil
+		}
+		// The patch wiped clear: its edge crosses the words.
+		g.clipIn(p.f, p.r, p.radius, func() { cover(0.25) })
+		g.in(p.f, func() { g.p.Border(p.r, g.col(white.Alpha(0.6)), 2, f32(p.radius)) })
+		return []scenePan{p}
+	}, func(s *sceneShot, L *sceneLayout, isInv bool, par [2]float64) {
+		if isInv {
+			g.drawLine(s, L, setRain, inv, g.pal.a, g.pal.a, par)
+			return
+		}
+		g.drawLine(s, L, setRain, txt, g.pal.a.Mix(black, 0.45), txt, par)
+	}, txt)
+	// The rain outside, in front.
+	sp := g.drift()
+	for i := range 90 {
+		r := func(o float64) float64 { return rnd(float64(i*13+5), o) }
+		v, l := mix(500, 900, r(1))*sp, mix(10, 26, r(2))
+		y := math.Mod(t*v+r(3)*H*2, H*1.3) - H*0.15
+		x := r(4)*W*1.1 - W*0.05 + y*0.08
+		g.line(x, y, x+l*0.08, y+l, 1, white.Alpha(f32(0.18+float64(i%3)*0.06)))
+	}
+	g.vignette(0.3, style.Hex("#0a1020"))
 }
 
 // drawSky is 天空大字: clouds drifting in layers, a huge word faint on
@@ -490,7 +551,8 @@ func ellipseArc(p *ui.Path, rx, ry, end float64) {
 
 // boxStroke draws a square-cornered outline, centered on its edges.
 func (g *sceneG) boxStroke(x, y, w, h, width float64, c style.Color) {
-	panicStub()
+	d := width / 2
+	g.p.Border(ui.Rect{X: f32(x - d), Y: f32(y - d), W: f32(w + width), H: f32(h + width)}, g.col(c), f32(width), 0)
 }
 
 // segment draws a line that may run at any angle.
