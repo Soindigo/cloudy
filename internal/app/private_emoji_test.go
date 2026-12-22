@@ -186,6 +186,7 @@ func TestPrivateSmallEmojiTabLoadsCoverOnOpen(t *testing.T) {
 	}
 	checkCover := func() {
 		t.Helper()
+		a.redraw()
 		tt.Frame()
 		r, ok := tt.Find("多多西西")
 		if !ok || tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != fill {

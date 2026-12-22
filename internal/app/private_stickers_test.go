@@ -510,9 +510,12 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	a.dm.stickers.scroll.ScrollTo(a.dm.stickers.scroll.X(), 12)
 	a.redraw()
 	tt.Frame()
+	// A grid too short to scroll keeps none of the 12: what is, stays.
+	scroll, y := a.dm.stickers.scroll, a.dm.stickers.scroll.Y()
 	answer("1", nil)
-	if p := &a.dm.stickers; p.group != "3" || p.pageGroup != "2" || !p.loading || p.scroll.Y() != 12 {
-		t.Fatal("a background reply changed the selected group, grid or scroll")
+	tt.Frame()
+	if p := &a.dm.stickers; p.group != "3" || p.pageGroup != "2" || !p.loading || p.scroll != scroll || p.scroll.Y() != y {
+		t.Fatalf("a background reply changed the selected group, grid or scroll: group %s, shown %s, loading %t, at %v, was %v", p.group, p.pageGroup, p.loading, p.scroll.Y(), y)
 	}
 	answer("3", nil)
 	awaitPage("4", "")

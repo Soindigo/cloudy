@@ -17,8 +17,19 @@ func (a *app) privateMessagesPanel() {
 	p := &d.presentation
 	win := ui.Current().Size()
 	ink := a.inkOn(false)
-	open := d.open
-	follow(func() bool { return d.open }, func(v, _ bool) { open = v })
+	// open is the dialog's: cleared by Escape or a press outside, the panel
+	// follows. Here rather than in the dialog, which with motion off is gone
+	// as soon as it is cleared.
+	open, was := d.open, d.open
+	rev := here().rev
+	ui.Effect(func() {
+		rev.Get()
+		if d.open != was {
+			open, was = d.open, d.open
+		} else if !open && d.open {
+			a.requestPrivateClose()
+		}
+	})
 	a.dialogOf("private-messages", .3, &open, func(panel ui.Element, come *dialogCome) {
 		d.shown = true
 		ui.OnCleanup(func() {
@@ -31,10 +42,6 @@ func (a *app) privateMessagesPanel() {
 		rev := here().rev
 		ui.Effect(func() {
 			rev.Get()
-			if !open && d.open {
-				a.requestPrivateClose()
-				return
-			}
 			was := *p
 			p.admit(a.redraw, come.at(), d.open, a.motion)
 			if *p != was {
@@ -302,6 +309,14 @@ func (a *app) privateChatContent(chat *privateChat) {
 	}
 	chat.history = privateHistoryList{trackListAt: trackListAt{visible: func() (int, int) { first, last := list.Visible(); return first, last - 1 }, scrollTo: list.ScrollTo}, end: list.AtEnd, viewport: list.Element}
 	ui.OnCleanup(func() { chat.history = privateHistoryList{} })
+	rev := here().rev
+	ui.Effect(func() {
+		rev.Get()
+		entries.Get()
+		if chat.bottom {
+			list.ScrollToEnd()
+		}
+	})
 	ui.AfterFrame(func() {
 		if !a.dm.open || a.dm.chats[a.dm.selected] != chat {
 			return
@@ -312,7 +327,7 @@ func (a *app) privateChatContent(chat *privateChat) {
 			a.redraw()
 		}
 		if chat.bottom {
-			// Once laid out: before, the list knows only the rows it had.
+			// Again once laid out: before, the list knows only the rows it had.
 			list.ScrollToEnd()
 			chat.bottom = false
 			a.redraw()
