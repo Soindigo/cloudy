@@ -14,7 +14,6 @@ import (
 // default back. An action whose keys another app holds has a ⊘ beside its
 // name.
 
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // shortcutEditor is a key being recorded: for which action, since when, the
 // field the keys pressed go to, and what went wrong, said of errFor; and
 // the action chosen, and the layer of the keyboard picked, nil for the one
@@ -92,25 +91,24 @@ func (a *app) recordFor(id string) {
 // shortcutRecording ends a recording whose page is gone, or whose field the
 // keys no longer go to, a press elsewhere having taken them; and lets the
 // global keys go while one goes on, so that the system does not run them in
-// place of recording them.
+// place of recording them. It follows the app from the window's view.
 func (a *app) shortcutRecording() {
-	st := &a.keys.setup
-	if st.recording != "" {
-		away := !st.focus && !st.capture.Focused() && time.Since(st.since) > 300*time.Millisecond
-		if !a.settingsView.open || away {
-			st.recording = ""
+	follow(func() bool {
+		st := &a.keys.setup
+		if st.recording != "" {
+			away := !st.focus && st.capture != (ui.Element{}) && !st.capture.Focused() && time.Since(st.since) > 300*time.Millisecond
+			if !a.settingsView.open || away {
+				st.recording = ""
+			}
 		}
-	}
-	a.pauseKeys(st.recording != "")
+		return st.recording != ""
+	}, func(on, _ bool) { a.pauseKeys(on) })
 }
 
 // keycaps shows a combination as keys, each on a cap of its own: Ctrl,
 // Alt, then the key.
 func keycaps(keys string, ink paneInk) {
 	for i, key := range strings.Split(keys, "+") {
-		// TODO(mygo 1.0): .Background(ink.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(ink.line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Shadow(ink.line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Key(i).Style(s.Height(24), s.MinWidth(24), s.Padding(0, 7, 0, 7), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Background(ink.hover), s.BorderWidth(0.5), s.BorderColor(ink.line), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: ink.line})).Children(func() {
 			ui.Text(strings.TrimSpace(key)).Style(s.FontSize(11.5), s.FontWeight(600), s.FontFeatures("tnum"), s.SingleLine(true))
 		})
@@ -204,17 +202,44 @@ var shortcutKeyNames = map[ui.Key]string{
 
 // keypadKeyNames name the keypad's keys as accelerators do: the system
 // tells them from the keys they type the same as (#93).
-var keypadKeyNames = map[ui.Key]string{
-	ui.Key0: "Num0", ui.Key1: "Num1", ui.Key2: "Num2", ui.Key3: "Num3", ui.Key4: "Num4",
-	ui.Key5: "Num5", ui.Key6: "Num6", ui.Key7: "Num7", ui.Key8: "Num8", ui.Key9: "Num9",
-	ui.KeyEqual: "NumAdd", ui.KeyMinus: "NumSub", ui.KeyPeriod: "NumDec", ui.KeySlash: "NumDiv",
+var keypadKeyNames = map[ui.KeyCode]string{
+	ui.CodeNumpad0: "Num0", ui.CodeNumpad1: "Num1", ui.CodeNumpad2: "Num2", ui.CodeNumpad3: "Num3", ui.CodeNumpad4: "Num4",
+	ui.CodeNumpad5: "Num5", ui.CodeNumpad6: "Num6", ui.CodeNumpad7: "Num7", ui.CodeNumpad8: "Num8", ui.CodeNumpad9: "Num9",
+	ui.CodeNumpadAdd: "NumAdd", ui.CodeNumpadSubtract: "NumSub", ui.CodeNumpadDecimal: "NumDec", ui.CodeNumpadDivide: "NumDiv",
 }
 
 func shortcutFromEvent(ev ui.InputEvent) (string, bool) {
-	panicStub()
-	var r0 string
-	var r1 bool
-	return r0, r1
+	name := shortcutKeyNames[ev.Key]
+	// A keypad key types a character or comes with no name; with NumLock
+	// off it is the arrow or whatever it is named.
+	if n := keypadKeyNames[ev.Code]; n != "" && len(name) <= 1 {
+		name = n
+	}
+	if name == "" {
+		return "", false
+	}
+	var mods []string
+	if ev.Mods&ui.Ctrl != 0 {
+		mods = append(mods, "Ctrl")
+	}
+	if ev.Mods&ui.Alt != 0 {
+		mods = append(mods, "Alt")
+	}
+	if ev.Mods&ui.Shift != 0 {
+		mods = append(mods, "Shift")
+	}
+	if ev.Mods&ui.Super != 0 {
+		mods = append(mods, "Super")
+	}
+	strong := ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0
+	function := ev.Key >= ui.KeyF1 && ev.Key <= ui.KeyF12
+	if !strong && !function {
+		return "", false
+	}
+	if len(mods) == 0 {
+		return name, true
+	}
+	return strings.Join(mods, "+") + "+" + name, true
 }
 
 // keypadLabels show the keypad's keys that are not digits.
