@@ -126,6 +126,7 @@ func TestPaintLineSung(t *testing.T) {
 		a := &app{sweepPosFixed: time.Second}
 		st := linesStyle{size: 40, weight: 800, lineHeight: 1.25}
 		tt := ui.NewTester(func() {
+			a.liveHere()
 			c := ui.Current()
 			c.Root().Style(s.Background(s.RGB(0, 0, 0)))
 			ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(600), s.Height(80)).Draw(func(p *ui.Painter, r ui.Rect) {

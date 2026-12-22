@@ -110,6 +110,7 @@ func TestCoverSlidesWithTheSong(t *testing.T) {
 		dir  float32
 	}{{"next", a.pl.Next, 3, 1}, {"prev", a.pl.Prev, 2, -1}} {
 		step.play()
+		a.redraw()
 		tt.Frame()
 		tt.Advance(60 * time.Millisecond)
 		tt.Frame()
@@ -186,7 +187,7 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 	tt.MoveTo(ui.Point{X: mx, Y: my})
 	settle()
 
-	settledTilt := a.npSpot.tilt
+	settledTilt := a.npSpot.stands().tilt
 	if math.Abs(float64(settledTilt.X)) < 2 || math.Abs(float64(settledTilt.Y)) < 2 {
 		t.Fatalf("expected settled off-center tilt, got %+v", settledTilt)
 	}
@@ -199,6 +200,7 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 	var prevFlying bool
 	var closeHandoverDiff float64
 	a.nowPlaying = false
+	a.redraw()
 	for i := 0; i < 6; i++ {
 		tt.Advance(motionFrame)
 		tt.Frame()
@@ -220,6 +222,7 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 
 	// Ctrl+L #2: re-enter Now Playing with the pointer still resting on the cover.
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	prev = grab(tt)
 	prevFlying = false
@@ -234,17 +237,17 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 		flying := a.npFlying()
 		d := coverRegionDiff(prev, cur, pad, scale)
 		if flying {
-			tiltBeforeLand = a.npSpot.tilt
+			tiltBeforeLand = a.npSpot.stands().tilt
 		}
 		if prevFlying && !flying {
 			landDiff = d
 		}
 		if !flying && i > 0 {
-			if math.Abs(float64(a.npSpot.tilt.X-lastTilt.X))+math.Abs(float64(a.npSpot.tilt.Y-lastTilt.Y)) > 0.15 {
+			if math.Abs(float64(a.npSpot.stands().tilt.X-lastTilt.X))+math.Abs(float64(a.npSpot.stands().tilt.Y-lastTilt.Y)) > 0.15 {
 				tiltSteps++
 			}
 		}
-		lastTilt = a.npSpot.tilt
+		lastTilt = a.npSpot.stands().tilt
 		prevFlying = flying
 		prev = cur
 	}
@@ -255,9 +258,9 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 		t.Errorf("re-enter landing snapped (cover diff %.2f on landing frame)", landDiff)
 	}
 	if tiltSteps < 5 {
-		t.Errorf("cover did not animate into perspective tilt after landing (only %d moving frames, final tilt %+v)", tiltSteps, a.npSpot.tilt)
+		t.Errorf("cover did not animate into perspective tilt after landing (only %d moving frames, final tilt %+v)", tiltSteps, a.npSpot.stands().tilt)
 	}
-	if math.Abs(float64(a.npSpot.tilt.X-settledTilt.X)) > 0.3 || math.Abs(float64(a.npSpot.tilt.Y-settledTilt.Y)) > 0.3 {
-		t.Errorf("cover did not reach settled tilt %+v, got %+v", settledTilt, a.npSpot.tilt)
+	if math.Abs(float64(a.npSpot.stands().tilt.X-settledTilt.X)) > 0.3 || math.Abs(float64(a.npSpot.stands().tilt.Y-settledTilt.Y)) > 0.3 {
+		t.Errorf("cover did not reach settled tilt %+v, got %+v", settledTilt, a.npSpot.stands().tilt)
 	}
 }

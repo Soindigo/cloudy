@@ -29,7 +29,10 @@ func TestLyricPairFollowsUnder(t *testing.T) {
 	}
 	views := map[string]func() shown{
 		"analysis": func() shown {
-			tt := ui.NewTester(func() { a.anLyrics(1) }, 900, 200)
+			tt := ui.NewTester(func() {
+				a.liveHere()
+				a.anLyrics(1)
+			}, 900, 200)
 			tt.Frame()
 			return tt
 		},
@@ -41,6 +44,7 @@ func TestLyricPairFollowsUnder(t *testing.T) {
 	}
 	for i, want := range []string{"空を見た", "风吹过", "kaze ga fuita"} {
 		a.setLyricUnder(i)
+		a.redraw()
 		main, next, cur := a.lyricPair(lyricsOf(a))
 		if main != "風が吹いた" || next != want || cur != 0 {
 			t.Errorf("%s: %q, %q, %d; want the line and %q", lyricUnderLabels[i], main, next, cur, want)
@@ -60,6 +64,7 @@ func TestLyricPairFollowsUnder(t *testing.T) {
 	// A line without a translation shows the next one under it.
 	a.setLyricUnder(1)
 	a.pl.SetLyrics([]lyrics.Line{{At: 0, Text: "風が吹いた"}, {At: 6 * time.Second, Text: "空を見た"}})
+	a.redraw()
 	if _, next, _ := a.lyricPair(lyricsOf(a)); next != "空を見た" {
 		t.Errorf("no translation: %q under it, want the next line", next)
 	}
@@ -72,7 +77,10 @@ func TestAnalysisLyricsPureMusic(t *testing.T) {
 	a.settings = defaultSettings()
 	a.pl.Cue([]music.Track{fixtureTrack(7, music.Track{Name: "宝船", Duration: 200000})})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(func() { a.anLyrics(1) }, 900, 200)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.anLyrics(1)
+	}, 900, 200)
 	tt.Frame()
 	if !tt.HasText("纯音乐，请欣赏") {
 		t.Errorf("no lyrics: shows %q", tt.Texts())

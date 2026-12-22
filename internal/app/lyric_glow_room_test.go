@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // The glow round a line set large reaches past the line's padding: the
@@ -21,29 +22,45 @@ func TestLyricGlowNotCutByThePane(t *testing.T) {
 		s := time.Duration(k) * time.Second
 		line.Words = append(line.Words, lyrics.Word{Text: string(r), Start: s, End: s + time.Second})
 	}
+	// frame draws the line in the lyrics' pane as Now Playing sets it, with
+	// the room the pane keeps for the glow or without.
 	frame := func(room bool) (*image.RGBA, ui.Rect) {
-		a := &app{settings: settings{GlowLevel: 1}, glowColor: white, sweepPosFixed: 2500 * time.Millisecond}
-		st := linesStyle{size: 75, weight: 800, lineHeight: 1.25}
-		var at ui.Rect
+		a := newTestApp()
+		a.settings = defaultSettings()
+		a.settings.NpLight, a.settings.GlowLevel, a.settings.LyricScale = true, 1, 1.6
+		a.settings.LyricPerspective = false
+		a.more.npPaneW = 1040
+		a.glowColor = white
+		a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "x", Duration: 60000})})
+		a.pl.Hold(2500 * time.Millisecond)
+		lines := []lyrics.Line{line}
 		tt := ui.NewTester(func() {
+			a.liveHere()
 			c := ui.Current()
 			c.Root().Style(style.Background(style.RGB(20, 24, 60)))
 			ui.Column().Style(style.Position(style.Absolute), style.Left(100), style.Top(60), style.Width(500), style.Height(250)).Children(func() {
-				scroll := ui.ScrollView().Key("lyrics").Style(style.Grow(1))
-				if room {
-					keepGlowRoom(scroll, &st, 0)
-				}
-				scroll.Children(func() {
-					row := ui.ButtonBase().Key("line").Style(style.Direction(style.Vertical), style.Align(style.Start), style.Padding(10, 12))
-					at = row.LayoutBounds()
-					row.Children(func() {
-						ui.Box().Style(style.Width(320), style.Height(94)).Children(func() { a.lineGlow(line, st) })
-					})
+				a.timedLines(timedLines{
+					lines: func() []lyrics.Line { return lines },
+					pos:   a.pl.Position,
+					cur:   lyrics.Index,
+					seek:  func(time.Duration) {},
+					style: func(pane ui.Rect) linesStyle {
+						st := a.lyricStyle(pane, 360, false)
+						st.edges = false // nothing faded at the top, to hide the step
+						if !room {
+							st.room, st.top = 0, 0
+						}
+						return st
+					},
 				})
 			})
 		}, 700, 360)
-		tt.Frame()
-		tt.Frame()
+		settle(tt)
+		settle(tt)
+		at, ok := tt.Find(line.Text)
+		if !ok {
+			t.Fatal("no line")
+		}
 		return tt.Image(), at
 	}
 	img, at := frame(true)
@@ -55,13 +72,11 @@ func TestLyricGlowNotCutByThePane(t *testing.T) {
 	}
 	// Across the line's left edge, where the pane began, and its top.
 	x, y := int(at.X), int(at.Y+at.H/2)
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	if s := step(image.Pt(x, y)); s > 2 {
+	if s := step(image.Pt(x-1, y), image.Pt(x, y)); s > 2 {
 		t.Errorf("the glow steps by %d across the pane's left edge", s)
 	}
 	x, y = int(at.X+60), int(at.Y)
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	if s := step(image.Pt(x, y)); s > 2 {
+	if s := step(image.Pt(x, y-1), image.Pt(x, y)); s > 2 {
 		t.Errorf("the glow steps by %d across the pane's top", s)
 	}
 }

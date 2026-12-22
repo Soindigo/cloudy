@@ -28,6 +28,7 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 
 	for _, r := range []route{{page: pagePlaylist, ref: neteaseRef(42)}, {page: pageCharts}} {
 		a.open(r)
+		a.redraw()
 		tt.Frame()
 		tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 2400)
 		tt.Advance(time.Second)
@@ -35,6 +36,7 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		before := shown(tt)
 
 		a.nowPlaying = true
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -43,6 +45,7 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		}
 
 		a.nowPlaying = false
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -70,6 +73,7 @@ func shown(tt *ui.Tester) string {
 func firstShown(a *app) string {
 	b := *a
 	b.trackList, b.pageScroll = trackListAt{}, ui.NewScrollState()
+	b.live = nil // a window of its own
 	tt := ui.NewTester(b.view, 1200, 800)
 	tt.Frame()
 	return shown(tt)
