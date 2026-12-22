@@ -47,6 +47,7 @@ func TestPrivateOutgoingInteraction(t *testing.T) {
 	tt.Type("合成立即发送")
 	tt.Frame()
 	save("01-before")
+	clicked := testerNow(tt)
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestPrivateOutgoingInteraction(t *testing.T) {
 	}
 	out := chat.outgoing[0]
 	at := out.at
-	if at != testerNow(tt) {
+	if at != clicked {
 		t.Fatal("send animation did not start at click clock")
 	}
 	chat.prepareHistoryRows()
@@ -87,9 +88,10 @@ func TestPrivateOutgoingInteraction(t *testing.T) {
 		t.Fatal("in-flight send froze composer")
 	}
 	a.privateSendAnswered(a.accountGen, a.dm.epoch, "90002", out.key, context.DeadlineExceeded)
+	answered := testerNow(tt)
 	a.redraw()
 	tt.Frame()
-	if out.failedAt != testerNow(tt) || out.at != at {
+	if out.failedAt != answered || out.at != at {
 		t.Fatal("failure restarted send animation or lacks transition clock")
 	}
 	failedAt := out.failedAt

@@ -114,6 +114,12 @@ func (in *privateRowEntrance) progress(key privateMessageIdentity, mode int) fun
 				value.Set(1)
 				return false
 			}
+			// The batch is forgotten once its last row is in.
+			if t.Sub(start) >= rowTime+intervals*step {
+				in.order = nil
+				value.Set(1)
+				return false
+			}
 			elapsed := t.Sub(start) - time.Duration(i)*step
 			value.Set(privateRowProgress(elapsed, rowTime))
 			return elapsed < rowTime

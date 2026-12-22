@@ -65,8 +65,13 @@ func (p *privateStickerPicker) title() string {
 func (a *app) privateStickerButton(chat *privateChat, ink paneInk) {
 	p := &a.dm.stickers
 	button := iconButton(iconPrivateSmile, 18, ink.muted, "音源表情").Key("dm-stickers").Style(s.Width(32), s.Height(32)).Disabled(now(func() bool { return chat.sending }))
+	// The press on the button also lands outside the picker, which shuts it
+	// before the click: the click goes by how the picker was as it was pressed.
+	wasOpen := false
+	button.OnPressInside(func() { wasOpen = p.open })
 	button.OnClick(func() {
-		p.open = !p.open
+		p.open = !p.open && !wasOpen
+		wasOpen = false
 		if !p.open || p.loading {
 			return
 		}

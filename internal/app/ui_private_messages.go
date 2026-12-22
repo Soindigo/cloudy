@@ -17,8 +17,19 @@ func (a *app) privateMessagesPanel() {
 	p := &d.presentation
 	win := ui.Current().Size()
 	ink := a.inkOn(false)
-	open := d.open
-	follow(func() bool { return d.open }, func(v, _ bool) { open = v })
+	// open is the dialog's: cleared by Escape or a press outside, the panel
+	// follows. Here rather than in the dialog, which with motion off is gone
+	// as soon as it is cleared.
+	open, was := d.open, d.open
+	rev := here().rev
+	ui.Effect(func() {
+		rev.Get()
+		if d.open != was {
+			open, was = d.open, d.open
+		} else if !open && d.open {
+			a.requestPrivateClose()
+		}
+	})
 	a.dialogOf("private-messages", .3, &open, func(panel ui.Element, come *dialogCome) {
 		d.shown = true
 		ui.OnCleanup(func() {
@@ -31,10 +42,6 @@ func (a *app) privateMessagesPanel() {
 		rev := here().rev
 		ui.Effect(func() {
 			rev.Get()
-			if !open && d.open {
-				a.requestPrivateClose()
-				return
-			}
 			was := *p
 			p.admit(a.redraw, come.at(), d.open, a.motion)
 			if *p != was {
@@ -85,77 +92,85 @@ func (a *app) privateContacts(width func() float32) {
 		scroll.TrackScroll(d.listScroll)
 		scroll.Children(func() {
 			query := now(func() string { return strings.ToLower(strings.TrimSpace(d.query)) })
-			contacts := ui.NewMemoFunc(now(func() []music.Conversation {
-				var list []music.Conversation
+			ids := ui.NewMemoFunc(now(func() []string {
+				var list []string
 				for _, item := range d.contacts {
 					if strings.Contains(strings.ToLower(privateDisplayName(item.User.Name)), query()) {
-						list = append(list, item)
+						list = append(list, item.User.ID)
 					}
 				}
 				return list
-			}), slices.Equal[[]music.Conversation])
-			ui.Dynamic(func() {
-				list := contacts.Get()
-				var rows []ui.Element
-				for _, contact := range list {
-					name := privateDisplayName(contact.User.Name)
-					row := ui.ButtonBase().Key(contact.User.ID).Style(s.Padding(10, 8), s.Radius(14), s.Gap(10), s.Align(s.Center)).FocusRing(false).Label("会话："+name).Style(s.BorderWidth(0.5), s.BorderColor(s.Transparent))
-					rows = append(rows, row)
-					selected := now(func() bool { return d.selected == contact.User.ID })
-					hover := hovering(row)
-					row.Style(s.When(func() bool { return !selected() && hover.Get() }, s.Background(ink.hover)))
-					key := privateMessageIdentity{id: contact.User.ID}
-					a.privateEntranceStyle(row, d.contactsIn.progress(key, a.motion), 8)
-					row.Children(func() {
-						ui.Show(selected, func() {
-							pill := ui.Box().Key("dm-contact-pill").PassThrough(true).Style(fills, s.Radius(14), s.Background(ink.hover), s.BorderWidth(.5), s.BorderColor(ink.line))
-							if a.motion == motionFull {
-								pill.Style(ui.Animate(&ui.Transition{Animation: motionPane, Match: dmContactPillMatch{}, Position: true, Size: true}))
-							}
-						})
-						visible := ui.NewSignal(false)
-						ui.AfterFrame(func() { visible.Set(privateVisible(row, scroll)) })
-						a.privateAvatar(just(contact.User), 38, ink.hover, visible.Get)
-						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-							ui.Text(name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
-							ui.Text(contact.Summary).Style(s.FontSize(11.5), s.TextColor(ink.muted), s.SingleLine(true))
-							if contact.Time > 0 {
-								ui.Text(privateMessageTime(contact.Time)).Style(s.FontSize(10.5), s.TextColor(ink.faint))
-							}
-						})
-						privateUnreadBadge(func() int {
-							if chat := d.chats[contact.User.ID]; chat != nil {
-								return chat.unread
-							}
-							return 0
-						}, just("会话未读私信"))
-					})
-					row.OnClick(func() { a.selectPrivateChat(contact.User) })
-				}
-				ui.AfterFrame(func() {
-					if !d.contactsIn.pending && d.contactsIn.query == query() {
-						return
-					}
-					var keys []privateMessageIdentity
-					ready := scroll.LayoutBounds().H > 0
-					for i, row := range rows {
-						ready = ready && row.LayoutBounds().H > 0
-						if privateVisible(row, scroll) {
-							keys = append(keys, privateMessageIdentity{id: list[i].User.ID})
+			}), slices.Equal[[]string])
+			rows := map[string]ui.Element{}
+			// A row stays while its conversation does, and its avatar with it.
+			ui.For(ids.Get, func(id string) string { return id }, func(id string) {
+				contact := now(func() music.Conversation {
+					for _, item := range d.contacts {
+						if item.User.ID == id {
+							return item
 						}
 					}
-					was := d.contactsIn.pending
-					a.preparePrivateContactsIn(query(), keys, ready)
-					if was && !d.contactsIn.pending {
-						a.redraw()
-					}
+					return music.Conversation{}
 				})
+				name := func() string { return privateDisplayName(contact().User.Name) }
+				row := ui.ButtonBase().Key(id).Style(s.Padding(10, 8), s.Radius(14), s.Gap(10), s.Align(s.Center)).FocusRing(false).Label(func() string { return "会话：" + name() }).Style(s.BorderWidth(0.5), s.BorderColor(s.Transparent))
+				rows[id] = row
+				ui.OnCleanup(func() { delete(rows, id) })
+				selected := now(func() bool { return d.selected == id })
+				hover := hovering(row)
+				row.Style(s.When(func() bool { return !selected() && hover.Get() }, s.Background(ink.hover)))
+				key := privateMessageIdentity{id: id}
+				a.privateEntranceStyle(row, d.contactsIn.progress(key, a.motion), 8)
+				row.Children(func() {
+					ui.Show(selected, func() {
+						pill := ui.Box().Key("dm-contact-pill").PassThrough(true).Style(fills, s.Radius(14), s.Background(ink.hover), s.BorderWidth(.5), s.BorderColor(ink.line))
+						if a.motion == motionFull {
+							pill.Style(ui.Animate(&ui.Transition{Animation: motionPane, Match: dmContactPillMatch{}, Position: true, Size: true}))
+						}
+					})
+					visible := ui.NewSignal(false)
+					ui.AfterFrame(func() { visible.Set(privateVisible(row, scroll)) })
+					a.privateAvatar(func() music.User { return contact().User }, 38, ink.hover, visible.Get)
+					ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+						ui.Text(name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
+						ui.Text(func() string { return contact().Summary }).Style(s.FontSize(11.5), s.TextColor(ink.muted), s.SingleLine(true))
+						when(func() bool { return contact().Time > 0 }, func() {
+							ui.Text(func() string { return privateMessageTime(contact().Time) }).Style(s.FontSize(10.5), s.TextColor(ink.faint))
+						})
+					})
+					privateUnreadBadge(func() int {
+						if chat := d.chats[id]; chat != nil {
+							return chat.unread
+						}
+						return 0
+					}, just("会话未读私信"))
+				})
+				row.OnClick(func() { a.selectPrivateChat(contact().User) })
+			})
+			ui.AfterFrame(func() {
+				if !d.contactsIn.pending && d.contactsIn.query == query() {
+					return
+				}
+				var keys []privateMessageIdentity
+				ready := scroll.LayoutBounds().H > 0
+				for _, id := range ids.Get() {
+					row, made := rows[id]
+					ready = ready && made && row.LayoutBounds().H > 0
+					if made && privateVisible(row, scroll) {
+						keys = append(keys, privateMessageIdentity{id: id})
+					}
+				}
+				was := d.contactsIn.pending
+				a.preparePrivateContactsIn(query(), keys, ready)
+				if was && !d.contactsIn.pending {
+					a.redraw()
+				}
 			})
 			when(func() bool { return d.err != "" }, func() {
 				ui.Text(now(func() string { return d.err })).Style(s.FontSize(12), s.TextColor(ink.muted), s.LineHeight(1.4))
 				textLink("重试会话", ink.text).Key("dm-list-retry").Disabled(now(func() bool { return d.loading })).OnClick(func() { a.loadPrivateContacts(false) })
 			}, func() {
-				when(func() bool { return d.loaded && len(contacts.Get()) == 0 }, func() {
+				when(func() bool { return d.loaded && len(ids.Get()) == 0 }, func() {
 					ui.Text(now(func() string {
 						if query() != "" {
 							return "没有匹配的会话"
@@ -300,7 +315,6 @@ func (a *app) privateChatContent(chat *privateChat) {
 		entries.Get()
 		if chat.bottom {
 			list.ScrollToEnd()
-			chat.bottom = false
 		}
 	})
 	ui.AfterFrame(func() {
@@ -310,6 +324,12 @@ func (a *app) privateChatContent(chat *privateChat) {
 		pending := a.dm.messagesIn.pending
 		a.preparePrivateMessagesIn(chat, true)
 		if pending && !a.dm.messagesIn.pending {
+			a.redraw()
+		}
+		if chat.bottom {
+			// Again once laid out: before, the list knows only the rows it had.
+			list.ScrollToEnd()
+			chat.bottom = false
 			a.redraw()
 		}
 		if chat.loaded && a.privateReading(chat.user.ID) && list.AtEnd() && (chat.unread > 0 || chat.hasNewTail) && a.privateChatReadReady(chat) {
