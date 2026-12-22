@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
-	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/speech"
 )
 

@@ -98,23 +98,24 @@ func (l wallLayout) shows(i int, off ui.Point, w, h, top, foot float32) bool {
 
 // wallPane fills Now Playing with the wall, the song playing over it and
 // the controls along its foot.
-func (a *app) wallPane(tr *music.Track, art *artwork, accent s.Color, w, h float32, pointerIn bool) {
+func (a *app) wallPane(v *npView) {
 	// The song starts under the tabs, which are over its left.
 	top := topBar() + npTabsHeight
-	songH := min(max(h*0.36, 200), 320)
+	songH := func() float32 { return min(max(v.h()*0.36, 200), 320) }
 	// The wall goes on under the foot of the song, into the frost; at
 	// rest, its first row is clear of the frost and its last of the
 	// controls' blur, which only covers going by pass under.
 	const frost, foot = 72, 112
-	wallY := top + songH - frost/2
-	a.wall(wallY, w, h-wallY, frost, foot, frost)
+	wallY := func() float32 { return top + songH() - frost/2 }
+	a.wall(wallY, v.w, func() float32 { return v.h() - wallY() }, frost, foot, frost)
+	whole := func() ui.Rect { return ui.Rect{W: ui.Untrack(v.w), H: ui.Untrack(v.h)} }
 	// Up into the frost, covers blur more and more and fade into the
 	// backdrop, painted again over them, opaque by the frost's top: there
 	// it shows what shows above it, so that no edge does.
 	ui.Box().Key("wall-frost").Style(s.Position(s.Absolute), s.Top(wallY), s.Left(0), s.Right(0), s.Height(frost)).PassThrough(true).
 		Material(glass.Blur{Radius: 16, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180}}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			a.backdropOver(p, ui.Rect{W: w, H: h}, r, func(t float32) float32 {
+			a.backdropOver(p, whole(), r, func(t float32) float32 {
 				return 1 - smoothstep(0.1, 0.85, t)
 			})
 		})
@@ -123,22 +124,18 @@ func (a *app) wallPane(tr *music.Track, art *artwork, accent s.Color, w, h float
 	ui.Box().Key("wall-foot").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(foot)).PassThrough(true).
 		Material(glass.Blur{Radius: 14, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 0}}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			a.backdropOver(p, ui.Rect{W: w, H: h}, r, func(t float32) float32 { return 0.7 * smoothstep(0, 0.9, t) })
+			a.backdropOver(p, whole(), r, func(t float32) float32 { return 0.7 * smoothstep(0, 0.9, t) })
 		})
 	a.wallSong(top, songH)
-	a.wallBar(accent)
-	tabs := npTabsRow(w)
+	a.wallBar(v.accent)
 	// Searching, they show with the pointer out of the window too.
-	reveal(tabs, func() bool { return pointerIn || a.wallState.find.open }).Children(func() {
-		a.paneTabs(tabs)
-		a.wallFindField()
-	})
+	a.npTabsRow(v, func() bool { return v.controls() || a.wallState.find.open }, a.wallFindField)
 }
 
 // wallSong is the song playing, over the wall: its cover, which breathes
 // as Now Playing's does, its name, and the line of its lyrics sung, with
 // the next.
-func (a *app) wallSong(top, h float32) {
+func (a *app) wallSong(top float32, h func() float32) {
 	pl := a.pl
 	ui.Row().Key("wall-song").Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0), s.Height(h),
 		s.Padding(0, 72), s.Gap(36), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
@@ -149,7 +146,7 @@ func (a *app) wallSong(top, h float32) {
 			return music.TrackKey{}
 		}, func(key music.TrackKey) {
 			if tr := ui.Untrack(pl.Current); tr != nil {
-				a.wallPlaying(*tr, h-48)
+				a.wallPlaying(*tr, func() float32 { return h() - 48 })
 			}
 		})
 	})
@@ -157,7 +154,7 @@ func (a *app) wallSong(top, h float32) {
 
 // wallPlaying is the cover, size across, and the words of the song tr,
 // the one playing.
-func (a *app) wallPlaying(tr music.Track, size float32) {
+func (a *app) wallPlaying(tr music.Track, size func() float32) {
 	pl, c := a.pl, ui.Current()
 	// The song playing while it is tr still, as what has changed about it.
 	song := func() *music.Track {
@@ -251,9 +248,9 @@ type wallKey struct {
 // wall lays the queue's covers out in an area from y down to the
 // window's foot, w×h, its first row top down from the area's top and its
 // last foot above its foot, frost the height of the frost over its top.
-func (a *app) wall(y, w, h, top, foot, frost float32) {
+func (a *app) wall(y, w, h func() float32, top, foot, frost float32) {
 	pl, ws, c := a.pl, &a.wallState, ui.Current()
-	lay := func() wallLayout { return layWall(len(pl.Queue()), w, h, top, foot) }
+	lay := func() wallLayout { return layWall(len(pl.Queue()), w(), h(), top, foot) }
 	playing := func() int {
 		if order, at := pl.PlayOrder(); at >= 0 && at < len(order) {
 			return order[at]
@@ -267,12 +264,12 @@ func (a *app) wall(y, w, h, top, foot, frost float32) {
 		// glides to the next as little as shows it, unless held.
 		if tr := pl.Current(); tr != nil && tr.Key() != ws.track && playing >= 0 {
 			if ws.track == (music.TrackKey{}) {
-				ws.pan, ws.off = ui.Point{}, l.centre(playing, w, h, top, foot)
+				ws.pan, ws.off = ui.Point{}, l.centre(playing, w(), h(), top, foot)
 				ws.shown = ws.off
 			} else if ws.find.finding() {
 				// The wall is where the search took it.
-			} else if !l.shows(playing, addPoint(ws.shown, ws.pan), w, h, top, foot) {
-				ws.off = subPoint(l.centre(playing, w, h, top, foot), ws.pan)
+			} else if !l.shows(playing, addPoint(ws.shown, ws.pan), w(), h(), top, foot) {
+				ws.off = subPoint(l.centre(playing, w(), h(), top, foot), ws.pan)
 			}
 			ws.track = tr.Key()
 		}
@@ -284,19 +281,24 @@ func (a *app) wall(y, w, h, top, foot, frost float32) {
 		if !f.finding() {
 			f.shown = -1
 		} else if foundAt >= 0 && foundAt != f.shown {
-			ws.off = subPoint(l.centre(foundAt, w, h, top, foot), ws.pan)
+			ws.off = subPoint(l.centre(foundAt, w(), h(), top, foot), ws.pan)
 			f.shown = foundAt
 		}
 	}
-	bring()
+	ui.Untrack(func() int { bring(); return 0 })
 	off, shown := ui.NewSignal(ws.off), ui.NewSignal(ws.off)
 	ui.Watch(shown.Get, func(at, _ ui.Point) { ws.shown = at })
 	bounds := &ui.Rect{}
-	view, last := here(), ws.off
-	ui.Effect(func() {
-		view.rev.Get()
-		if v := off.Get(); v != last {
-			ws.off, last = v, v // let go of, it rests there
+	last := ws.off
+	type due struct {
+		rev  int
+		off  ui.Point
+		w, h float32
+	}
+	view := here()
+	ui.Watch(func() due { return due{view.rev.Get(), off.Get(), w(), h()} }, func(at, _ due) {
+		if at.off != last {
+			ws.off, last = at.off, at.off // let go of, it rests there
 		}
 		bring()
 		*bounds = lay().bounds
@@ -334,7 +336,7 @@ func (a *app) wall(y, w, h, top, foot, frost float32) {
 			if i < 0 || i >= len(pl.Queue()) || dragging.Get() {
 				return -1
 			}
-			if at := shown.Get().Y + ws.pan.Y + py.Get(); at <= frost/2 || at >= h-foot {
+			if at := shown.Get().Y + ws.pan.Y + py.Get(); at <= frost/2 || at >= ui.Untrack(h)-foot {
 				return -1
 			}
 			return i
@@ -375,7 +377,7 @@ func (a *app) wall(y, w, h, top, foot, frost float32) {
 		rows := ui.NewMemoFunc(now(func() []int {
 			at, l := addPoint(shown.Get(), ws.pan), lay()
 			r0 := max(0, int(math.Floor(float64(-at.Y/wallPitch))))
-			r1 := min(l.rows-1, int(math.Floor(float64((h-at.Y)/wallPitch))))
+			r1 := min(l.rows-1, int(math.Floor(float64((h()-at.Y)/wallPitch))))
 			var list []int
 			for r := r0; r <= r1; r++ {
 				// Under the frost's opaque top, a row is not built.
@@ -390,7 +392,7 @@ func (a *app) wall(y, w, h, top, foot, frost float32) {
 				covers := ui.NewMemoFunc(now(func() []wallKey {
 					at, l, queue := addPoint(shown.Get(), ws.pan), lay(), pl.Queue()
 					c0 := max(0, int(math.Floor(float64((-at.X-wallSway)/wallPitch))))
-					c1 := min(l.cols-1, int(math.Floor(float64((w-at.X+wallSway)/wallPitch))))
+					c1 := min(l.cols-1, int(math.Floor(float64((w()-at.X+wallSway)/wallPitch))))
 					var list []wallKey
 					for col := c0; col <= c1; col++ {
 						if i := r*l.cols + col; i < len(queue) {
@@ -535,11 +537,11 @@ func (a *app) wallTile(i int, tr music.Track, look func() wallLook) ui.Element {
 
 // wallBar is the controls along the foot of the wall: where the song is,
 // and the transport between how far it has gone and how far it has left.
-func (a *app) wallBar(accent s.Color) {
+func (a *app) wallBar(accent func() s.Color) {
 	ticks := a.nTicks(here(), true)
 	pl := a.pl
 	ui.Column().Key("wall-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(0, 48, 24, 48), s.Gap(10)).Children(func() {
-		a.scrubber(&a.npScrub, just(white.Alpha(0.18)), just(white.Alpha(0.9)), just(accent.Mix(white, 0.35)), 14)
+		a.scrubber(&a.npScrub, just(white.Alpha(0.18)), just(white.Alpha(0.9)), func() s.Color { return accent().Mix(white, 0.35) }, 14)
 		ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				ui.Text(now(func() string {

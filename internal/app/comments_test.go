@@ -133,7 +133,7 @@ func TestCommentsDrawerOnlyOverLyrics(t *testing.T) {
 	a.npPane = paneQueue
 	tt.Advance(time.Second)
 	tt.Frame()
-	if a.npCommentsOut() || a.npDrawer > 0.01 {
+	if a.npCommentsOut() || a.npDrawer.Get() > 0.01 {
 		t.Errorf("over the queue the drawer is out (%.2f)", a.npDrawer)
 	}
 	a.npPane = paneLyrics
@@ -208,14 +208,14 @@ func TestCommentSelectCopy(t *testing.T) {
 		t.Fatal("no comment")
 	}
 	y := r.Y + r.H/2
-	tt.Press(r.X+2, y)
+	tt.Press(ui.Point{X: r.X + 2, Y: y}, 0)
 	for i := 1; i <= 6; i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(r.X+2+(r.W*0.4)*float32(i)/6, y)
+		tt.MoveTo(ui.Point{X: r.X + 2 + (r.W*0.4)*float32(i)/6, Y: y})
 	}
-	tt.Release(r.X+2+r.W*0.4, y)
+	tt.Release(ui.Point{X: r.X + 2 + r.W*0.4, Y: y})
 	tt.Frame()
-	tt.RightClickAt(r.X+r.W*0.2, y)
+	tt.RightClickAt(ui.Point{X: r.X + r.W*0.2, Y: y})
 	tt.Frame()
 	items := strings.Join(tt.Menu(), " ")
 	if !strings.Contains(items, "复制评论") {

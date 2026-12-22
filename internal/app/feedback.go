@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -62,7 +63,61 @@ type feedbackState struct {
 
 // feedbackCard is the message, what it is sent with, and the button to send it.
 func (a *app) feedbackCard(ink paneInk) {
-	panicStub()
+	f := &a.feedback
+	ui.Column().Style(s.Padding(0, 16, 14, 16), s.Gap(10), s.Align(s.Stretch)).Children(func() {
+		ui.TextArea(a.typed(func() *string { return &f.text })).Placeholder(feedbackIntro()).Label("反馈内容").Style(s.Height(110), s.FontSize(13.5))
+		by(func() listID { return sliceID(f.images) }, func(listID) {
+			if len(f.images) == 0 {
+				return
+			}
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				for i, im := range f.images {
+					ui.Box().Style(s.Width(64), s.Height(64), s.Radius(8)).Children(func() {
+						artImage(func() *ui.Bitmap { return im.bmp }, 8, nil)
+						iconButton(iconX, 11, white, "移除图片").Style(s.Position(s.Absolute), s.Top(3), s.Right(3), square(20), s.Background(s.RGBA(0, 0, 0, 0.55))).
+							OnClick(func() { f.images = append(f.images[:i:i], f.images[i+1:]...) })
+					})
+				}
+			})
+		})
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			// Pictures go with the mail, and only with it: without it, they
+			// are added on GitHub or in the messages.
+			if feedbackMailOpen {
+				settingButton(ink, "添加图片", iconPlus, func() bool { return f.sending || len(f.images) >= feedbackImages }, false).OnClick(a.pickFeedbackImages)
+			}
+			ui.Text(now(func() string {
+				if f.note == "" && feedbackBilibiliUID != 0 {
+					return "会带上软件和系统版本"
+				}
+				return f.note
+			})).Style(s.FontSize(12), s.TextColor(now(func() s.Color {
+				if f.failed {
+					return pal.accent
+				}
+				return ink.muted
+			})), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.MaxLines(2), s.LineHeight(1.35))
+			empty := func() bool { return strings.TrimSpace(f.text) == "" }
+			off := func() bool { return f.sending || empty() }
+			if feedbackBilibiliUID == 0 {
+				primaryButton(now(func() string {
+					if f.sending {
+						return "后台发送中…"
+					}
+					return "发送"
+				}), nil).Disabled(now(off)).OnClick(a.sendFeedback)
+				return
+			}
+			// Mail goes through a form some networks cannot reach, and is
+			// off: the author's Bilibili messages, and the issues on GitHub
+			// last, on the right, the way.
+			if feedbackMailOpen {
+				settingButton(ink, "用邮件发送", nil, off, false).OnClick(a.sendFeedback)
+			}
+			settingAction(ink, ink.text, "发到 B 站私信", nil, empty, false).OnClick(a.feedbackToBilibili)
+			primaryButton("去 GitHub 反馈", iconExternal).OnClick(a.feedbackToIssue)
+		})
+	})
 }
 
 // pickFeedbackImages asks for pictures to send: the dialog waits for the

@@ -130,7 +130,10 @@ func TestFMNextCoverFollowsPlayback(t *testing.T) {
 	a.pl.Cue([]music.Track{namedSong(1, "一"), namedSong(2, "二"), namedSong(3, "三"), namedSong(4, "四")})
 	a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
 	a.pl.ToggleShuffle()
-	tt := ui.NewTester(a.fmCard, 1000, 400)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.fmCard()
+	}, 1000, 400)
 	tt.Frame()
 	for range 2 {
 		next := a.pl.NextIndex()
@@ -161,7 +164,10 @@ func TestFMCoversKeepDepartingUntilFaded(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{namedSong(1, "一"), namedSong(2, "二"), namedSong(3, "三"), namedSong(4, "四")})
 	a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
-	tt := ui.NewTester(func() { a.fmCovers(a.pl.Current()) }, 360, 300)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.fmCovers(a.pl.Current)
+	}, 360, 300)
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()
@@ -215,7 +221,10 @@ func TestFMCoverKeepsMovingWhenBackdropLoads(t *testing.T) {
 			a.pl.Cue(tracks)
 			a.pl.Hold(0)
 			a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
-			tt := ui.NewTester(a.fmCard, 1000, 400)
+			tt := ui.NewTester(func() {
+				a.liveHere()
+				a.fmCard()
+			}, 1000, 400)
 			tt.Frame()
 			a.pl.Next()
 			tt.Frame()
@@ -273,13 +282,13 @@ func TestFMPageFrames(t *testing.T) {
 			a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "一", Album: music.Album{ImageURL: url}})})
 		}
 		a.pl.AttachRadio(styleRadio("欢快"), func(func([]music.Track)) {})
-		tt := ui.NewTester(a.view, tc.w, 1120)
+		tt := ui.NewTester(a.view, float32(tc.w), 1120)
 		tt.SetDark(tc.dark)
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
 		if r, ok := tt.Find("放松"); ok {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		}
 		tt.Frame()
 		tt.Advance(500 * time.Millisecond)
@@ -319,7 +328,10 @@ func TestFMCoverFrames(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.Hold(0)
 	a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
-	tt := ui.NewTester(a.fmCard, 1000, 400)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.fmCard()
+	}, 1000, 400)
 	tt.Frame()
 	tt.Advance(time.Second)
 	for i, elapsed := range []time.Duration{0, 60 * time.Millisecond, 140 * time.Millisecond, 500 * time.Millisecond} {
@@ -342,13 +354,18 @@ func TestFMCoverFrames(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.Hold(0)
 	a.fmCoversState = fmCoverStack{}
-	tt = ui.NewTester(a.fmCard, 1000, 400)
+	tt = ui.NewTester(func() {
+		a.liveHere()
+		a.fmCard()
+	}, 1000, 400)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	animation := &gif.GIF{LoopCount: 0}
 	for frame := range 40 {
 		if frame == 6 {
 			a.pl.Next()
+			a.redraw()
 			tt.Frame()
 		}
 		tt.Advance(40 * time.Millisecond)

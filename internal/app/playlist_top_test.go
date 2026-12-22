@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -16,11 +17,19 @@ func TestPlaylistTopCentresItsButton(t *testing.T) {
 	a.motion = motionOff
 	a.playlists[neteaseRef(42)] = new(fixtureList(music.Playlist{ID: "42", Name: "测试歌单"}))
 	a.route = route{page: pagePlaylist, ref: neteaseRef(42)}
-	a.headGone = 1000
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		ui.Row().Style(s.Height(60), s.Align(s.Center)).Children(func() { a.playlistTop() })
-	}, 600, 60)
+		// The page under the strip, scrolled past its header.
+		ui.ScrollView().TrackScroll(a.pageScroll).Style(s.Height(100)).Children(func() {
+			ui.Box().Style(s.Height(2000), s.Shrink(0))
+		})
+	}, 600, 160)
 	tt.Frame()
+	a.pageScroll.ScrollTo(0, 1000)
+	tt.Frame()
+	a.redraw()
+	tt.Advance(time.Second)
 	up, ok1 := tt.Find("回到歌单开头")
 	play, ok2 := tt.Find("播放")
 	if !ok1 || !ok2 {

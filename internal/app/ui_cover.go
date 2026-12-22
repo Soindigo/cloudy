@@ -94,7 +94,7 @@ const coverFar = 1.5
 // tilts, drags and flings.
 func (a *app) npCover(v *npView, size func() float32) {
 	cs, pl, c := &a.npCoverState, a.pl, ui.Current()
-	*cs = coverState{slots: ui.NewSignal([]*coverSlot(nil)), off: ui.NewSignal(ui.Point{}), rest: func() {}}
+	*cs = coverState{slots: ui.NewSignalFunc([]*coverSlot(nil), nil), off: ui.NewSignal(ui.Point{}), rest: func() {}}
 	// come puts the cover of what plays in, the one before going off, if it
 	// did not fly off already.
 	come := func(from float32, flung bool) {
@@ -330,8 +330,6 @@ func coverGlare(glare func() (at ui.Point, radius, shine float32)) {
 	})
 	ui.Effect(func() { glare(); box.Repaint() })
 }
-
-
 
 // stepDir tells which way the play order went from from to to, of n
 // songs: 1 on, -1 back, around its end as Next and Prev go.

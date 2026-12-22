@@ -227,13 +227,12 @@ func TestHeartReferenceFrames(t *testing.T) {
 		neteaseRef(2): {known: true, value: music.RedCount{Count: 270000, Description: "27w+"}},
 	}
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(100), style.Background(style.Hex("#180006"))).Children(func() {
-			// TODO(mygo 1.0): likeCountButton no longer takes a context: give the key to the element it makes with .Key
-			a.likeCountButton(new(fixtureSong(1)), 56, style.Hex("#c4b9bd"))
-			// TODO(mygo 1.0): likeCountButton no longer takes a context: give the key to the element it makes with .Key
-			a.likeCountButton(new(fixtureSong(2)), 56, style.Hex("#c4b9bd"))
+			a.likeCountButton(just(new(fixtureSong(1))), 56, just(style.Hex("#c4b9bd")))
+			a.likeCountButton(just(new(fixtureSong(2))), 56, just(style.Hex("#c4b9bd")))
 		})
 	}, 600, 220)
 	tt.SetDark(true)

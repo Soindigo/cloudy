@@ -21,16 +21,17 @@ func TestWikiCardsKeepTheirCoverAcrossWidths(t *testing.T) {
 	list := music.WikiPlaylist{ID: "2", Name: "歌单", ImageURL: "http://127.0.0.1:9/list.jpg"}
 	width := float32(120)
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
-		ui.Row().Children(func() {
-			// TODO(mygo 1.0): wikiSong no longer takes a context: give the key to the element it makes with .Key
-			a.wikiSong(song, false, width)
-			// TODO(mygo 1.0): wikiPlaylist no longer takes a context: give the key to the element it makes with .Key
-			a.wikiPlaylist(list, width)
+		a.liveHere()
+		a.pal = paletteFor(ui.Untrack(ui.Current().Theme))
+		by(func() float32 { return width }, func(width float32) {
+			ui.Row().Children(func() {
+				a.wikiSong(song, just(false), width)
+				a.wikiPlaylist(list, width)
+			})
 		})
 	}, 640, 400)
 	for ; width <= 260; width += 7 {
+		a.redraw()
 		tt.Frame()
 	}
 	asked := map[string]bool{}
@@ -61,17 +62,18 @@ func similarRowsStayWhole(t *testing.T, scale float32) {
 	}
 	pane := float32(300)
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
-		ui.Box().Style(style.Width(pane), style.Height(900)).Children(func() {
-			ui.ScrollView().Key("wiki").Style(style.Grow(1), style.Padding(4, 8, 48, 0)).Children(func() {
-				ui.Column().Style(style.Gap(2)).Children(func() {
-					_, cardW := wikiGrid(pane)
-					ui.Row().Key("similar").Style(style.Wrap(true), style.Gap(10), style.Padding(0, 12)).Children(func() {
-						for _, s := range songs {
-							// TODO(mygo 1.0): wikiSong no longer takes a context: give the key to the element it makes with .Key
-							a.wikiSong(s, false, cardW)
-						}
+		a.liveHere()
+		a.pal = paletteFor(ui.Untrack(ui.Current().Theme))
+		by(func() float32 { return pane }, func(pane float32) {
+			ui.Box().Style(style.Width(pane), style.Height(900)).Children(func() {
+				ui.ScrollView().Style(style.Grow(1), style.Padding(4, 8, 48, 0)).Children(func() {
+					ui.Column().Style(style.Gap(2)).Children(func() {
+						_, cardW := wikiGrid(pane)
+						ui.Row().Style(style.Wrap(true), style.Gap(10), style.Padding(0, 12)).Children(func() {
+							for _, s := range songs {
+								a.wikiSong(s, just(false), cardW)
+							}
+						})
 					})
 				})
 			})
@@ -80,6 +82,7 @@ func similarRowsStayWhole(t *testing.T, scale float32) {
 	tt.SetScale(scale)
 	bad := 0
 	for pane = 300; pane < 1300; pane += 3.71 {
+		a.redraw()
 		tt.Frame()
 		cols, _ := wikiGrid(pane)
 		ys := map[float32]bool{}

@@ -225,7 +225,7 @@ func TestSearchSongSuggestionChoice(t *testing.T) {
 				if !ok {
 					t.Fatal("song suggestion was not shown")
 				}
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Key(0, ui.KeyEnter)
 			case "click":
 				if err := tt.Click("单曲：" + song); err != nil {
@@ -525,7 +525,7 @@ func TestEpisodeOpensPodcast(t *testing.T) {
 	if !ok {
 		t.Fatal("no host")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.nowPlaying || a.route != (route{page: pagePodcast, ref: neteaseRef(5)}) {
 		t.Fatalf("Now Playing open %v over %+v", a.nowPlaying, a.route)
@@ -573,15 +573,15 @@ func TestPodcastCard(t *testing.T) {
 	// The button shows under the pointer, in the corner of the square
 	// cover.
 	x, y := r.X+r.W-29, r.Y+r.W-29
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
 	tt.Frame()
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if cur := a.pl.Current(); cur == nil || cur.EpisodeID != "40" || a.route.page != pagePodcasts {
 		t.Fatalf("playing %+v on %+v", cur, a.route)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.W/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.W/2})
 	tt.Frame()
 	if a.route != (route{page: pagePodcast, ref: neteaseRef(5)}) {
 		t.Fatalf("opened %+v", a.route)
@@ -628,7 +628,7 @@ func TestAlbumLinkInRow(t *testing.T) {
 	if !ok {
 		t.Fatal("no album")
 	}
-	tt.ClickAt(r.X+8, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.route != (route{page: pageAlbum, ref: neteaseRef(8)}) || a.pl.Current() != nil {
 		t.Fatalf("opened %+v, playing %+v", a.route, a.pl.Current())
@@ -751,7 +751,7 @@ func TestCatalogFrameBudget(t *testing.T) {
 		tt.Advance(time.Second)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("%s asks for frames while idle", s.name)
 		}
 	}

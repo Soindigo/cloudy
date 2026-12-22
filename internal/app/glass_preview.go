@@ -77,15 +77,14 @@ var glassFlowShader = sync.OnceValue(func() *shader.Shader { return shader.MustC
 // move: a small player of the panes' even glass (none of the bar's darker
 // ends) over waves rolling by, whose picture can be chosen at its corner.
 func (a *app) glassPreview() {
-	c := ui.Current()
 	s := &a.settings
 	sv := &a.settingsView
 	pv := &sv.glassPv
-	dark := a.pal.dark
-	still := c.Preferences().ReduceMotion || s.PowerSaver
-	bg := glassBackdropOf(glassBackdropIndex(s.GlassPreviewBg), a.thumbTint(), dark)
-	shown := previewBackdrop{style: bg.label, tint: bg.mid, fog: dark, moving: !still}
-	box := ui.Box().Key("glass-preview").Style(mygostyle.Height(196), mygostyle.Radius(20), mygostyle.Margin(12, 20, 8, 20), mygostyle.Background(white.Alpha(0.06))).Label("玻璃预览")
+	picture := func() glassBackdrop {
+		return glassBackdropOf(glassBackdropIndex(s.GlassPreviewBg), a.thumbTint(), a.pal.dark)
+	}
+	box := ui.Box().Style(mygostyle.Height(196), mygostyle.Radius(20), mygostyle.Margin(12, 20, 8, 20), mygostyle.Background(white.Alpha(0.06))).Label("玻璃预览")
+	redrawn(box, func() { picture(); _ = s.PowerSaver })
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		w, h := int(r.W), int(r.H)
 		if w < 2 || h < 2 {
@@ -95,6 +94,9 @@ func (a *app) glassPreview() {
 			pv.canvas, pv.w, pv.h = ui.NewCanvas(w, h), w, h
 			pv.at = time.Time{}
 		}
+		still := p.ReduceMotion() || s.PowerSaver
+		bg := picture()
+		shown := previewBackdrop{style: bg.label, tint: bg.mid, fog: a.pal.dark, moving: !still}
 		now := p.Now()
 		if pv.start.IsZero() {
 			pv.start = now
@@ -116,74 +118,76 @@ func (a *app) glassPreview() {
 				}})
 			})
 		}
+		p.Clip(r, 20, func() { p.Image(pv.canvas.Bitmap(), r, ui.Cover) })
 		if shown.moving {
 			p.RepaintAfter(backdropFrame)
 		}
 	})
-	ink := mygostyle.RGB(22, 22, 28)
-	if dark {
-		ink = white
+	ink := func(alpha float32) func() mygostyle.Color {
+		return now(func() mygostyle.Color {
+			if a.pal.dark {
+				return white.Alpha(alpha)
+			}
+			return mygostyle.RGB(22, 22, 28).Alpha(alpha)
+		})
 	}
+	solid := ink(1)
 	box.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if pv.canvas != nil {
-			ui.Image(pv.canvas.Bitmap()).Fit(ui.Cover).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Radius(20))
-		}
-		ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
-			card := ui.Column().Key("glass-preview-card").Style(mygostyle.Width(292), mygostyle.Padding(16, 18), mygostyle.Gap(10), mygostyle.Radius(26), mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: -10, Color: mygostyle.RGBA(0, 0, 0, 0.32)})).
-				Material(barGlass{dark: dark, clear: s.glassClear(dark), bend: float32(s.GlassBend), surface: true,
-					veil: [2]float32{0.01, 0.01}, basis: 152})
+		ui.Box().Style(fills, centered).Children(func() {
+			l := here()
+			card := ui.Column().Style(mygostyle.Width(292), mygostyle.Padding(16, 18), mygostyle.Gap(10), mygostyle.Radius(26), mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: -10, Color: mygostyle.RGBA(0, 0, 0, 0.32)})).
+				MaterialFunc(func() ui.Material {
+					l.rev.Get()
+					dark := a.pal.dark
+					return barGlass{dark: dark, clear: s.glassClear(dark), bend: float32(s.GlassBend), surface: true,
+						veil: [2]float32{0.01, 0.01}, basis: 152}
+				})
 			card.Children(func() {
 				ui.Row().Style(mygostyle.Gap(12), mygostyle.Align(mygostyle.Center)).Children(func() {
-					// TODO(mygo 1.0): .Background(bg.low.Mix(bg.mid, 0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Style(mygostyle.Width(48), mygostyle.Height(48), mygostyle.Radius(14), mygostyle.Background(bg.low.Mix(bg.mid, 0.45)), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: mygostyle.RGBA(0, 0, 0, 0.25)})).Children(func() {
+					cover := now(func() mygostyle.Color { bg := picture(); return bg.low.Mix(bg.mid, 0.45) })
+					ui.Box().Style(mygostyle.Width(48), mygostyle.Height(48), mygostyle.Radius(14), mygostyle.Background(cover), centered, mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: mygostyle.RGBA(0, 0, 0, 0.25)})).Children(func() {
 						ui.Icon(iconSparkles).Style(mygostyle.Width(20), mygostyle.Height(20), mygostyle.TextColor(white.Alpha(0.9)))
 					})
 					ui.Column().Style(mygostyle.Gap(2)).Children(func() {
-						ui.Text("玻璃时光").Style(mygostyle.FontSize(16), mygostyle.FontWeight(700), mygostyle.TextColor(ink))
-						// TODO(mygo 1.0): .TextColor(ink.Alpha(0.6)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text("Cloudy").Style(mygostyle.FontSize(13), mygostyle.TextColor(ink.Alpha(0.6)))
+						ui.Text("玻璃时光").Style(mygostyle.FontSize(16), mygostyle.FontWeight(700), mygostyle.TextColor(solid))
+						ui.Text("Cloudy").Style(mygostyle.FontSize(13), mygostyle.TextColor(ink(0.6)))
 					})
 				})
-				ui.Box().Style(mygostyle.Height(22)).Draw(func(p *ui.Painter, r ui.Rect) {
+				bar := ui.Box().Style(mygostyle.Height(22))
+				redrawn(bar, func() { solid() })
+				bar.Draw(func(p *ui.Painter, r ui.Rect) {
 					y := r.Y + r.H - 4
-					p.Fill(ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}, ink.Alpha(0.16), 2)
+					p.Fill(ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}, solid().Alpha(0.16), 2)
 					fill := ui.Rect{X: r.X, Y: y - 2, W: r.W * 0.36, H: 4}
-					p.Fill(fill, ink.Alpha(0.82), 2)
+					p.Fill(fill, solid().Alpha(0.82), 2)
 					p.Fill(ui.Rect{X: fill.X + fill.W - 6, Y: y - 6, W: 12, H: 12}, white, 6)
 				}).Children(func() {
 					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Justify(mygostyle.SpaceBetween)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(ink.Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text("1:12").Style(mygostyle.FontSize(10.5), mygostyle.FontWeight(600), mygostyle.TextColor(ink.Alpha(0.72)))
-						// TODO(mygo 1.0): .TextColor(ink.Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text("-2:31").Style(mygostyle.FontSize(10.5), mygostyle.FontWeight(600), mygostyle.TextColor(ink.Alpha(0.72)))
+						ui.Text("1:12").Style(mygostyle.FontSize(10.5), mygostyle.FontWeight(600), mygostyle.TextColor(ink(0.72)))
+						ui.Text("-2:31").Style(mygostyle.FontSize(10.5), mygostyle.FontWeight(600), mygostyle.TextColor(ink(0.72)))
 					})
 				})
 				ui.Row().Style(mygostyle.Justify(mygostyle.Center), mygostyle.Align(mygostyle.Center), mygostyle.Gap(30)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(ink.Alpha(0.88)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Icon(iconPrev).Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.TextColor(ink.Alpha(0.88)))
-					// TODO(mygo 1.0): .TextColor(ink.Alpha(0.88)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Icon(iconPause).Style(mygostyle.Width(22), mygostyle.Height(22), mygostyle.TextColor(ink.Alpha(0.88)))
-					// TODO(mygo 1.0): .TextColor(ink.Alpha(0.88)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Icon(iconNext).Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.TextColor(ink.Alpha(0.88)))
+					ui.Icon(iconPrev).Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.TextColor(ink(0.88)))
+					ui.Icon(iconPause).Style(mygostyle.Width(22), mygostyle.Height(22), mygostyle.TextColor(ink(0.88)))
+					ui.Icon(iconNext).Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.TextColor(ink(0.88)))
 				})
 			})
 		})
 		// The pictures to choose from, at the corner.
 		ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(14), mygostyle.Bottom(12), mygostyle.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i := range glassBackdrops {
-				b := glassBackdropOf(i, a.thumbTint(), false)
-				ring := white.Alpha(0.4)
-				if i == glassBackdropIndex(s.GlassPreviewBg) {
-					ring = white.Alpha(0.95)
-				}
-				// TODO(mygo 1.0): .Background(b.mid) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				dot := ui.ButtonBase().Key("glass-bg-"+b.label).Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.Radius(999), mygostyle.Background(b.mid), mygostyle.BorderWidth(2), mygostyle.BorderColor(ring)).FocusRing(false).
-					Label("预览背景：" + b.label).Tooltip(b.label)
-				// TODO(mygo 1.0): this handler changes s.GlassPreviewBg, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				label := glassBackdrops[i].label
+				dot := ui.ButtonBase().Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.Radius(999),
+					mygostyle.Background(now(func() mygostyle.Color { return glassBackdropOf(i, a.thumbTint(), false).mid })),
+					mygostyle.BorderWidth(2), mygostyle.BorderColor(now(func() mygostyle.Color {
+						if i == glassBackdropIndex(s.GlassPreviewBg) {
+							return white.Alpha(0.95)
+						}
+						return white.Alpha(0.4)
+					}))).FocusRing(false).Label("预览背景：" + label).Tooltip(label)
 				dot.OnClick(func() {
-					s.GlassPreviewBg = b.label
+					s.GlassPreviewBg = label
 					if i == 0 {
 						s.GlassPreviewBg = ""
 					}

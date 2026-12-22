@@ -154,7 +154,10 @@ func (a *app) loginDialog() {
 			} else if a.motion == motionFull {
 				panel.Style(ui.LivePose(func() style.Transform { return style.Transform{Scale: lerp(.92, 1, d.at())} }))
 			}
-			panel.Style(ui.LiveOpacity(func() float32 { return d.at() * k() }), style.When(func() bool { return leave.Get() > 0 && a.motion == motionFull }, style.Scale(func() float32 { return 1 + .06*leave.Get() })))
+			panel.Style(ui.LiveOpacity(func() float32 { return d.at() * k() }))
+			if a.motion == motionFull {
+				panel.Style(style.Scale(func() float32 { return 1 + .06*leave.Get() }))
+			}
 			loginBounds(panel, &m.panel)
 			ink := a.inkOn(false)
 			panel.Style(style.TextColor(ink.text))

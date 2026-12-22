@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"rsc.io/qr"
 
@@ -182,7 +183,44 @@ func (a *app) pluginAccountRow(k *settingsKit, p *plugin.Plugin) {
 
 // pluginAccountRowAs is that row called label.
 func (a *app) pluginAccountRowAs(k *settingsKit, p *plugin.Plugin, label string) {
-	panicStub()
+	id := p.Info().ID
+	type shown struct {
+		s                      *pluginAccount
+		prof                   *music.Account
+		known, failed, signOut bool
+	}
+	k.row(label, "", func() {
+		by(func() shown {
+			s := a.pluginAccountOf(p)
+			if !s.asked {
+				a.askPluginAccount(p, nil)
+			}
+			return shown{s, s.prof, s.known, s.failed, p.Can("signOut")}
+		}, func(is shown) {
+			s, value := is.s, "未登录"
+			switch {
+			case is.prof != nil:
+				value = is.prof.Name
+				if value == "" {
+					value = "已登录"
+				}
+				if url := is.prof.ImageURL; url != "" {
+					a.avatar(just(url), 24, k.ink.press)
+				}
+			case is.failed:
+				value = "读取失败"
+			case !is.known:
+				value = "正在读取…"
+			}
+			ui.Text(value).Style(style.FontSize(14), style.TextColor(k.ink.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.Margin(0, 6, 0, 4))
+			switch {
+			case is.prof != nil && is.signOut:
+				k.confirm("plugin-sign-out-"+id, "退出登录", func() bool { return s.leaving }, func() { a.pluginSignOut(p) })
+			case is.prof == nil:
+				k.button("plugin-sign-in-"+id, "登录", nil, false, false).OnClick(func() { a.openLoginFor(id) })
+			}
+		})
+	})
 }
 
 func (a *app) pluginSignOut(p *plugin.Plugin) {
@@ -371,8 +409,103 @@ func loginTitle(name string) string {
 
 // pluginLoginSide shows what the plugin asks for as the listener signs in,
 // in the login window: a code to scan, or a word on what it is waiting for.
+// It is made anew as that changes (the login window's scene).
 func (a *app) pluginLoginSide() {
-	panicStub()
+	l := &a.pluginUI.login
+	title, sub := loginTitle(l.name), l.text
+	switch {
+	case l.finished:
+		title, sub = "登录成功", l.scanner
+	case l.err != "":
+		sub = l.err
+	case l.scanned:
+		title = "扫描成功"
+		if sub == "" {
+			sub = "请在手机上确认登录"
+		}
+	case sub == "" && (l.code != nil || l.picture != nil):
+		sub = "用手机扫一扫登录"
+	case sub == "":
+		sub = "正在等待插件…"
+	}
+	ui.Text(title).Style(style.FontSize(20), style.FontWeight(700), style.TextAlign(style.Center))
+	if len(l.methods) > 1 {
+		segs := make([]segment, len(l.methods))
+		for i, m := range l.methods {
+			segs[i] = segment{label: clampText(m.Label, 8)}
+		}
+		ui.Box().Key("login-methods").Style(style.Margin(8, 0, 4, 0)).Children(func() {
+			a.segmentedOf(func() int { return l.method }, a.pickSignInMethod, segs, nil).Label("登录方式")
+		})
+	}
+	// Under the switch, what changes comes in by itself.
+	comes := func(el ui.Element) {
+		if a.lm.within {
+			a.loginRiseIn(el)
+		}
+	}
+	if sub != "" {
+		text := ui.Text(sub).Style(style.FontSize(13), style.TextColor(pal.muted), style.LineHeight(1.45), style.TextAlign(style.Center))
+		if !l.finished {
+			comes(text)
+		}
+	}
+	again := func(label string) {
+		if l.err != "" {
+			pillButton(iconRefresh, label, pal.accent, pal.onAccent).Key("again").OnClick(func() { a.openPluginLogin(l.p) })
+		}
+	}
+	if l.code == nil && l.picture == nil && l.err != "" {
+		a.lm.tiled = false
+		retry := ui.Box().Style(style.Margin(14, 0, 0, 0))
+		comes(retry)
+		retry.Children(func() { again("重试") })
+		return
+	}
+	a.lm.tiled = true
+	box := ui.Box().Key("login-tile").Style(square(212), style.Radius(14), style.Margin(14, 0, 0, 0), style.Background(white),
+		style.BorderWidth(1), style.BorderColor(pal.hairline), style.Overflow(style.Clip))
+	if !a.lm.stays {
+		comes(box)
+	}
+	a.loginTilePop(box)
+	if l.code == nil {
+		a.loginRevealOver(box)
+	}
+	box.Children(func() {
+		id := l.p.Info().ID
+		a.loginTileMotion(box, id, l.scanned || l.finished)
+		if l.code != nil || l.picture == nil {
+			a.qrTile(id, l.name, l.code, l.scanned || l.finished, l.err != "")
+		} else {
+			faded := l.scanned || l.finished || l.err != ""
+			ui.Box().Style(fills, centered, ui.LiveOpacity(func() float32 {
+				switch {
+				case a.lm.filled:
+					return 0
+				case faded:
+					return 0.12
+				}
+				return 1
+			})).Children(func() {
+				ui.Image(l.picture).Label("登录二维码").Style(square(184))
+			})
+		}
+		ui.Column().Style(fills, centered, style.Gap(10)).Children(func() {
+			if l.err != "" {
+				again("刷新二维码")
+				return
+			}
+			if !l.scanned && !l.finished {
+				return
+			}
+			name := l.scanner
+			if l.finished {
+				name = ""
+			}
+			a.scannedFace(l.avatar, name)
+		})
+	})
 }
 
 // What a plugin's picture of a code may be.

@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/player"
 )
@@ -57,7 +59,6 @@ func anCols(W float32) (textW, rc, lw float32) {
 	return W - anTextX - 56, rc, rc - 48 - anLX
 }
 
-// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 // anView is what the pane shows, eased and kept from frame to frame.
 type anView struct {
 	stepped time.Time
@@ -149,7 +150,6 @@ type anView struct {
 	// began to come out of its sleeve, zero when out.
 	sleeveTrack music.TrackKey
 	sleeveAt    int
-	sleeveExit  *came
 	outAt       time.Time
 }
 
@@ -479,8 +479,207 @@ func anFloor(s float32) float32 { return min(0.85, 1.4*s) }
 
 // analysisPane fills Now Playing with the analysis of tr playing; calm,
 // its buttons fade.
-func (a *app) analysisPane(tr *music.Track, art *artwork, accent style.Color, w, h float32, pointerIn bool, calm float32) {
-	panicStub()
+func (a *app) analysisPane(tr func() *music.Track, art func() *artwork, accent func() style.Color, w, h func() float32, calm func() float32) {
+	top := topBar() + npTabsHeight + 16
+	// What the composition is built for: it is made anew as this changes,
+	// and only then.
+	type layout struct {
+		s, tall, W   float32
+		glass, frost bool
+	}
+	by(func() layout {
+		s, tall := analysisScale(w(), h(), top)
+		// Set by the height, it takes the width the window has to spare.
+		return layout{s, tall, max(anW, min(anWMost, (w()-96)/s)),
+			a.settings.glassIn(sceneAnalysis), a.settings.frosted(sceneAnalysis)}
+	}, func(l layout) {
+		a.analysisView(tr, art, accent, calm, l.s, l.tall, l.W,
+			func() float32 { return (w() - l.W*l.s) / 2 },
+			func() float32 { return top + max(0, (h()-top-l.tall*l.s)/2) })
+	})
+}
+
+// analysisView is the composition of analysisPane at scale s, tall high and
+// W wide, its corner at x0, y0.
+func (a *app) analysisView(tr func() *music.Track, art func() *artwork, accent func() style.Color, calm func() float32, s, tall, W float32, x0, y0 func() float32) {
+	pl := a.pl
+	fl := anFloor(s)
+	textW, _, _ := anCols(W)
+	st := &a.an
+	S := func(v float32) float32 { return v * s }
+	at := func(x, y, w, h float32) style.Attr {
+		return style.Of(style.Position(style.Absolute), style.Left(S(x)), style.Top(S(y)), style.Width(S(w)), style.Height(S(h)))
+	}
+	// The progress's row: the buttons, the time, the bar, the time.
+	const ctlW = 150
+	barX := float32(anTextX + ctlW + 58)
+	ui.Box().Key("an").Style(style.Position(style.Absolute), style.Left(x0), style.Top(y0), style.Width(S(W)), style.Height(S(tall))).Children(func() {
+		// The top card, the record half out of its sleeve over it, the cover.
+		info := ui.Box().Key("an-info").Style(at(0, anInfoY, W, anInfoH))
+		glazed := a.anSurface(info, s, S(anInfoH))
+		info.Draw(func(p *ui.Painter, r ui.Rect) {
+			st.step(p.Now(), pl)
+			if !glazed {
+				anCard(p, r, s)
+			}
+			// The times either side of the progress, and the little
+			// spectrum under it.
+			ty := r.Y + S(262) - S(9)
+			clockAt := func(x float32, d time.Duration, right bool) {
+				t := spanOf(clock(d), max(13*fl, S(13)), white.Alpha(0.6), style.FontWeight(500), style.FontFeatures("tnum"))
+				if right {
+					tw, _ := winPainter{p}.MeasureText(S(80), t)
+					x -= tw
+				}
+				p.RichText(x, ty, S(80), t)
+			}
+			clockAt(r.X+S(anTextX+ctlW), pl.Position(), false)
+			clockAt(r.X+S(anTextX+textW), pl.Duration(), true)
+			anMiniSpectrum(p, ui.Rect{X: r.X + S(anTextX), Y: r.Y + S(298), W: S(textW), H: S(40)}, st, s)
+			if pl.Playing() {
+				// The clock again when its second turns.
+				p.RepaintAfter(time.Second - pl.Position()%time.Second)
+			}
+		})
+		redrawn(info, func() { pl.Playing(); accent() })
+
+		// Another song: the sleeve before goes off the way the play order
+		// went, the new one comes in from the other side, as the cover in
+		// the lyrics' view, and its record comes out of it; what plays
+		// fades over.
+		id := func() music.TrackKey { return tr().Key() }
+		var dir float32
+		var sleeve ui.Element
+		follow(id, func(key, _ music.TrackKey) {
+			order, at := pl.PlayOrder()
+			dir = 0
+			if st.sleeveTrack != key && st.sleeveTrack != (music.TrackKey{}) && sleeve.Valid() {
+				dir = float32(stepDir(st.sleeveAt, at, len(order)))
+				// The one going leaves this way.
+				sleeve.Style(style.Exit(style.X(-dir*S(anCover)*0.5), style.Scale(0.92)))
+				if !ui.Untrack(ui.Current().Preferences).ReduceMotion {
+					st.outAt = ui.Current().Now()
+				}
+			}
+			st.sleeveTrack, st.sleeveAt = key, at
+		})
+		// The sleeves have a parent of their own, and what plays too: the
+		// one going goes under its siblings, which would be the card's
+		// glass, blurring it as it went.
+		ui.Box().Key("an-sleeves").Style(at(anSleeveX, 0, anRecX+anRecD, anCover)).Children(func() {
+			by(id, func(key music.TrackKey) {
+				// The sleeve going draws its record as it was, still.
+				var bmp *ui.Bitmap
+				going := func() bool { return key != st.sleeveTrack }
+				look := func() {
+					if !going() {
+						bmp = bitmap(art())
+					}
+				}
+				sleeve = ui.Box().Style(at(0, 0, anRecX+anRecD, anCover),
+					ui.Animate(&ui.Transition{Animation: coverSlide, Pose: true, Colors: true}),
+					style.Enter(style.X(dir*S(anCover)*0.5), style.Scale(0.92)), style.Exit(style.Scale(0.92)))
+				sleeve.Children(func() {
+					record := ui.Box().Key("an-record").Style(at(anRecX, anRecY, anRecD, anRecD))
+					record.Draw(func(p *ui.Painter, r ui.Rect) {
+						look()
+						st.record(p, r, bmp, pl.Playing(), going(), s)
+					})
+					cover := ui.Box().Key("an-cover").Style(at(0, 0, anCover, anCover)).Label("专辑封面")
+					cover.Draw(func(p *ui.Painter, r ui.Rect) {
+						look()
+						p.Shadow(r, S(22), 0, S(16), S(40), 0, style.RGBA(0, 0, 0, 0.42))
+						if bmp == nil {
+							p.Fill(r, white.Alpha(0.08), S(22))
+							return
+						}
+						p.Clip(r, S(22), func() { p.Image(bmp, r, ui.Cover) })
+					})
+					reads := func() { art(); pl.Playing() }
+					redrawn(record, reads)
+					redrawn(cover, reads)
+				})
+			})
+		})
+		// What plays.
+		ui.Box().Key("an-whats").Style(style.Position(style.Absolute), style.Left(S(anTextX)), style.Top(S(anInfoY+46)), style.Width(S(textW))).Children(func() {
+			by(id, func(music.TrackKey) {
+				t := ui.Untrack(tr)
+				enter := style.Enter(style.Opacity(0))
+				if dir != 0 {
+					enter = style.Enter(style.Opacity(0), style.Y(S(12)))
+				}
+				ui.Column().Style(style.Width(S(textW)), style.Gap(S(6)), ui.Animate(&ui.Transition{Animation: anTextSwap, Opacity: true, Pose: true}),
+					enter, style.Exit(style.Opacity(0))).Children(func() {
+					ui.Row().Style(style.Gap(S(8)), style.Align(style.Center)).Children(func() {
+						bars := ui.Box().Style(style.Width(S(12)), style.Height(S(12)))
+						bars.Draw(func(p *ui.Painter, r ui.Rect) {
+							// Three bars, the mark of something playing.
+							for i, hh := range [3]float32{0.55, 1, 0.75} {
+								bw := r.W / 5
+								p.Fill(ui.Rect{X: r.X + float32(i)*bw*2, Y: r.Y + r.H*(1-hh), W: bw, H: r.H * hh}, accent(), 0)
+							}
+						})
+						redrawn(bars, func() { accent() })
+						ui.Text("正在播放").Style(style.FontSize(max(13*fl, S(13))), style.FontWeight(700), style.LetterSpacing(S(2)), style.TextColor(white.Alpha(0.6)))
+						// Where it plays from, at the row's right: its format,
+						// level, rate and bits, its bit rate, and how loud it is
+						// as a whole.
+						source := ui.Box().Key("an-source").Style(style.Grow(1), style.Height(S(24))).Label("音源信息")
+						source.Draw(func(p *ui.Painter, r ui.Rect) { a.anSource(p, r, s) })
+						redrawn(source, func() { a.anSourceChips() })
+					})
+					ui.Text(t.Name).Style(style.FontSize(S(40)), style.FontWeight(800), style.SingleLine(true), style.Margin(S(14), 0, S(4), 0))
+					a.artistLinks(tr, white.Alpha(0.85), white).Style(style.FontSize(S(22)), style.SingleLine(true))
+					if t.Album.Name != "" {
+						ui.Text(t.Album.Name).Style(style.FontSize(S(16)), style.TextColor(white.Alpha(0.5)), style.SingleLine(true))
+					}
+				})
+			})
+		})
+		// The buttons: the song before, play, the next. Calm, they fade, as
+		// Now Playing's controls do; the progress stays.
+		// No wider than the room left of the time: larger, the buttons ran
+		// over it (#98).
+		icon := min(max(25*fl, S(25)), S(ctlW)/3.6)
+		transport := ui.Row().Key("an-transport").Style(style.Position(style.Absolute), style.Left(S(anTextX-8)), style.Top(S(anInfoY+262)-icon), style.Height(2*icon),
+			style.Gap(S(2)), style.Align(style.Center), ui.LiveOpacity(func() float32 { return 1 - npCalmFade(calm()) }))
+		transport.Children(func() {
+			iconButton(iconPrev, icon*0.85, white.Alpha(0.85), "上一首").Key("an-prev").OnClick(pl.Prev)
+			playButton(pl.Playing, icon*1.15, white).Key("an-play").OnClick(pl.TogglePlay)
+			iconButton(iconNext, icon*0.85, white.Alpha(0.85), "下一首").Key("an-next").OnClick(pl.Next)
+		})
+		calmed := now(calm)
+		ui.Effect(func() { transport.PassThrough(npCalmFade(calmed()) > 0.5) })
+		// Where it is: a bar to seek on, between the times painted on the
+		// card.
+		ui.Box().Key("an-progress").Style(style.Position(style.Absolute), style.Left(S(barX)), style.Top(S(anInfoY+262-8)), style.Width(S(anTextX+textW-58)-S(barX)), style.Height(S(16))).Children(func() {
+			a.scrubber(&a.anScrub, just(white.Alpha(0.2)), accent, just(style.Transparent), S(3)).Key("an-scrub")
+		})
+		// The analysis.
+		card := ui.Box().Key("an-card").Style(at(0, anCardY, W, anCardH))
+		cardGlazed := a.anSurface(card, s, S(anCardH))
+		card.Draw(func(p *ui.Painter, r ui.Rect) {
+			now := p.Now()
+			st.step(now, pl)
+			if !cardGlazed {
+				anCard(p, r, s)
+			}
+			a.anDraw(p, r, s, W, accent(), now)
+			if st.moving(pl.Playing()) {
+				p.AnimationFrameRate(60)
+			}
+		})
+		redrawn(card, func() { pl.Playing(); accent() })
+		card.Children(func() { anHints(s, W) })
+		// The line being sung, where there is room for it.
+		if tall < anH {
+			return
+		}
+		ui.Box().Key("an-lyrics").Style(at(48, anLyricY, W-96, anH-anLyricY)).PassThrough(true).Children(func() {
+			a.anLyrics(s)
+		})
+	})
 }
 
 // anSurface glazes e, a card of the composition at scale s whose shorter
@@ -489,9 +688,16 @@ func (a *app) analysisPane(tr *music.Track, art *artwork, accent style.Color, w,
 // and reports whether it did. With no glass (界面玻璃 off, saving power,
 // the desktop asking for opaque), the card paints its own (anCard).
 func (a *app) anSurface(e ui.Element, s, basis float32) bool {
-	panicStub()
-	var r0 bool
-	return r0
+	if !a.settings.glassIn(sceneAnalysis) {
+		return false
+	}
+	e.Style(style.Radius(34*s), style.Shadow(style.BoxShadow{Y: 18 * s, Blur: 48 * s, Color: style.RGBA(0, 0, 0, 0.22)}))
+	if a.settings.frosted(sceneAnalysis) {
+		e.Material(glass.Glass{Tint: style.RGBA(255, 255, 255, 0.07), Basis: basis}).Style(style.BorderWidth(1), style.BorderColor(white.Alpha(0.14)))
+	} else {
+		e.MaterialFunc(func() ui.Material { return a.paneGlass(true, basis, sceneAnalysis) })
+	}
+	return true
 }
 
 // anCard paints a card of the composition at scale s: frosted glass, lit
@@ -630,7 +836,241 @@ func anMiniSpectrum(p *ui.Painter, r ui.Rect, v *anView, s float32) {
 
 // anDraw paints the analysis card's insides in r, the card, at scale s.
 func (a *app) anDraw(p *ui.Painter, r ui.Rect, s, W float32, accent style.Color, now time.Time) {
-	panicStub()
+	v := &a.an
+	_, anRC, anLW := anCols(W)
+	S := func(x float32) float32 { return x * s }
+	// Small type keeps a size it can be read at, however small the rest.
+	small := func(size float32) float32 { return max(size*anFloor(s), S(size)) }
+	label := func(x, y float32, t string) {
+		p.RichText(r.X+S(x), r.Y+S(y), S(400), spanOf(t, small(12.5), white.Alpha(0.6), style.FontWeight(700), style.LetterSpacing(S(1.5))))
+	}
+	right := func(x, y float32, t string, size float32, weight int, color style.Color, spacing float32) {
+		sp := spanOf(t, size, color, style.FontWeight(weight), style.LetterSpacing(spacing), style.FontFeatures("tnum"))
+		w, _ := winPainter{p}.MeasureText(S(600), sp)
+		p.RichText(r.X+S(x)-w, r.Y+S(y), S(600), sp)
+	}
+	note := func(x, y float32, t string) { right(x, y, t, small(11.5), 600, white.Alpha(0.5), S(1)) }
+	tiny := func(x, y float32, t string, align float32) {
+		sp := spanOf(t, small(10), white.Alpha(0.42), style.FontWeight(600), style.FontFeatures("tnum"))
+		w, _ := winPainter{p}.MeasureText(S(200), sp)
+		p.RichText(x-w*align, y, S(200), sp)
+	}
+	lr := anLX + anLW // the left column's right edge
+
+	// The stereo spectrum: the left up, the right down, each band's peak
+	// held over it, and the loudest band marked along the top; under it,
+	// where the frequencies are.
+	label(anLX, 32, "立体声频谱")
+	note(lr, 34, "左 ▲ · 右 ▼")
+	sp := ui.Rect{X: r.X + S(anLX), Y: r.Y + S(62), W: S(anLW), H: S(112)}
+	mid := sp.Y + sp.H/2
+	slot := sp.W / player.AnBands
+	bw := max(1, slot*0.56)
+	cap := max(1, S(2))
+	maxH := sp.H/2 - cap - 1
+	p.Fill(ui.Rect{X: sp.X, Y: mid, W: sp.W, H: 1}, white.Alpha(0.2), 0)
+	shape := func(x float32) float32 { return float32(math.Pow(float64(clamp01(x)), 1.3)) }
+	for i := range player.AnBands {
+		x := sp.X + float32(i)*slot + (slot-bw)/2
+		l, rr := shape(v.l[i]), shape(v.r[i])
+		hl, hr := max(1, l*maxH), max(1, rr*maxH)
+		p.Fill(ui.Rect{X: x, Y: mid - hl, W: bw, H: hl}, white.Alpha(0.3+0.6*l), 0)
+		p.Fill(ui.Rect{X: x, Y: mid + 1, W: bw, H: hr}, white.Alpha(0.2+0.5*rr), 0)
+		if pl := shape(v.pkL[i]) * maxH; pl > 2 {
+			p.Fill(ui.Rect{X: x, Y: mid - pl - cap - 1, W: bw, H: cap}, accent, 0)
+		}
+		if pr := shape(v.pkR[i]) * maxH; pr > 2 {
+			p.Fill(ui.Rect{X: x, Y: mid + 2 + pr, W: bw, H: cap}, accent.Alpha(0.75), 0)
+		}
+	}
+	if v.peakBand >= 0 {
+		p.Fill(ui.Rect{X: sp.X + float32(v.peakBand)*slot, Y: sp.Y - S(6), W: max(2, slot), H: max(2, S(2))}, accent, 0)
+	}
+	for _, f := range anTicks {
+		x := sp.X + sp.W*anPitch(f.hz)
+		p.Fill(ui.Rect{X: x, Y: sp.Y + sp.H + S(2), W: 1, H: S(4)}, white.Alpha(0.3), 0)
+		tiny(x, sp.Y+sp.H+S(7), f.name, 0.5)
+	}
+
+	// The spectrogram, running by: the low bands at its foot, where they
+	// are along its right.
+	label(anLX, 210, "频谱瀑布")
+	note(lr, 212, "近 6 秒")
+	gr := ui.Rect{X: r.X + S(anLX), Y: r.Y + S(234), W: S(anLW), H: S(50)}
+	a.anGram(p, now, accent)
+	p.Fill(gr, white.Alpha(0.04), S(8))
+	if g := v.gram[v.front]; g != nil {
+		p.Clip(gr, S(8), func() { p.ImageRegion(g.Bitmap(), ui.Rect{}, gr, ui.ImageOptions{}) })
+	}
+	for _, f := range anTicks {
+		if f.hz != 100 && f.hz != 1000 && f.hz != 10000 {
+			continue
+		}
+		y := gr.Y + gr.H*(1-anPitch(f.hz))
+		p.Fill(ui.Rect{X: gr.X + gr.W - S(4), Y: y, W: S(4), H: 1}, white.Alpha(0.35), 0)
+		tiny(gr.X+gr.W-S(7), y-small(10)*0.65, f.name, 1)
+	}
+
+	// The loudness of the last 30 s, short-term, in LUFS, and the song's
+	// as a whole, dashed; faint lines every 10 LU.
+	label(anLX, 300, "响度")
+	loudNote := "瞬时 LUFS · 近 30 秒"
+	if v.songOK {
+		loudNote += fmt.Sprintf(" · 整首 %.1f", v.songLUFS)
+	}
+	note(lr, 302, loudNote)
+	// The momentary loudness as a meter up the graph's left, as tall as it: the
+	// bar follows what plays, and a line holds where it peaked.
+	const meterW = 8
+	mg := ui.Rect{X: r.X + S(anLX), Y: r.Y + S(anLoudY), W: S(meterW), H: S(anLoudH)}
+	p.Fill(mg, white.Alpha(0.07), S(3))
+	if up := mg.H * v.loudShown; up > 0 {
+		p.Fill(ui.Rect{X: mg.X, Y: mg.Y + mg.H - up, W: mg.W, H: up}, accent.Alpha(0.9), S(3))
+	}
+	if v.loudPeak > 0 {
+		py := mg.Y + mg.H*(1-v.loudPeak)
+		p.Fill(ui.Rect{X: mg.X - S(2), Y: py, W: mg.W + S(4), H: max(1, S(2))}, accent, 0)
+	}
+	lg := ui.Rect{X: r.X + S(anLX+meterW+8), Y: r.Y + S(anLoudY), W: S(anLW - meterW - 8), H: S(anLoudH)}
+	p.Fill(lg, white.Alpha(0.04), S(8))
+	pad := lg.H * 0.08
+	yOf := func(lv float32) float32 { return lg.Y + pad + (1-lv)*(lg.H-2*pad) }
+	for _, l := range []float64{-10, -20} {
+		y := yOf(lufsShown(l))
+		p.Fill(ui.Rect{X: lg.X + S(26), Y: y, W: lg.W - S(26), H: 1}, white.Alpha(0.07), 0)
+		tiny(lg.X+S(6), y-small(10)*0.65, fmt.Sprint(l), 0)
+	}
+	if v.loudN >= 2 {
+		n := len(v.loud)
+		step := lg.W / float32(n-1)
+		var line, area ui.Path
+		x0 := lg.X + float32(n-v.loudN)*step
+		var sum float32
+		for i := range v.loudN {
+			lv := v.loud[(v.loudI-v.loudN+i+2*n)%n]
+			sum += lv
+			x, y := x0+float32(i)*step, yOf(lv)
+			if i == 0 {
+				line.MoveTo(x, y)
+				area.MoveTo(x, lg.Y+lg.H)
+			}
+			line.LineTo(x, y)
+			area.LineTo(x, y)
+		}
+		area.LineTo(lg.X+lg.W, lg.Y+lg.H).Close()
+		p.Clip(lg, S(8), func() {
+			p.FillPath(&area, white.Alpha(0.12))
+			p.StrokePath(&line, max(1, S(1.4)), white.Alpha(0.85))
+		})
+		mean := sum / float32(v.loudN)
+		if v.songOK {
+			mean = lufsShown(v.songLUFS)
+		}
+		ay := yOf(mean)
+		for dx := float32(0); dx < lg.W; dx += S(8) {
+			p.Fill(ui.Rect{X: lg.X + dx, Y: ay, W: S(4), H: 1}, accent, 0)
+		}
+	}
+
+	// The tempo, a beat lighting as it comes; the key beside it.
+	label(anRC, 32, "速度")
+	dot := S(8)
+	p.Fill(ui.Rect{X: r.X + S(anRC+44), Y: r.Y + S(36), W: dot, H: dot}, accent.Alpha(0.2+0.8*v.beat), dot/2)
+	measuring := spanOf("测量中", small(16), white.Alpha(0.5), style.FontWeight(500))
+	if v.bpm > 0 {
+		bp := spanOf(fmt.Sprint(int(v.bpm+0.5)), S(40), white, style.FontWeight(300), style.FontFeatures("tnum"))
+		bw, _ := winPainter{p}.MeasureText(S(300), bp)
+		p.RichText(r.X+S(anRC), r.Y+S(52), S(300), bp)
+		p.RichText(r.X+S(anRC)+bw+S(6), r.Y+S(76), S(80), spanOf("BPM", small(11.5), white.Alpha(0.5), style.FontWeight(600), style.LetterSpacing(S(1))))
+		// How sure, as the key says it: at the top of its column.
+		sure := "把握低"
+		switch {
+		case v.bpmConf > 0.5:
+			sure = "把握高"
+		case v.bpmConf > 0.25:
+			sure = "把握中"
+		}
+		note(anRC+165-24, 34, sure)
+	} else {
+		p.RichText(r.X+S(anRC), r.Y+S(66), S(300), measuring)
+	}
+	kx := anRC + 165
+	label(kx, 32, "调性")
+	if v.key != "" {
+		p.RichText(r.X+S(kx), r.Y+S(56), S(200), spanOf(v.key, S(30), white, style.FontWeight(400)))
+		sure := "把握低"
+		switch {
+		case v.keySure > 0.12:
+			sure = "把握高"
+		case v.keySure > 0.05:
+			sure = "把握中"
+		}
+		note(W-41, 34, sure)
+	} else {
+		p.RichText(r.X+S(kx), r.Y+S(66), S(200), measuring)
+	}
+
+	// The channels' levels, their peaks held; the balance; the width.
+	meter := func(y float32, name string, fill, at float32, hold float32) {
+		label(anRC, y-10, name)
+		bar := ui.Rect{X: r.X + S(anRC+65), Y: r.Y + S(y), W: S(W - 41 - anRC - 65), H: max(2, S(4))}
+		p.Fill(bar, white.Alpha(0.14), bar.H/2)
+		if fill >= 0 {
+			p.Fill(ui.Rect{X: bar.X, Y: bar.Y, W: bar.W * clamp01(fill), H: bar.H}, white.Alpha(0.85), bar.H/2)
+		}
+		if hold > 0.01 {
+			p.Fill(ui.Rect{X: bar.X + bar.W*clamp01(hold)*0.99, Y: bar.Y - S(3), W: max(1, S(2)), H: bar.H + S(6)}, accent, 0)
+		}
+		if at >= 0 {
+			d := S(10)
+			p.Fill(ui.Rect{X: bar.X + bar.W*at - d/2, Y: bar.Y + bar.H/2 - d/2, W: d, H: d}, accent, d/2)
+		}
+		if name == "平衡" {
+			p.Fill(ui.Rect{X: bar.X + bar.W/2, Y: bar.Y - S(3), W: 1, H: bar.H + S(6)}, white.Alpha(0.35), 0)
+		}
+	}
+	for i, m := range anMeters {
+		y := float32(anMeterY + anMeterGap*i)
+		switch i {
+		case 0:
+			meter(y, m.name, v.lvL, -1, v.holdL)
+		case 1:
+			meter(y, m.name, v.lvR, -1, v.holdR)
+		case 2:
+			meter(y, m.name, -1, 0.5+max(-1, min(1, v.bal*2.5))*0.46, 0)
+		case 3:
+			meter(y, m.name, v.wid, -1, 0)
+		}
+	}
+
+	// The readings, three rows of four: the loudness and the peaks; the
+	// bands and how bright; the dynamics, how alike the channels are, the
+	// loudest band and the time left.
+	vals := a.anReadings()
+	for i, rd := range anReads {
+		col, row := i%4, i/4
+		x := anRC + anReadX[col]
+		y := float32(anReadY + anReadGap*row)
+		val := vals[i]
+		p.RichText(r.X+S(x), r.Y+S(y), S(120), spanOf(val, S(22), white, style.FontWeight(500), style.FontFeatures("tnum")))
+		if i == anReadPeak && v.peak >= anFull && now.Sub(v.clipAt) < 2*time.Second {
+			// It reached full scale just now: a red light by it.
+			vw, _ := winPainter{p}.MeasureText(S(120), spanOf(val, S(22), white, style.FontWeight(500), style.FontFeatures("tnum")))
+			d := S(7)
+			p.Fill(ui.Rect{X: r.X + S(x) + vw + S(4), Y: r.Y + S(y+4), W: d, H: d}, style.Hex("#ff453a"), d/2)
+		}
+		p.RichText(r.X+S(x), r.Y+S(y+28), S(120), spanOf(rd.name, small(11.5), white.Alpha(0.55), style.FontWeight(600)))
+	}
+
+	// Paused, it all holds, greyed, and says so.
+	if k := v.paused; k > 0.01 {
+		p.Fill(r, style.RGBA(18, 18, 22, 0.42*k), S(34))
+		pill := spanOf("已暂停", small(12.5), white.Alpha(0.9*k), style.FontWeight(700), style.LetterSpacing(S(1)))
+		pw, ph := winPainter{p}.MeasureText(S(200), pill)
+		b := ui.Rect{X: r.X + r.W/2 - pw/2 - S(12), Y: r.Y + S(14), W: pw + S(24), H: ph + S(8)}
+		p.Fill(b, white.Alpha(0.14*k), b.H/2)
+		p.RichText(b.X+S(12), b.Y+S(4), S(200), pill)
+	}
 }
 
 // anTick is a frequency marked on the spectra.
@@ -780,7 +1220,32 @@ func (a *app) anGram(p *ui.Painter, now time.Time, accent style.Color) {
 // what 原文下方 asks for or the next line, as the mini window does: the new
 // line rises into place as the one before rises away.
 func (a *app) anLyrics(s float32) {
-	panicStub()
+	l := here()
+	lines := func() (main, next string, cur int, all []lyrics.Line) {
+		all, loaded := a.shownLyrics()
+		cur = -1
+		switch {
+		case len(all) == 0:
+			if loaded {
+				main = a.noLyricsText()
+			}
+		case !lyrics.IsPlain(all):
+			main, next, cur = a.lyricPair(all)
+		}
+		return
+	}
+	// Read again when the next line comes.
+	due := func() (time.Duration, bool) {
+		_, _, cur, all := lines()
+		if all == nil || lyrics.IsPlain(all) || cur+1 >= len(all) || !a.pl.Playing() {
+			return 0, false
+		}
+		return all[cur+1].At - a.lyricPos(), true
+	}
+	tick := ticking(func() time.Duration { d, _ := due(); return d }, func() bool { _, on := due(); return on })
+	main := now(func() string { tick(); m, _, _, _ := lines(); return m })
+	next := now(func() string { tick(); _, n, _, _ := lines(); return n })
+	a.nLyricLines(l, main, next, just(36*s), 4*s, 8*s, true)
 }
 
 // anLevels name NetEase's levels as its app does.
@@ -843,5 +1308,30 @@ func (a *app) anSourceChips() (chips []string, more bool) {
 // anSource paints where what plays comes from, as chips at the right of
 // r, at scale s, as many as fit.
 func (a *app) anSource(p *ui.Painter, r ui.Rect, s float32) {
-	panicStub()
+	chips, more := a.anSourceChips()
+	if more {
+		// Asked again until all is known.
+		p.RepaintAfter(time.Second)
+	}
+	gap := 6 * s
+	spans := make([]ui.Span, 0, len(chips))
+	var ws []float32
+	total := -gap
+	th := float32(0)
+	for _, t := range chips {
+		sp := spanOf(t, max(12.5*anFloor(s), 12.5*s), white.Alpha(0.78), style.FontWeight(600), style.FontFeatures("tnum"))
+		tw, h := winPainter{p}.MeasureText(r.W, sp)
+		if total+gap+tw+16*s > r.W {
+			break
+		}
+		total += gap + tw + 16*s
+		spans, ws, th = append(spans, sp), append(ws, tw+16*s), h
+	}
+	x := r.X + r.W - total
+	for i, sp := range spans {
+		b := ui.Rect{X: x, Y: r.Y + (r.H-th-8*s)/2, W: ws[i], H: th + 8*s}
+		p.Fill(b, white.Alpha(0.1), 6*s)
+		p.RichText(b.X+8*s, b.Y+4*s, r.W, sp)
+		x += b.W + gap
+	}
 }

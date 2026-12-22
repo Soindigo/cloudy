@@ -35,7 +35,6 @@ func TestBurnCardFrames(t *testing.T) {
 		tt := ui.NewTester(func() {
 			c := ui.Current()
 			pal := paletteFor(c.Theme())
-			// TODO(mygo 1.0): .Background(pal.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(300), s.Height(260), s.Background(pal.bg)).Children(func() {
 				card := ui.Box().Key("card").Style(s.Position(s.Absolute), s.Left(64), s.Top(110), s.Width(pageCardW), s.Height(pageCardH), s.Radius(14))
 				card.Draw(func(p *ui.Painter, r ui.Rect) {

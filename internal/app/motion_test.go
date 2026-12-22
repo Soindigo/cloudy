@@ -119,7 +119,7 @@ func TestCoverFlightFrames(t *testing.T) {
 	}
 	a, tt, url := flightApp()
 	a.playlists[neteaseRef(7)] = new(fixtureList(music.Playlist{ID: "7", Name: "钢琴曲", ImageURL: url}))
-	a.flight = coverFlight{url: url, from: ui.Rect{X: 300, Y: 420, W: 180, H: 180}, asked: tt.Now()}
+	testFlight(a, url, ui.Rect{X: 300, Y: 420, W: 180, H: 180})
 	a.open(route{page: pagePlaylist, ref: neteaseRef(7)})
 	watchCover(t, a, tt, 40, nil)
 }
@@ -134,7 +134,7 @@ func TestCoverFlightLoadingFrames(t *testing.T) {
 		t.Logf("loads at frame %d", loadsAt)
 		a, tt, url := flightApp()
 		a.loadingPl[neteaseRef(7)] = true
-		a.flight = coverFlight{url: url, from: ui.Rect{X: 300, Y: 420, W: 180, H: 180}, asked: tt.Now()}
+		testFlight(a, url, ui.Rect{X: 300, Y: 420, W: 180, H: 180})
 		a.open(route{page: pagePlaylist, ref: neteaseRef(7)})
 		long := ""
 		for range 12 {
@@ -227,7 +227,7 @@ func itoa(n int) string {
 func TestCoverShowsAllTheWay(t *testing.T) {
 	a, tt, url := flightApp()
 	a.playlists[neteaseRef(7)] = new(fixtureList(music.Playlist{ID: "7", Name: "钢琴曲", ImageURL: url}))
-	a.flight = coverFlight{url: url, from: ui.Rect{X: 300, Y: 420, W: 180, H: 180}, asked: tt.Now()}
+	testFlight(a, url, ui.Rect{X: 300, Y: 420, W: 180, H: 180})
 	a.open(route{page: pagePlaylist, ref: neteaseRef(7)})
 	marks := watchCover(t, a, tt, 44, nil)
 	for i, m := range marks {
@@ -249,7 +249,7 @@ func TestCoverStaysAsPageLoads(t *testing.T) {
 	for _, loadsAt := range []int{10, 36} {
 		a, tt, url := flightApp()
 		a.loadingPl[neteaseRef(7)] = true
-		a.flight = coverFlight{url: url, from: ui.Rect{X: 300, Y: 420, W: 180, H: 180}, asked: tt.Now()}
+		testFlight(a, url, ui.Rect{X: 300, Y: 420, W: 180, H: 180})
 		a.open(route{page: pagePlaylist, ref: neteaseRef(7)})
 		long := ""
 		for range 40 {
@@ -312,7 +312,7 @@ func TestNowPlayingCoverGoesAndComesBack(t *testing.T) {
 			t.Fatalf("frame %d shows %d of the cover, at rest %d", i, m.area, rest.area)
 		}
 		// Two covers apart would pull the middle of it off the way it goes.
-		if a.npK > 0.02 && a.npK < 0.98 && m.area > 2*rest.area && m.y > 690 {
+		if a.npK.Get() > 0.02 && a.npK.Get() < 0.98 && m.area > 2*rest.area && m.y > 690 {
 			t.Errorf("frame %d, %v of the way, still shows the bar's cover: %v", i, a.npK, m)
 		}
 	}

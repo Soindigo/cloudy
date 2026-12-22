@@ -73,7 +73,7 @@ func TestSongMenuPlaylists(t *testing.T) {
 	if !ok1 || !ok2 {
 		t.Fatalf("the menu shows %q", tt.Texts())
 	}
-	tt.ClickAt(lyrics.X+lyrics.W/2, lyrics.Y+lyrics.H/2+(lyrics.Y-above.Y))
+	tt.ClickAt(ui.Point{X: lyrics.X + lyrics.W/2, Y: lyrics.Y + lyrics.H/2 + (lyrics.Y - above.Y)})
 	tt.Frame()
 	if !tt.HasText("钢琴曲") || tt.HasText("复制歌名") {
 		t.Errorf("the playlists are not all it shows: %q", tt.Texts())
@@ -162,6 +162,7 @@ func TestPlayerBarDetailsMenuTakesTheTheme(t *testing.T) {
 	}
 
 	a, tt = coverMenuApp(true)
+	a.redraw()
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestMenuFollowsWindowResize(t *testing.T) {
 	if !ok {
 		t.Fatal("the details menu did not open")
 	}
-	tt.SetSize(1500, 900)
+	tt.Resize(1500, 900)
 	tt.Frame()
 	after, ok := tt.Find("复制歌名")
 	if !ok {

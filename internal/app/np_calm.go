@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,8 +33,6 @@ type npCalmState struct {
 	// awake and calm.
 	cardA, cardC bool
 }
-
-
 
 // npCalmness is how calm Now Playing is, 0 to 1, animated, for root, the
 // view.

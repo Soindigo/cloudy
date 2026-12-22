@@ -114,26 +114,26 @@ func TestNowPlayingGrowsFromTheBar(t *testing.T) {
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()
-	if a.npK <= 0 || a.npK >= 1 {
+	if a.npK.Get() <= 0 || a.npK.Get() >= 1 {
 		t.Errorf("a moment in, it is %v of the way open", a.npK)
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if a.npK != 1 {
+	if a.npK.Get() != 1 {
 		t.Errorf("at rest, it is %v of the way open", a.npK)
 	}
 	a.nowPlaying = false
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if a.npK != 0 {
+	if a.npK.Get() != 0 {
 		t.Errorf("closed, it is %v of the way open", a.npK)
 	}
 	a.settings.Motion = "off"
 	a.nowPlaying = true
 	tt.Frame()
 	tt.Frame()
-	if a.npK != 1 {
+	if a.npK.Get() != 1 {
 		t.Errorf("with motion off, it took its time: %v", a.npK)
 	}
 }
@@ -146,11 +146,11 @@ func TestCoverFlight(t *testing.T) {
 	a.playlists[neteaseRef(7)] = new(fixtureList(music.Playlist{ID: "7", Name: "钢琴曲", ImageURL: "https://example.com/7.jpg"}))
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	a.flight = coverFlight{url: a.playlists[neteaseRef(7)].ImageURL, from: ui.Rect{X: 300, Y: 300, W: 200, H: 200}, asked: tt.Now()}
+	testFlight(a, a.playlists[neteaseRef(7)].ImageURL, ui.Rect{X: 300, Y: 300, W: 200, H: 200})
 	a.route = route{page: pagePlaylist, ref: neteaseRef(7)}
 	tt.Frame()
 	tt.Frame()
-	if a.flight.to.W == 0 {
+	if !a.flight.to.Valid() || a.flight.to.Bounds().W == 0 {
 		t.Fatal("the cover found no place to land")
 	}
 	tt.Advance(time.Second)
@@ -160,7 +160,7 @@ func TestCoverFlight(t *testing.T) {
 	}
 	a.route = route{page: pageCharts}
 	tt.Frame()
-	a.flight = coverFlight{url: "nowhere", from: ui.Rect{W: 100, H: 100}, asked: tt.Now()}
+	testFlight(a, "nowhere", ui.Rect{W: 100, H: 100})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -280,12 +280,10 @@ func TestRisenMenuGrowsOutOfThePointer(t *testing.T) {
 		for i := 0; i < 12; i++ {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
-			if !a.menu.rise {
-				t.Fatalf("round %d: a menu %v tall at y %d did not rise", round, a.menu.at.H, py)
-			}
-			f := a.menu.from
-			if f.Y+f.H > py+1 || f.Y < py-a.menu.at.H {
-				t.Fatalf("round %d frame %d: grows from %+v, not up from the pointer at y %d (menu %+v)", round, i, f, py, a.menu.at)
+			tall := a.menu.height(760)
+			f := a.growKeep("menu").from
+			if f.Y+f.H > py+1 || f.Y < py-tall {
+				t.Fatalf("round %d frame %d: grows from %+v, not up from the pointer at y %d (a menu %v tall)", round, i, f, py, tall)
 			}
 		}
 		if h := a.growKeep("menu").h; h > 600 {

@@ -65,7 +65,7 @@ func TestPrivateClosureWaiting(t *testing.T) {
 				tt.Advance(35 * time.Millisecond)
 				if a.dm.messagesIn.pending || len(chat.messages) != 1 {
 					first, last := chat.history.Visible()
-					t.Fatalf("first server data did not enter directly: pending=%v bottom=%v range=%d..%d end=%v age=%v", a.dm.messagesIn.pending, chat.bottom, first, last, chat.history.AtEnd(), tt.Now().Sub(a.dm.messagesIn.at))
+					t.Fatalf("first server data did not enter directly: pending=%v bottom=%v range=%d..%d end=%v age=%v", a.dm.messagesIn.pending, chat.bottom, first, last, chat.history.AtEnd(), testerNow(tt).Sub(a.dm.messagesIn.at))
 				}
 			}
 			if kind == "cached" {
@@ -125,11 +125,12 @@ func TestPrivateContactEntranceFirstScreen(t *testing.T) {
 				a.dm.contacts = append(a.dm.contacts, music.Conversation{User: music.User{ID: sid(int64(90002 + i)), Name: fmt.Sprintf("首屏联系人%02d", i+1)}, Summary: "合成会话"})
 			}
 			var viewport ui.Rect
-			tt := ui.NewTester(func() { a.view(); viewport = a.dm.listScroll.Bounds() }, 1180, height)
+			tt := ui.NewTester(a.view, 1180, float32(height))
 			a.openPrivateMessages(nil)
 			t.Cleanup(a.closePrivateMessages)
 			tt.Frame()
 			privateShowContents(tt)
+			viewport, _ = tt.Find("私信会话列表")
 			count := checkPrivateContactEntrance(t, tt, a, &viewport)
 			if height == 1440 && count <= 14 || height == 780 && count >= 14 {
 				t.Fatalf("unexpected viewport batch of %d contacts at height %d", count, height)

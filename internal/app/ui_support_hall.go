@@ -71,28 +71,177 @@ func hallPlace(i int, scale float32) (x, y, turn float32) {
 
 // A hallView is a hall to draw.
 type hallView struct {
-	hall, open, next int         // the hall shown, the one open now, the next seat's number
-	seated           []supporter // everyone, in seat order
-	swept            time.Time   // when a light passes over it, if one does
-	radii            [2]float32  // its corners, above and below
-	enter            float32     // how far its seats have come in
-	bare             bool        // the ticket is drawn elsewhere (supportTicket)
+	hall, open, next int            // the hall shown, the one open now, the next seat's number
+	seated           []supporter    // everyone, in seat order
+	swept            time.Time      // when a light passes over it, if one does
+	radii            [2]float32     // its corners, above and below
+	enter            func() float32 // how far its seats have come in
+	bare             bool           // the ticket is drawn elsewhere (supportTicket)
 	pick             func(hall int)
 }
 
 // supportHallView draws a hall width wide at scale: its seats, the switch
 // between the halls where there is more than one, and the ticket of the
 // seat pointed at, or chosen, or the next one. It returns that seat.
-func (a *app) supportHallView(v hallView, width, scale float32) int {
-	panicStub()
-	var r0 int
-	return r0
+func (a *app) supportHallView(v hallView, width, scale float32) func() int {
+	st := &a.support
+	who := map[int]supporter{}
+	for _, s := range inHall(v.seated, v.hall) {
+		who[s.No] = s
+	}
+	from := hallFirst(v.hall)
+	pointed := ui.NewSignal(0)
+	chosenSeat := now(func() int {
+		n := st.seat
+		if n == 0 || supportHall(max(n, 1)) != v.hall {
+			n = from
+			if v.hall == v.open {
+				n = v.next
+			}
+		}
+		return n
+	})
+	shown := func() int {
+		if n := pointed.Get(); n != 0 {
+			return n
+		}
+		return chosenSeat()
+	}
+	accent := style.Hex("#f0525b")
+	tall := float32(hallH)
+	if v.bare {
+		tall = hallBareH
+	}
+	box := ui.Box().Style(style.Height(tall*scale), style.TextColor(white)).
+		Label(fmt.Sprintf("%s，%d 个座位，已入座 %d 个", hallName(v.hall), supportBlock, len(who)))
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		paint := func() {
+			p.FillGradient(r, stops(180, "#2a2147", 0.0, "#17132b", 1.0), 0)
+			w := float32(hallW) * scale
+			if stage := a.hallStage(p); stage != nil {
+				p.Image(stage, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y, W: w, H: hallStageH * scale}, ui.FillBox)
+			}
+		}
+		if v.radii[1] > 0 {
+			p.Clip(r, v.radii[0], paint)
+		} else {
+			clipTop(p, r, v.radii[0], paint)
+		}
+	})
+	box.Children(func() {
+		seats := ui.Box().Style(fills, ui.LiveOpacity(v.enter))
+		size := hallSeat * scale
+		seats.Children(func() {
+			for i := range supportBlock {
+				no := from + i
+				s, sat := who[no]
+				x, y, turn := hallPlace(i, scale)
+				name := "空座"
+				switch {
+				case sat:
+					name = s.Name
+				case no == v.next:
+					name = "下一个座位"
+				}
+				b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(width/2+x-size/2), style.Top(y-size/2), style.Width(size), style.Height(size)).
+					FocusRing(false).Label(fmt.Sprintf("座位 %s，%s", seatNo(no), name))
+				b.OnHover(func(in bool) {
+					switch {
+					case in:
+						pointed.Set(no)
+					case pointed.Peek() == no:
+						pointed.Set(0)
+					}
+				})
+				b.OnClick(func() { st.seat = no })
+				b.Children(func() {
+					fill := white.Alpha(0.13)
+					switch {
+					case sat:
+						fill = supportTint(s.Name).Mix(white, 0.18)
+					case no == v.next:
+						fill = accent
+					}
+					seat := ui.Box().Style(fills, style.Radius(size*0.45, size*0.45, size*0.28, size*0.28), style.Rotate(turn), style.Background(fill))
+					if sat {
+						seat.Style(style.Shadow(style.BoxShadow{Blur: 9 * scale, Color: fill.Alpha(0.4)}))
+					}
+					seat.Style(style.BorderColor(white), style.BorderWidth(func() float32 { return 1.5 * b2f(shown() == no) }))
+					if no == v.next && !sat {
+						seat.Draw(func(p *ui.Painter, r ui.Rect) {
+							if !a.supportMoves() {
+								return
+							}
+							// A ring that leaves it and fades, as a beat.
+							k := wave(p, 1.8)
+							g := 6 * k * scale
+							p.Border(ui.Rect{X: r.X - g, Y: r.Y - g, W: r.W + 2*g, H: r.H + 2*g}, accent.Alpha(0.7*(1-k)), 1.5, size*0.4+g)
+							p.AnimationFrameRate(30)
+						})
+					}
+					if sat {
+						// Their face, upright however the seat turns.
+						in := size * 0.08
+						pic := now(func() *ui.Bitmap { return a.supportAvatar(s) })
+						there := nArtIn(func() bool { return pic() != nil })
+						ui.Box().Style(style.Position(style.Absolute), style.Top(in), style.Left(in), style.Width(size-2*in), style.Height(size-2*in)).Children(func() {
+							artImage(pic, size, there)
+						})
+					}
+					if !v.swept.IsZero() {
+						supportSweep(i, v.swept)
+					}
+				})
+			}
+		})
+		if v.open > 1 {
+			a.supportHalls(v)
+		}
+		if !v.bare {
+			ui.Row().Style(style.Position(style.Absolute), style.Bottom(12), style.Left(0), style.Right(0), style.Justify(style.Center)).PassThrough(true).Children(func() {
+				by(shown, func(no int) { a.supportTicket(v, no) })
+			})
+		}
+	})
+	return shown
 }
 
 // supportHalls is the switch between the halls, over the corner of the one
 // shown: how full each is said of the one chosen.
 func (a *app) supportHalls(v hallView) {
-	panicStub()
+	soft := style.Hex("#d3cce6")
+	ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Top(14), style.Right(64), style.Wrap(true), style.Gap(4)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Padding(3), style.Radius(20), style.Background(style.RGBA(20, 15, 40, 0.55))).Label("选择厅").Children(func() {
+			for h := 1; h <= v.open; h++ {
+				on := h == v.hall
+				say := fmt.Sprintf("%d / %d", len(inHall(v.seated, h)), supportBlock)
+				if h < v.open {
+					say = "已满座"
+				}
+				bg, weight := style.Transparent, 400
+				if on {
+					bg, weight = white.Alpha(0.2), 600
+				}
+				b := ui.ButtonBase().Style(style.Height(32), style.PaddingX(14), style.Gap(6), style.Radius(999), style.Align(style.Center),
+					style.Background(bg), style.TextColor(white), turnColors).FocusRing(false).Label(hallName(h) + "，" + say).Checked(on)
+				if !on {
+					b.Style(style.Hover(style.Background(white.Alpha(0.08))))
+				}
+				b.Children(func() {
+					ui.Text(hallName(h)).Style(style.FontSize(13), style.FontWeight(weight))
+					if on || v.open <= 2 {
+						ui.Text(say).Style(style.FontSize(12), style.TextColor(soft))
+					}
+				})
+				b.OnClick(func() {
+					if !on {
+						a.support.seat = 0
+						v.pick(h)
+					}
+				})
+			}
+		})
+	})
 }
 
 // supportTicket is the ticket of seat no: its number, whose it is and

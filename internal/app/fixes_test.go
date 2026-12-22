@@ -99,11 +99,11 @@ func TestRoamStyleLanguageToggle(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		ui.Column().Children(func() {
 			for _, label := range []string{"伤感", "摇滚", "日语"} {
-				// TODO(mygo 1.0): styleTile no longer takes a context: give the key to the element it makes with .Key
 				a.styleTile(&roamStyle{label: label, glyph: label})
 			}
 		})
@@ -191,6 +191,7 @@ func TestRoamDeselectPlayingStyle(t *testing.T) {
 	a.pl.Cue([]music.Track{namedSong(1, "current"), fixtureSong(2)})
 	a.pl.AttachRadio(styleRadio("伤感"), func(func([]music.Track)) {})
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.styleTile(&roamStyle{label: "伤感", glyph: "心"})

@@ -175,12 +175,7 @@ func (a *app) recognizedFooter(ink paneInk) {
 // footText is a word in a dialog's foot that is pressed, with no capsule.
 func (a *app) footText(label func() string, color func() s.Color, ink paneInk) ui.Element {
 	return ui.ButtonBase().Label(label).FocusRing(false).Style(s.Height(32), s.PaddingX(2), s.Align(s.Center), s.TextColor(color),
-		s.Hover(s.TextColor(func() s.Color {
-			if c := color(); c != ink.muted {
-				return c
-			}
-			return ink.text
-		})), turnColors).Children(func() {
+		s.When(func() bool { return color() == ink.muted }, s.Hover(s.TextColor(ink.text))), turnColors).Children(func() {
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
 	})
 }

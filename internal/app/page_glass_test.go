@@ -29,7 +29,10 @@ func TestPageGlassKeepsCoverTillNextIsReady(t *testing.T) {
 		fixtureTrack(1, music.Track{Name: "a", Duration: 60000, Album: music.Album{ImageURL: "https://example.invalid/a.jpg"}}),
 		fixtureTrack(2, music.Track{Name: "b", Duration: 60000, Album: music.Album{ImageURL: "https://example.invalid/b.jpg"}}),
 	})
-	tt := ui.NewTester(func() { a.glassPageBackdrop(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))) }, 200, 100)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.glassPageBackdrop(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)))
+	}, 200, 100)
 	tt.Frame()
 	if a.pageGlass.shown != first {
 		t.Fatal("the cover of the song playing is not shown")

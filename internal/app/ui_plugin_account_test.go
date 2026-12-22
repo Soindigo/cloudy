@@ -210,7 +210,7 @@ export const signIn = () => new Promise(() => {});`)
 	t.Cleanup(func() { a.login.open = false; a.stopPluginLogin() })
 	tt := ui.NewTester(a.view, 1100, 760)
 	run := func(d time.Duration) {
-		for end := tt.Now().Add(d); tt.Now().Before(end); {
+		for end := testerNow(tt).Add(d); testerNow(tt).Before(end); {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 		}

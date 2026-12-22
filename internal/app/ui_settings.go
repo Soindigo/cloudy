@@ -1278,35 +1278,6 @@ func (a *app) qualityFor(source string) string {
 	return qs[len(qs)/2].ID
 }
 
-// The two callers in ui_plugins and channel still use their old signatures.
-// Do the work in the callbacks, leaving their immediate branches inactive.
-func (k *settingsKit) pick(key, label string, index *int, labels ...string) bool {
-	id := strings.TrimPrefix(strings.TrimPrefix(key, "source-state-list-"), "source-state-")
-	states := []sourceState{stateOn, stateMatching, stateOff}
-	if len(labels) == 2 {
-		states = []sourceState{stateOn, stateOff}
-	}
-	k.pickIndex(key, label, func() int { return max(0, slices.Index(states, sourceStateOf(id))) }, func(i int) {
-		if err := k.a.setSourceState(id, states[i]); err != nil {
-			k.a.say("plugin", pluginError(err))
-		}
-	}, labels...)
-	return false
-}
-
-func (k *settingsKit) pickTips(key string, index *int, tips []string, labels ...string) bool {
-	channels := updateChannels()
-	k.pickWithTips(key, func() int {
-		for i, ch := range channels {
-			if ch.channel == k.a.settings.UpdateChannel {
-				return i
-			}
-		}
-		return 0
-	}, tips, func(i int) { k.a.setUpdateChannel(channels[i].channel) }, labels...)
-	return false
-}
-
 // A probe needs the rows synchronously and must leave no binding behind.
 // Keep a group's query and its position on the card for later rebuilds.
 func settingsBy[T comparable](k *settingsKit, key func() T, rows func(*settingsKit)) {

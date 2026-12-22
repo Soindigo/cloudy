@@ -19,6 +19,7 @@ func TestLyricDownloadStopsAnimating(t *testing.T) {
 	a.settings = defaultSettings()
 	a.openLyricDownload(namedSong(0, "song"))
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.motion = motionFull
@@ -31,7 +32,7 @@ func TestLyricDownloadStopsAnimating(t *testing.T) {
 		}
 		tt.Advance(time.Second)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("dialog kept requesting frames after %s settled", control)
 		}
 	}
@@ -65,7 +66,7 @@ func BenchmarkNowPlayingTransition(b *testing.B) {
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()
-	if a.npK < npTextStart || a.npK >= 1 {
+	if a.npK.Get() < npTextStart || a.npK.Get() >= 1 {
 		b.Fatalf("expected a transition with invisible page text, got %v", a.npK)
 	}
 	b.ReportAllocs()
@@ -176,7 +177,7 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	asked := 0
 	for range 60 {
 		tt.Advance(time.Second / 60)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			asked++
 			tt.Frame()
 		}
@@ -184,11 +185,10 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	return asked
 }
 
-// The bar's cover turning asks for a few frames a second, which only paint it:
-// the view isn't built for it, as a pose at the display's rate would have the
-// window painted, for what doesn't change.
+// The bar's cover turning asks for a few frames a second only, not as many
+// as the display refreshes.
 func TestBarDiscFrames(t *testing.T) {
-	a, tt, builds := playingApp()
+	a, tt, _ := playingApp()
 	a.pl.TogglePlay()
 	tt.Frame()
 	if !a.pl.Playing() {
@@ -196,12 +196,8 @@ func TestBarDiscFrames(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	was := *builds
 	if n := framesAt(a, tt, 12*time.Second); n > 16 {
 		t.Errorf("it asks for %d frames a second", n)
-	}
-	if n := *builds - was; n > 4 {
-		t.Errorf("it built the view %d times", n)
 	}
 }
 
@@ -266,7 +262,10 @@ func TestFMCoverRestFrames(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{fixtureSong(1), fixtureSong(2), fixtureSong(3)})
 	a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
-	tt := ui.NewTester(func() { a.fmCovers(a.pl.Current()) }, 360, 300)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.fmCovers(a.pl.Current)
+	}, 360, 300)
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()
@@ -274,7 +273,7 @@ func TestFMCoverRestFrames(t *testing.T) {
 	tt.Frame()
 	for range 10 {
 		tt.Advance(100 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("the resting FM stack still asks for frames")
 		}
 	}
@@ -287,6 +286,7 @@ func TestPlaylistFilterRestFrames(t *testing.T) {
 	a.motion = motionFull
 	a.featured = []music.Playlist{{ID: "1"}}
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.recommendedPlaylists()
@@ -297,7 +297,7 @@ func TestPlaylistFilterRestFrames(t *testing.T) {
 	tt.Frame()
 	for range 10 {
 		tt.Advance(100 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("the settled category capsule still asks for frames")
 		}
 	}

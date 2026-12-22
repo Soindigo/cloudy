@@ -351,12 +351,7 @@ func (a *app) commentLike(cs *commentState, cm *music.Comment) {
 		return ink.Alpha(0.42)
 	}
 	ui.ButtonBase().Label(label).FocusRing(false).Style(s.Gap(4), s.Padding(3, 6), s.Margin(-3, -6), s.Radius(999), s.Align(s.Center),
-		s.TextColor(fg), s.Hover(s.TextColor(func() s.Color {
-			if liked() {
-				return pal.accent
-			}
-			return ink.Alpha(0.75)
-		})), turnColors).Children(func() {
+		s.TextColor(fg), s.When(func() bool { return !liked() }, s.Hover(s.TextColor(ink.Alpha(0.75)))), turnColors).Children(func() {
 		ui.Icon(func() *ui.SVG {
 			if liked() {
 				return iconThumbFill

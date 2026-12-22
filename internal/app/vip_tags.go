@@ -31,8 +31,6 @@ func planTag(text, color string, size float32) ui.Element {
 	if !ok {
 		bg = neutralColor
 	}
-	// TODO(mygo 1.0): .TextColor(planInk(bg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Background(bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	return ui.Text(text).Style(s.FontSize(size), s.FontWeight(800), s.LetterSpacing(0.2), s.LineHeight(1.25), s.TextColor(planInk(bg)), s.Background(bg), s.Padding(0, size/2), s.Radius(4), s.MaxWidth(size*11), s.NoShrink(true), s.SingleLine(true))
 }
 

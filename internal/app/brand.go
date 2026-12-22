@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"image"
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -52,9 +53,12 @@ func nMark(size func() float32, color s.Color) ui.Element {
 
 // aboutLink is a link at the foot of 关于: its words and an arrow out.
 func aboutLink(ink paneInk, label string) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+	b := ui.ButtonBase().Style(s.Height(28), s.PaddingX(6), s.Gap(4), s.Radius(8), s.Align(s.Center), s.Shrink(0),
+		s.TextColor(ink.text), s.Hover(s.Background(ink.hover)), turnColors).FocusRing(false).Label(label)
+	return b.Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.SingleLine(true))
+		ui.Icon(iconExternal).Style(square(12))
+	})
 }
 
 // openLink opens a page in the browser, off the frame.
@@ -85,7 +89,30 @@ const (
 // splash is the start of the app (above), over the window. It takes no
 // clicks, for nothing to wait on it.
 func (a *app) splash() {
-	panicStub()
+	if a.splashed {
+		return
+	}
+	if a.motion != motionFull {
+		a.splashed = true
+		return
+	}
+	c := ui.Current()
+	if a.splashAt.IsZero() {
+		a.splashAt = c.Now()
+	}
+	c.After(splashTotal-c.Now().Sub(a.splashAt), func() {
+		a.splashed = true
+		a.redraw()
+	})
+	when(func() bool { return !a.splashed }, func() {
+		ui.Box().Style(fills).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			gone := p.Now().Sub(a.splashAt)
+			if gone < splashTotal {
+				p.AnimationFrame()
+			}
+			a.drawSplash(p, r, float32(splashTime(gone).Milliseconds()), pal.bg, p.Theme().Dark)
+		})
+	})
 }
 
 // The icon, its name under it, stays a while before the record rises off
@@ -117,7 +144,129 @@ func splashCenter(r ui.Rect) (x, y float32) {
 
 // drawSplash paints the start at t ms.
 func (a *app) drawSplash(p *ui.Painter, r ui.Rect, t float32, bg s.Color, dark bool) {
-	panicStub()
+	S := float32(splashTile)
+	side := a.sideWidth(r.W)
+	// In the middle of the window, as the veil covers all of it, the
+	// sidebar too (#249: in the middle of the page beside it, it looked
+	// off to the right).
+	cx, cy := splashCenter(r)
+	span := func(from, to float32) float32 { return clamp01((t - from) / (to - from)) }
+	out3 := func(x float32) float32 { return 1 - (1-x)*(1-x)*(1-x) }
+	inOut3 := func(x float32) float32 {
+		if x < .5 {
+			return 4 * x * x * x
+		}
+		y := -2*x + 2
+		return 1 - y*y*y/2
+	}
+	back := func(x float32) float32 { const k = 1.35; y := x - 1; return 1 + (k+1)*y*y*y + k*y*y }
+
+	// The veil over the app, lifting as the record flies, with a warm glow
+	// in it about the icon, which goes as the icon does.
+	veil := 1 - out3(span(640, 1000))
+	if veil > 0 {
+		p.Fill(r, bg.Alpha(veil), 0)
+		glow := out3(span(0, 260)) * (1 - inOut3(span(380, 760))) * veil
+		if glow > 0 {
+			g := float32(.16)
+			if dark {
+				g = .26
+			}
+			core := ui.Rect{X: cx - 60, Y: cy - 60, W: 120, H: 120}
+			p.Shadow(core, 60, 0, 0, 260, 60, splashTint(splashLook(a.settings.IconLook, dark).Mark, 1).Alpha(g*glow))
+		}
+	}
+
+	// The icon, drawn here from its shape (cloudmark) so that the cloud in
+	// the C can close: the square going as the cloud closes and the C
+	// turns, a disc then, which the record shows through as it rises.
+	look := splashLook(a.settings.IconLook, dark)
+	iconIn := span(0, 200) // at rest by the hold
+	baseOut := span(380, 660)
+	baseAlpha := 1 - out3(baseOut)
+	scale := lerp(.6, 1, back(iconIn))
+	if iconIn <= 0 {
+		return
+	}
+	w := S * scale
+	tile := ui.Rect{X: cx - w/2, Y: cy - w/2, W: w, H: w}
+	if baseAlpha > 0 {
+		// The square shrinks a little as it goes, about its middle.
+		k := lerp(1, .9, out3(baseOut))
+		sq := ui.Rect{X: cx - w*k/2, Y: cy - w*k/2, W: w * k, H: w * k}
+		rad := sq.W * cloudmark.TileR / cloudmark.TileW
+		p.Shadow(sq, rad, 0, 18, 46, 0, splashTint(look.Mark, 0).Alpha(.22*baseAlpha))
+		p.FillGradient(sq, splashGradient(look.Tile, baseAlpha), rad)
+		// A glint crossing it, corner to corner.
+		if g := span(180, 460); g > 0 && g < 1 {
+			at := lerp(-.3, 1.3, g)
+			p.FillGradient(sq, ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
+				{Color: white.Alpha(0), At: at - .14}, {Color: white.Alpha(.32 * baseAlpha), At: at}, {Color: white.Alpha(0), At: at + .14},
+			}}, rad)
+		}
+	}
+
+	// The C on the square, then the disc it closes into: risen over the
+	// square, then into the bar.
+	u := w / cloudmark.TileW // DIPs a unit of the icon's grid
+	ox, oy, oR := tile.X+(cloudmark.CX-cloudmark.TileX)*u, tile.Y+(cloudmark.CY-cloudmark.TileX)*u, cloudmark.R*u
+	lift := inOut3(span(380, 640))
+	ux, uy, uR := cx+S*.06, cy-S*.04, S*splashLiftR
+	rx, ry, R := lerp(ox, ux, lift), lerp(oy, uy, lift), lerp(oR, uR, lift)
+	shade := lift
+	to := a.barSpot.cover.Bounds()
+	if to.W <= 0 {
+		to = ui.Rect{X: r.X + side + 24, Y: r.Y + r.H - 70, W: 48, H: 48}
+	}
+	tx, ty, tR := to.X+to.W/2, to.Y+to.H/2, to.W/2
+	if fly := span(620, 1000); fly > 0 {
+		k := inOut3(fly)
+		// An arc: up a little first, then down to the bar.
+		c1x, c1y := lerp(rx, tx, .38), min(ry, ty)-80
+		ax, ay, bx2, by2 := lerp(rx, c1x, k), lerp(ry, c1y, k), lerp(c1x, tx, k), lerp(c1y, ty, k)
+		rx, ry, R = lerp(ax, bx2, k), lerp(ay, by2, k), lerp(R, tR, k)
+		shade = lerp(shade, 0, k)
+	}
+	fill := inOut3(span(380, 600)) // the cloud, filling in
+	record := out3(span(560, 700)) // the record, through the disc
+	angle := float32(math.Mod(float64(splashTurn(t)), 360))
+	// Gone into the bar's own cover as it lands.
+	if land := span(1000, 1080); land < 1 && R > .5 {
+		disc := ui.Rect{X: rx - R, Y: ry - R, W: 2 * R, H: 2 * R}
+		if sh := .45 * (1 - land) * max(record, lift); sh > 0 {
+			p.Shadow(disc, R, 0, R*(.06+.08*shade), R*(.25+.25*shade), 0, s.RGBA(0, 0, 0, sh))
+		}
+		if land == 0 && record > 0 {
+			drawRecord(p, disc, nil, angle)
+			splashLabel(p, disc, look, angle)
+		}
+		if c := 1 - record; c > 0 {
+			p.Transform(ui.Rotation(angle).Around(rx, ry), func() {
+				p.FillPathGradient(markPath(cloudmark.Mark(), rx, ry, R), splashGradient(look.Mark, c))
+				if fill > 0 {
+					p.FillPathGradient(markPath(cloudmark.Disc(), rx, ry, R), splashGradient(look.Mark, c*fill))
+				}
+			})
+		}
+	}
+
+	// The name under the icon while it shows.
+	if name := out3(span(60, 200)) * (1 - out3(span(380, 560))) * veil; name > 0 {
+		ink := s.RGBA(29, 29, 31, .82*name)
+		if dark {
+			ink = s.RGBA(242, 242, 244, .86*name)
+		}
+		const size = 17
+		l := p.ShapeText("Cloudy", s.FontSize(size), 0)
+		p.Text(l, cx-l.Width/2, cy+S*.5+28+8*(1-out3(span(60, 200))), ink)
+	}
+
+	// Landing: a soft ring out of the bar's cover.
+	if land := span(1000, 1180); land > 0 && land < 1 {
+		g := 18 * out3(land)
+		ring := ui.Rect{X: tx - tR - g, Y: ty - tR - g, W: 2 * (tR + g), H: 2 * (tR + g)}
+		p.Border(ring, splashTint(splashLook(a.settings.IconLook, dark).Mark, 1).Alpha(.45*(1-land)), 2, tR+g)
+	}
 }
 
 // splashTurn is how far, in degrees, the record has turned by t ms: still

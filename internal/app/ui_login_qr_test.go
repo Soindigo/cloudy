@@ -156,6 +156,7 @@ func TestQRStillWithLessMotion(t *testing.T) {
 		a := newTestApp()
 		a.settings = defaultSettings()
 		tt := ui.NewTester(func() {
+			a.liveHere()
 			c := ui.Current()
 			a.pal = paletteFor(c.Theme())
 			a.motion = motion
@@ -169,7 +170,7 @@ func TestQRStillWithLessMotion(t *testing.T) {
 		asked := false
 		for range 5 {
 			tt.Advance(100 * time.Millisecond)
-			asked = asked || tt.FramePending()
+			asked = asked || tt.FrameRequested()
 			tt.Frame()
 		}
 		if asked != (motion == motionFull) {

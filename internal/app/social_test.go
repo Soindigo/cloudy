@@ -26,7 +26,7 @@ func socialAlbum(w int) (*app, *ui.Tester) {
 	}
 	a.albums[neteaseRef(7)] = &albumData{album: fixtureAlbumPage(*al), counts: music.Counts{Saved: 15381, Comments: 292, Shares: 413}}
 	a.route = route{page: pageAlbum, ref: neteaseRef(7)}
-	tt := ui.NewTester(a.view, w, 800)
+	tt := ui.NewTester(a.view, float32(w), 800)
 	tt.Frame()
 	return a, tt
 }
@@ -50,7 +50,7 @@ func TestAlbumComments(t *testing.T) {
 	settle(tt)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !a.pageCommentsOut() || a.more.social.k < 0.99 {
+	if !a.pageCommentsOut() || a.more.social.k.Get() < 0.99 {
 		t.Fatalf("out %v, %v of the way", a.pageCommentsOut(), a.more.social.k)
 	}
 	if err := tt.Click("收起评论"); err != nil {
@@ -175,6 +175,7 @@ func TestSharePage(t *testing.T) {
 	a := editTestApp()
 	a.playlists[neteaseRef(10)].OwnerID, a.playlists[neteaseRef(10)].Private = a.myID(), true
 	tt = ui.NewTester(a.view, 1200, 800)
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find("分享"); ok {
 		t.Error("a private playlist offers its link")
@@ -251,7 +252,7 @@ func TestSocialFrames(t *testing.T) {
 						a.route, thread = route{page: pagePlaylist, ref: neteaseRef(30)}, "A_PL_0_30"
 					}
 					a.more.social = pageSocial{out: out, at: a.route, gen: a.accountGen, cs: comments(thread)}
-					tt := ui.NewTester(a.view, w, 800)
+					tt := ui.NewTester(a.view, float32(w), 800)
 					tt.SetDark(dark)
 					tt.Frame()
 					tt.Advance(2 * time.Second)
@@ -276,8 +277,9 @@ func TestShareIsAnIcon(t *testing.T) {
 	a := newTestApp()
 	n := 0
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		ui.Row().Children(func() {
-			a.sharePill("歌单", "喜欢的音乐", "https://music.163.com/playlist?id=1", n, headFit{pad: 18, gap: 10})
+			a.sharePill("歌单", func() (string, string) { return "喜欢的音乐", "https://music.163.com/playlist?id=1" }, func() int { return n }, headFitting{just(float32(18)), just(float32(10))})
 		})
 	}, 600, 200)
 	tt.Frame()

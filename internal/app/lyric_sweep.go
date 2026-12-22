@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"sort"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -62,10 +63,17 @@ type sweepLayout struct {
 	words  [][]sweepSeg
 }
 
+// lineFont is what a line is set in.
+type lineFont struct {
+	family           string
+	size, lineHeight float32
+	weight           int
+}
+
 // layoutSweep lays out the words of a line as a RichText of them shows
 // them: wrapped at width, in the font, size, weight and leading given,
 // with the letter spacing of Now Playing's lyrics.
-func layoutSweep(words []lyrics.Word, font ui.Font, width, spacing float32, center bool) *sweepLayout {
+func layoutSweep(words []lyrics.Word, font lineFont, width, spacing float32, center bool) *sweepLayout {
 	spans := make([]ui.Span, len(words))
 	text := ""
 	for i, wd := range words {
@@ -77,9 +85,9 @@ func layoutSweep(words []lyrics.Word, font ui.Font, width, spacing float32, cent
 		shape.Align = s.Center
 	}
 	l := &sweepLayout{
-		key: sweepKey{text: text, n: len(words), width: width, size: font.Size, lineHeight: font.LineHeight, weight: font.Weight, family: font.Family, center: center, spacing: spacing},
-		layout: ui.ShapeRichTextWith(spans, s.Of(s.Font(font.Family), s.FontSize(font.Size), s.FontWeight(font.Weight),
-			s.LineHeight(font.LineHeight), s.LetterSpacing(spacing)), shape),
+		key: sweepKey{text: text, n: len(words), width: width, size: font.size, lineHeight: font.lineHeight, weight: font.weight, family: font.family, center: center, spacing: spacing},
+		layout: ui.ShapeRichTextWith(spans, s.Of(s.Font(font.family), s.FontSize(font.size), s.FontWeight(font.weight),
+			s.LineHeight(font.lineHeight), s.LetterSpacing(spacing)), shape),
 	}
 	l.w, l.h = l.layout.Width, l.layout.Height
 
@@ -124,12 +132,12 @@ func layoutSweep(words []lyrics.Word, font ui.Font, width, spacing float32, cent
 
 // sweepFor returns the line of words laid out as layoutSweep lays it out,
 // laid out again only when what it depends on changes.
-func (a *app) sweepFor(words []lyrics.Word, font ui.Font, width, spacing float32, center bool) *sweepLayout {
+func (a *app) sweepFor(words []lyrics.Word, font lineFont, width, spacing float32, center bool) *sweepLayout {
 	text := ""
 	for _, wd := range words {
 		text += wd.Text
 	}
-	key := sweepKey{text: text, n: len(words), width: width, size: font.Size, lineHeight: font.LineHeight, weight: font.Weight, family: font.Family, center: center, spacing: spacing}
+	key := sweepKey{text: text, n: len(words), width: width, size: font.size, lineHeight: font.lineHeight, weight: font.weight, family: font.family, center: center, spacing: spacing}
 	for k, l := range a.sweepLaid {
 		if l != nil && l.key == key {
 			if k > 0 {
@@ -477,8 +485,8 @@ func (l *sweepLayout) rowEnd(k int) float32 {
 const npLyricSpacing = -0.4
 
 // sweepFont is the font Now Playing's lyrics of style st are set in.
-func (a *app) sweepFont(st linesStyle) ui.Font {
-	return ui.Font{Family: a.lyricFamily(), Size: st.size, Weight: st.weight, LineHeight: st.lineHeight}
+func (a *app) sweepFont(st linesStyle) lineFont {
+	return lineFont{family: a.lyricFamily(), size: st.size, weight: st.weight, lineHeight: st.lineHeight}
 }
 
 // sweepLaidIn returns line l laid out in r, as Now Playing's lyrics of

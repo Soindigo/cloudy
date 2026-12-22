@@ -1,9 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"math"
+	"runtime"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -276,7 +279,11 @@ func (a *app) nowPlayingBody(v *npView) {
 		}
 	})
 	a.npTopButtons(v.controls, groupClose)
-	when(func() bool { return v.pane() != paneWall }, func() { a.npTabsRow(v) })
+	when(func() bool { return v.pane() != paneWall }, func() {
+		a.npTabsRow(v, v.controls, func() {
+			when(func() bool { return v.pane() == paneStage }, a.stageStyleButton)
+		})
+	})
 	by(func() int {
 		switch v.pane() {
 		case paneStage:
@@ -298,11 +305,11 @@ func (a *app) nowPlayingBody(v *npView) {
 			a.stage(v.tr(), v.accent())
 			a.stageBar(v)
 		case npAnalysis:
-			a.analysisPane(v.tr(), a.npArt, v.accent(), v.w(), v.h(), a.npPointer, v.calm())
+			a.analysisPane(v.tr, now(func() *artwork { return a.npArt }), v.accent, v.w, v.h, v.calm)
 		case npWall:
 			// The wall takes the whole view too, under the song playing.
 			ui.OnCleanup(func() { a.wallState.track, a.wallState.find = music.TrackKey{}, wallFind{} })
-			a.wallPane(v.tr(), a.npArt, v.accent(), v.w(), v.h(), a.npPointer)
+			a.wallPane(v)
 		case npTall:
 			a.npPortrait(v)
 		default:
@@ -441,7 +448,7 @@ func (a *app) npBesides(v *npView) {
 		// lyrics would follow in one jump.
 		coverTop := func() float32 { d := sides.Get(); return (d.room - d.tall()) / 2 }
 		top := ui.AnimateTo(func() float32 { return max(coverTop(), npTabsHeight+8) }, ui.Animation{Duration: 300 * time.Millisecond, Ease: motionEase})
-		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingTop(top)).Children(func() { a.npPaneBody(v) })
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingTop(top.Get)).Children(func() { a.npPaneBody(v) })
 		// The lyrics' tools go under the volume, in the room the column
 		// leaves at its foot: out of its flow, which moves nothing in it.
 		a.npLyricTools(v, func() ui.Rect {
@@ -751,16 +758,17 @@ func (a *app) npControls(v *npView) []ui.Element {
 
 // npTabsRow is the row of Now Playing's tabs, in the same place for every
 // pane, so that they stay put going from one to another: at the top, level
-// with the cover's left. Calm, they fade away as the rest does.
-func (a *app) npTabsRow(v *npView) {
-	shown := easedOn(v.controls, npRevealing)
+// with the cover's left. It shows while shown holds, and fades away calm, as
+// the rest does; more follows the tabs in it.
+func (a *app) npTabsRow(v *npView, shown func() bool, more func()) {
+	in := easedOn(shown, npRevealing)
 	gone := func() float32 { return npCalmFade(v.calm()) }
 	row := ui.Row().Style(s.Position(s.Absolute), s.Top(topBar()), s.Left(func() float32 { return npSideX(v.w()) }),
-		s.Height(npTabsHeight), s.Gap(6), s.Align(s.Center), ui.LiveOpacity(func() float32 { return shown.Get() * (1 - gone()) })).
+		s.Height(npTabsHeight), s.Gap(6), s.Align(s.Center), ui.LiveOpacity(func() float32 { return in.Get() * (1 - gone()) })).
 		IgnoreInput(func() bool { return gone() > 0.5 })
 	row.Children(func() {
 		a.paneTabs(v, row)
-		when(func() bool { return v.pane() == paneStage }, a.stageStyleButton)
+		more()
 	})
 }
 
@@ -1511,7 +1519,7 @@ func (a *app) timedLine(i int, l lyrics.Line, at func() sungAt, style func() lin
 	}
 	line.Children(func() {
 		var sung ui.Element
-		text := ui.Column().Style(s.Align(aligned), s.Gap(6), s.MaxWidth(s.Percent(100)), ui.LiveOpacity(alpha.Get)).Blur(blur.Get)
+		text := ui.Column().Style(s.Align(aligned), s.Gap(6), s.MaxWidth(s.Percent(100)), ui.LiveOpacity(alpha.Get), s.Blur(blur.Get))
 		text.Children(func() {
 			sung = ui.Box().Style(s.MaxWidth(s.Percent(100)))
 			sung.Children(func() {

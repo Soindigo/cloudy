@@ -114,7 +114,7 @@ func TestTopBarMiniButton(t *testing.T) {
 		if mini.W == 0 || mini.Y > 60 || mini.X+mini.W > settings.X {
 			t.Fatalf("%d: no mini button left of settings in the top bar: mini=%+v settings=%+v", width, mini, settings)
 		}
-		tt.ClickAt(mini.X+mini.W/2, mini.Y+mini.H/2)
+		tt.ClickAt(ui.Point{X: mini.X + mini.W/2, Y: mini.Y + mini.H/2})
 		if opened != 1 {
 			t.Fatalf("%d: clicking it opened the mini window %d times", width, opened)
 		}

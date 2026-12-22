@@ -1,8 +1,10 @@
 package app
 
 import (
+	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
@@ -20,7 +22,6 @@ const (
 	interludeGap    = 6               // the gap between the lines (timedLines)
 	interludeBreath = 1300 * time.Millisecond
 )
-
 
 // interludeAfterLine returns the break after line cur, -1 for before the
 // first, as the line it comes before and when the dots show through it,

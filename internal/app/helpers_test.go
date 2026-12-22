@@ -2,8 +2,10 @@ package app
 
 import (
 	"os"
+	"reflect"
 	"strconv"
 	"time"
+	"unsafe"
 
 	"github.com/egoist/mygo/ui"
 
@@ -18,6 +20,7 @@ func newTestApp() *app {
 		artists: map[music.Ref]*artistData{}, albums: map[music.Ref]*albumData{}, users: map[music.Ref]*userData{},
 		podcasts: map[music.Ref]*podcastData{}, podcastTab: &podcastTab{}, searches: map[route]*searchData{},
 		lyricAt: -1, queueAt: -1, splashed: true,
+		pageScroll: ui.NewScrollState(), navScroll: ui.NewScrollState(),
 		// The F11 bubble showed long ago, not to count in what tests see.
 		fullHintAt: time.Unix(1, 0),
 	}
@@ -39,6 +42,21 @@ func newTestApp() *app {
 	a.loginKnown = &off
 	a.outputList.at = time.Now().Add(24 * time.Hour)
 	return a
+}
+
+// liveHere has a view of a part of the app follow a.redraw, as the main
+// window's view does.
+func (a *app) liveHere() {
+	if a.live == nil {
+		a.live = newLive()
+	}
+	livesIn(a.live)
+}
+
+// testFlight sends a cover of url off from a card at from, as flyFrom does.
+func testFlight(a *app, url string, from ui.Rect) {
+	a.flights0++
+	a.flight = coverFlight{n: a.flights0, url: url, from: from}
 }
 
 // chooseItem clicks through the rows of the menu open, each after the last
@@ -120,4 +138,11 @@ func numCreate(f func(string) (*music.Playlist, error)) func(string) (*music.Pla
 
 func fixtureFetch(f func(int64) (*music.Playlist, error)) func(music.Ref) (*music.Playlist, error) {
 	return func(r music.Ref) (*music.Playlist, error) { return f(neteaseNum(r.ID)) }
+}
+
+// testerNow is the time on tt's clock, for a test to set what the app
+// stamped with it: the Tester keeps its clock to itself.
+func testerNow(tt *ui.Tester) time.Time {
+	f := reflect.ValueOf(tt).Elem().FieldByName("now")
+	return *(*time.Time)(unsafe.Pointer(f.UnsafeAddr()))
 }

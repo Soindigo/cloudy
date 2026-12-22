@@ -4,8 +4,7 @@ import (
 	"math"
 
 	s "github.com/egoist/mygo/style"
-
-	"github.com/nya-owo/cloudy/internal/music"
+	"github.com/egoist/mygo/ui"
 )
 
 // Tall, as a window on a screen turned on its side is, Now Playing puts the

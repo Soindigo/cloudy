@@ -5,7 +5,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
 	"github.com/nya-owo/cloudy/internal/cloudmark"
+	"github.com/nya-owo/cloudy/internal/diag"
 )
 
 // qqGroup is the listeners' QQ group.
@@ -50,7 +55,69 @@ var aboutArt = themed(aboutArtW, aboutArtH, func(dark bool) string {
 // that stands, with the check for a newer one, and its C over the clouds.
 // While it checks, a ring runs out from the C.
 func (a *app) aboutHero(k *settingsKit) {
-	panicStub()
+	ink := k.ink
+	tone := func(dark, light string) func() style.Color {
+		return now(func() style.Color { return style.Hex(pick2(a.pal.dark, dark, light)) })
+	}
+	soft := tone("#dcd9ee", "#4c4768")
+	checking := func() bool { return a.update.checking && a.supportMoves() }
+	box := ui.Column().Style(style.Height(aboutArtH), style.Padding(32, 28, 0, 28), style.Align(style.Start))
+	redrawn(box, func() { checking() })
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		dark := a.pal.dark
+		clipTop(p, r, mainRadius, func() {
+			if dark {
+				p.FillGradient(r, stops(165, "#1f2350", 0.0, "#5b437f", 0.58, "#c9788f", 1.0), 0)
+			} else {
+				p.FillGradient(r, stops(165, "#e9e9fd", 0.0, "#f3e4f1", 0.58, "#ffd9dd", 1.0), 0)
+			}
+			x, y := r.X+r.W-aboutArtW+aboutMarkX, r.Y+aboutMarkY
+			ring := style.Hex(pick2(dark, "#ffffff", "#463d80"))
+			circle := func(radius, alpha float32) {
+				p.Border(ui.Rect{X: x - radius, Y: y - radius, W: 2 * radius, H: 2 * radius}, ring.Alpha(alpha), 1, radius)
+			}
+			for _, radius := range []float32{132, 164, 198, 234} {
+				circle(radius, 0.13)
+			}
+			if checking() {
+				t := wave(p, 1.6)
+				circle(108+150*t, 0.5*(1-t))
+				p.AnimationFrameRate(60)
+			}
+			rightArt(p, aboutArt(dark), r, aboutArtW)
+		})
+	})
+	title := now(func() string { v, _ := a.versionSaid(); return v })
+	said := now(func() string { _, v := a.versionSaid(); return v })
+	box.Children(func() {
+		ui.Text(mygo.App.Name()).Style(style.FontSize(44), style.FontWeight(700), style.LetterSpacing(-0.8), style.LineHeight(1.18), style.SingleLine(true))
+		ui.Text("由 nya 制作，与网易云音乐官方无关").Style(style.FontSize(14), style.LineHeight(1.5), style.TextColor(soft), style.Margin(2, 0, 0, 0))
+		ui.Text(title).Style(style.FontSize(20), style.FontWeight(600), style.LineHeight(1.4), style.FontFeatures("tnum"), style.Margin(28, 0, 0, 0))
+		ui.Show(func() bool { return said() != "" }, func() {
+			ui.Text(said).Style(style.FontSize(12.5), style.LineHeight(1.5), style.TextColor(soft), style.MaxWidth(300))
+		})
+		if !a.updates {
+			return
+		}
+		ui.Row().Style(style.Gap(8), style.Margin(14, 0, 0, 0)).Children(func() {
+			type look struct{ dark, newer bool }
+			by(func() look { return look{a.pal.dark, a.update.up != nil || a.update.ready} }, func(is look) {
+				check := "检查更新"
+				if is.newer {
+					check = "查看更新"
+				}
+				fill, fg := pick2(is.dark, white, style.Hex("#2b2850")), pick2(is.dark, style.Hex("#2b2850"), white)
+				heroButton(check, fill, fg).OnClick(func() {
+					if a.update.up != nil && !a.update.ready {
+						a.update.open = true
+					} else {
+						a.checkForUpdates()
+					}
+				})
+				heroButton("这版更新了什么", pick2(is.dark, white.Alpha(0.18), style.RGBA(43, 40, 80, 0.1)), ink.text).OnClick(a.openWhatsNew)
+			})
+		})
+	})
 }
 
 // versionSaid is the version running and how it stands: a newer one found
@@ -89,18 +156,22 @@ func (a *app) updateRows(k *settingsKit) {
 	})
 	// Installing in the background goes with the checks, which find what it
 	// installs.
-	k.sub("自动安装更新", "后台发现新版本时直接装好，下次打开软件时生效；手动检查仍会先问你", s.UpdateChecks, func() {
+	k.sub("自动安装更新", "后台发现新版本时直接装好，下次打开软件时生效；手动检查仍会先问你", func() bool { return s.UpdateChecks }, func() {
 		k.toggle("update-downloads", "自动安装更新", &s.UpdateInstall, false, nil)
 	})
 	k.row("下载源", "自动：先连 GitHub，连不上再换镜像源；也可以固定用其中一个。无论从哪里下载，都会校验签名", func() {
 		sources := updateSources()
 		labels := make([]string, len(sources))
-		chosen := sources[0].label
 		for i, src := range sources {
 			labels[i] = src.label
-			if src.source == s.UpdateSource {
-				chosen = src.label
+		}
+		chosen := func() string {
+			for _, src := range sources {
+				if src.source == s.UpdateSource {
+					return src.label
+				}
 			}
+			return sources[0].label
 		}
 		k.choose("update-source", "下载源", chosen, labels, func(i int) {
 			s.UpdateSource = sources[i].source
@@ -113,18 +184,117 @@ func (a *app) updateRows(k *settingsKit) {
 // supportStrip is who has supported the app, some of their faces and how
 // many, and the way to the page.
 func (a *app) supportStrip(k *settingsKit) {
-	panicStub()
+	tone := func(dark, light string) func() style.Color {
+		return now(func() style.Color { return style.Hex(pick2(a.pal.dark, dark, light)) })
+	}
+	soft := tone("#43272c", "#fbe3e5")
+	ui.Row().Style(style.Margin(16, 0, 0, 0), style.Padding(14, 14, 14, 18), style.Gap(16), style.Radius(14), style.Align(style.Center), style.Background(soft)).Children(func() {
+		by(func() listID { return sliceID(a.supportWall().Supporters) }, func(listID) {
+			wall := a.supportWall()
+			n := len(wall.Supporters)
+			if n > 0 {
+				ui.Row().Style(style.Shrink(0)).Children(func() {
+					for i, s := range wall.Supporters[:min(n, 5)] {
+						var over float32
+						if i > 0 {
+							over = -10
+						}
+						ui.Box().Style(style.Width(34), style.Height(34), style.Radius(999), centered, style.Background(soft), style.Margin(0, 0, 0, over)).Children(func() {
+							a.supportRound(s, 30, 12.5)
+						})
+					}
+				})
+			}
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				title := "支持 Cloudy"
+				if n > 0 {
+					title = fmt.Sprintf("%d 位朋友支持过 Cloudy", n)
+				}
+				ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+				ui.Text("免费、开源、没有广告，靠大家请的咖啡继续更新").Style(style.FontSize(12.5), style.LineHeight(1.45), style.TextColor(tone("#d2bfc3", "#6d4c52")))
+			})
+		})
+		primaryButton("去支持", nil).OnClick(func() {
+			a.support.page, a.support.all, a.support.shown = true, false, false
+			a.settingsView.scroll[settingsAbout].ScrollTo(0, 0)
+		})
+	})
 }
 
 // talkGroup is where to talk with the author and other listeners, as two
 // cards side by side: the QQ group, and a message about a problem or an
 // idea, which opens under them, with the logs to send with one.
 func (a *app) talkGroup(k *settingsKit) {
-	panicStub()
+	ink, f := k.ink, &a.feedback
+	k.bare("交流与反馈", "QQ 交流群 "+qqGroup+" 复制群号 问题和建议 写反馈 GitHub B 站私信 诊断日志 cloudy.log crash.log 闪退", func() {
+		fill := now(func() style.Color { fill, _ := a.cardColors(); return fill })
+		card := func(title string, body, actions func()) {
+			ui.Column().Style(style.Height(118), style.Padding(14, 16, 10, 16), style.Radius(14), style.Background(fill), style.MinWidth(0)).Children(func() {
+				ui.Text(title).Style(style.FontSize(12.5), style.TextColor(ink.muted))
+				ui.Column().Style(style.Grow(1)).Children(body)
+				ui.Row().Style(style.Gap(4), style.Margin(0, 0, 0, -8)).Children(actions)
+			})
+		}
+		grid(just(2)).Style(style.GapX(12)).Children(func() {
+			card("QQ 交流群", func() {
+				ui.Text(qqGroup).Style(style.FontSize(24), style.FontWeight(600), style.LetterSpacing(0.5), style.LineHeight(1.4), style.FontFeatures("tnum"))
+			}, func() {
+				fresh := func() bool { return !f.copied.IsZero() && time.Since(f.copied) < copiedFor }
+				tick := ticking(func() time.Duration { return copiedFor - time.Since(f.copied) }, fresh)
+				label := now(func() string {
+					tick()
+					if fresh() {
+						return "已复制"
+					}
+					return "复制群号"
+				})
+				k.button("qq-copy", label, nil, false, false).OnClick(func() {
+					if copyText(qqGroup) == nil {
+						f.copied = time.Now()
+					}
+				})
+			})
+			card("问题和建议", func() {
+				ui.Text("会自动带上软件和系统版本").Style(style.FontSize(14), style.LineHeight(1.5), style.Margin(4, 0, 0, 0))
+			}, func() {
+				label := func() string {
+					if f.open {
+						return "收起反馈"
+					}
+					return "写反馈…"
+				}
+				k.button("feedback-open", label, nil, false, false).OnClick(func() { f.open = !f.open })
+				log := k.button("diag-log", "打开诊断日志", nil, false, false)
+				log.Tooltip("cloudy.log 记录播放、数据迁移和音源出的问题，不含登录凭据；crash.log 记录闪退时的错误。遇到问题或闪退时，把这两个文件发给作者")
+				log.OnClick(func() {
+					if path := diag.Path(); path != "" {
+						mygo.Shell.ShowItemInFolder(path)
+					}
+				})
+			})
+		})
+		drawer(func() bool { return f.open }, func() {
+			ui.Column().Style(style.Margin(12, 0, 0, 0), style.Padding(14, 0, 0, 0), style.Radius(14), style.Background(fill)).Children(func() { a.feedbackCard(ink) })
+		})
+	})
 }
 
 // aboutLinks are where the app's source is, the project it was made from,
 // and how a plugin is made.
 func (a *app) aboutLinks(k *settingsKit) {
-	panicStub()
+	ink := k.ink
+	ui.Row().Style(style.Wrap(true), style.Margin(18, 0, 0, 10), style.GapX(14), style.GapY(4), style.Align(style.Center)).Children(func() {
+		for _, l := range []struct{ label, url, tip string }{
+			{"源码", appSource, ""},
+			{"原项目 " + appOriginName, appOrigin, ""},
+			{"插件开发文档", pluginDocsURL, callForSources},
+		} {
+			b := aboutLink(ink, l.label)
+			if l.tip != "" {
+				b.Tooltip(l.tip)
+			}
+			b.OnClick(func() { openLink(l.url) })
+		}
+		ui.Text("AGPL-3.0 开源").Style(style.FontSize(13), style.TextColor(ink.muted), style.Margin(0, 0, 0, 6))
+	})
 }

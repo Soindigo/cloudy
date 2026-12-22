@@ -231,7 +231,12 @@ func scriptFamily(name string, f ui.ScriptFonts) string {
 // lyricFace gives e, lyrics or what holds them, the lyrics' font, where
 // it is not the app's.
 func (a *app) lyricFace(e ui.Element) ui.Element {
-	return e.Style(s.When(now(a.lyricsOwnFont), s.Font(now(a.lyricFamily))))
+	return e.Style(s.Dynamic(now(func() s.Attr {
+		if a.lyricsOwnFont() {
+			return s.Font(a.lyricFamily())
+		}
+		return s.Of()
+	})))
 }
 
 // familyOf returns the family list of the font of id.

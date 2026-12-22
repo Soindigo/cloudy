@@ -66,7 +66,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ := tt.Find("私信")
-	out := chat.addOutgoing("合成入场", tt.Now(), "90001")
+	out := chat.addOutgoing("合成入场", testerNow(tt), "90001")
 	started := out.at
 	a.requestPrivateClose()
 	epoch = a.dm.epoch
@@ -76,6 +76,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	settings.settings = a.settings
 	settings.settingsView.open = true
 	st := ui.NewTester(func() {
+		settings.liveHere()
 		c := ui.Current()
 		settings.pal = paletteFor(c.Theme())
 		settings.motion = settings.motionLevel()
@@ -141,7 +142,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	u.Advance(35 * time.Millisecond)
 	if b.dm.messagesIn.pending {
 		first, last := c.history.Visible()
-		t.Fatalf("first history failed to enter after pending state: pending=%v bottom=%v range=%d..%d end=%v age=%v", b.dm.messagesIn.pending, c.bottom, first, last, c.history.AtEnd(), u.Now().Sub(b.dm.messagesIn.at))
+		t.Fatalf("first history failed to enter after pending state: pending=%v bottom=%v range=%d..%d end=%v age=%v", b.dm.messagesIn.pending, c.bottom, first, last, c.history.AtEnd(), testerNow(u).Sub(b.dm.messagesIn.at))
 	}
 	u.SetPreferences(ui.Preferences{ReduceMotion: true})
 	b.closePrivateMessages()
@@ -161,8 +162,8 @@ func TestPrivateStagedPresentation(t *testing.T) {
 		t.Fatal("Lite did not finish content admission")
 	}
 	epoch = b.dm.epoch
-	u.Press(2, 2)
-	u.Release(2, 2)
+	u.Press(ui.Point{X: 2, Y: 2}, 0)
+	u.Release(ui.Point{X: 2, Y: 2})
 	u.Frame()
 	if b.dm.open || b.dm.epoch != epoch+1 {
 		t.Fatal("backdrop did not cancel exactly once")
