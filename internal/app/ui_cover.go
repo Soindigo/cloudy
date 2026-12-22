@@ -305,7 +305,7 @@ func (a *app) npCoverSlot(slot *coverSlot, tr func() *music.Track, size func() f
 			if a.npFlying() {
 				return nil
 			}
-			return []s.BoxShadow{{Y: 30, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.55)}}
+			return []s.BoxShadow{coverShadow}
 		}), ui.LivePose(func() s.Transform {
 			t := s.Transform{Scale: scale.Get()}
 			if x, y := rx.Get(), ry.Get(); abs32(x)+abs32(y) > 0.05 {

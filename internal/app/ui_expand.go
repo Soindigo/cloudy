@@ -112,6 +112,9 @@ func at(r func() ui.Rect) s.Attr {
 		s.Width(func() float32 { return max(r().W, 0) }), s.Height(func() float32 { return max(r().H, 0) }))
 }
 
+// coverShadow is the shadow under the cover of Now Playing.
+var coverShadow = s.BoxShadow{Y: 30, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.55)}
+
 // flights draws what stays through Now Playing opening on its way from the
 // bar, over the view: the cover, the title, the progress and the play
 // button. They are the same things going somewhere else, which is what ties
@@ -119,7 +122,7 @@ func at(r func() ui.Rect) s.Attr {
 // those of the view are there, they are all there is of them. So they look
 // at either end as what they take over from does.
 func (a *app) flights() {
-	from, to := &a.barSpot, &a.npSpot
+	from, to, c := &a.barSpot, &a.npSpot, ui.Current()
 	when(a.npFlying, func() {
 		k := a.npAt
 		// Match Now Playing's dark backdrop fade-in (easeRange(k, 0, 0.3)) so the
@@ -132,7 +135,7 @@ func (a *app) flights() {
 				return 0
 			}
 			// Unwinding the short way, from however the record stood.
-			return float32(math.Remainder(float64(a.spin.at(time.Now())), 360)) * (1 - k())
+			return float32(math.Remainder(float64(a.spin.at(c.Now())), 360)) * (1 - k())
 		}
 		// The cover stands smaller while paused, and larger under the pointer.
 		cover := func() ui.Rect {
@@ -148,10 +151,25 @@ func (a *app) flights() {
 			}
 			return t
 		}
-		ui.Box().PassThrough(true).Style(at(cover), s.Radius(radius), ui.LivePose(tilted), ui.LiveOpacity(shown),
-			s.Shadow(func() []s.BoxShadow {
-				return []s.BoxShadow{{Y: 30 * k(), Blur: 60 * k(), Spread: -12, Color: s.RGBA(0, 0, 0, 0.55)}}
-			})).Children(func() {
+		// One shadow for the whole flight, apart from the two images fading
+		// into one another: cast by the cover before it is scaled, it meets
+		// that of the cover at rest exactly.
+		size := func() float32 { return max(to.stands().scale, 0.1) }
+		caster := func() ui.Rect {
+			r, sc := from.cover.LayoutBounds(), size()
+			r = ui.Rect{X: r.X + r.W*(1-1/sc)/2, Y: r.Y + r.H*(1-1/sc)/2, W: r.W / sc, H: r.H / sc}
+			return lerpRect(r, to.cover.LayoutBounds(), k())
+		}
+		ui.Box().PassThrough(true).Style(at(caster), s.Radius(func() float32 { return lerp(from.radius/size(), to.radius, k()) }),
+			s.Shadow(coverShadow), ui.LivePose(func() s.Transform {
+				t := tilted()
+				t.Scale = size()
+				if t.Perspective != 0 {
+					t.Perspective = 900
+				}
+				return t
+			}))
+		ui.Box().PassThrough(true).Style(at(cover), s.Radius(radius), ui.LivePose(tilted), ui.LiveOpacity(shown)).Children(func() {
 			tr := func() *music.Track { return a.pl.Current() }
 			pic := a.picture(coverOf{px: just(600), small: 120, url: func() string {
 				if t := tr(); t != nil {
