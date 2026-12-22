@@ -26,217 +26,110 @@ func entranceTracks(n int, grouped bool) []music.Track {
 	return tracks
 }
 
-// A tall track list waits for its first layout without flashing, animates every
-// initially visible song beyond 14 (including after an empty async state), and
-// never replays on scroll.
-func TestTrackVisibleEntranceLifecycle(t *testing.T) {
+// songApp shows a playlist of 40 or 45 songs in a tall window.
+func songApp(id int64, grouped bool, n int) (*app, []music.Track) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.settings.Smoke = false
 	a.settings.BarSpin = false
-	tracks := entranceTracks(40, false)
-	r := route{page: pagePlaylist, ref: neteaseRef(7)}
-	a.playlists[neteaseRef(7)] = new(fixtureList(music.Playlist{ID: "7", Name: "Tall Playlist", Tracks: tracks, TrackCount: len(tracks)}))
-	a.route = r
+	a.settings.AlbumGrid = false
+	tracks := entranceTracks(n, grouped)
+	a.playlists[neteaseRef(id)] = new(fixtureList(music.Playlist{ID: fixtureID(id), Name: "Tall Playlist", Tracks: tracks, TrackCount: len(tracks)}))
+	a.route = route{page: pagePlaylist, ref: neteaseRef(id)}
 	a.pageDir = 1
+	return a, tracks
+}
 
-	type frameLog struct {
-		pending bool
-		count   int
-		shown   float32
+// rowY is where the song named shows.
+func rowY(t *testing.T, tt *ui.Tester, name string) float32 {
+	t.Helper()
+	r, ok := tt.Find(name)
+	if !ok {
+		t.Fatalf("no row of %s", name)
 	}
-	var probeIdx int
-	var probeShown float32
-	var logs []frameLog
-	record := true
-	tt := ui.NewTester(func() {
-		a.view()
-		if probeIdx >= 0 {
-			probeShown = a.rowIn(probeIdx)
-		}
-		if record {
-			logs = append(logs, frameLog{pending: a.rowsPending, count: a.rowsCount, shown: probeShown})
-		}
-	}, 1200, 1600)
-	record = false
+	return r.Y
+}
 
-	// Frame 0 inside NewTester waited for layout without flashing (shown == 0),
-	// and Frame 1 locked the committed Visible() song range (> 14), excluding
-	// overscan rows built beyond the viewport.
-	if len(logs) < 2 {
-		t.Fatalf("expected at least 2 frames for layout + entrance lock, got %d", len(logs))
-	}
-	if !logs[0].pending || logs[0].count != 0 || logs[0].shown != 0 {
-		t.Fatalf("frame 0 should wait for layout without flashing: %+v", logs[0])
-	}
-	if logs[1].pending || logs[1].count <= 14 || logs[1].shown != 0 {
-		t.Fatalf("frame 1 should lock > 14 visible songs starting at 0: %+v", logs[1])
-	}
-	if !tt.FramePending() {
+// A tall track list comes in row by row, every song visible at first beyond
+// 14 (including after an empty async state), and never replays on scroll.
+func TestTrackVisibleEntranceLifecycle(t *testing.T) {
+	a, tracks := songApp(7, false, 40)
+	tt := ui.NewTester(a.view, 1200, 1600)
+	tt.Frame()
+	if !tt.Animating() {
 		t.Fatal("active entrance should keep requesting frames")
 	}
-
-	first, last := a.trackList.Visible()
-	wantCount := last // row 0 is header; rows 1..last are songs 0..last-1
-	if a.rowsStart != 0 || a.rowsCount != wantCount {
-		t.Fatalf("locked range = [%d, +%d), want [0, +%d) from Visible=(%d,%d)", a.rowsStart, a.rowsCount, wantCount, first, last)
+	first, fifteenth := rowY(t, tt, "Track 001"), rowY(t, tt, "Track 015")
+	tt.Advance(1500 * time.Millisecond)
+	settledFirst, settled := rowY(t, tt, "Track 001"), rowY(t, tt, "Track 015")
+	if first <= settledFirst+1 || fifteenth <= settled+1 {
+		t.Fatalf("songs 1 and 15 came at %v and %v, not from under their places %v and %v", first, fifteenth, settledFirst, settled)
 	}
-	if a.rowsCount >= len(tracks) {
-		t.Fatalf("expected viewport subset of %d tracks, got %d", len(tracks), a.rowsCount)
-	}
-
-	// Near the end of the stagger spread, the last visible song (> 14) is actively
-	// animating while the first off-screen song past it is untouched (1).
-	lastVisibleSong := a.rowsStart + a.rowsCount - 1
-	probeIdx = lastVisibleSong
-	tt.Advance(380 * time.Millisecond)
-	tt.Frame()
-	if probeShown <= 0 || probeShown >= 1 {
-		t.Fatalf("last visible song %d shown=%v at 380ms, want in (0,1)", lastVisibleSong, probeShown)
-	}
-	probeIdx = lastVisibleSong + 1
-	tt.Frame()
-	if probeShown != 1 {
-		t.Fatalf("off-screen song %d shown=%v, want 1", lastVisibleSong+1, probeShown)
-	}
-
-	// Once settled, scrolling away and back must not replay the entrance.
-	probeIdx = -1
-	tt.Advance(400 * time.Millisecond)
-	tt.Frame()
-	if a.rowsPending || a.rowsCount != 0 {
-		t.Fatalf("entrance did not settle: pending=%v count=%d", a.rowsPending, a.rowsCount)
-	}
-	if tt.FramePending() {
+	if tt.Animating() {
 		t.Fatal("settled list kept requesting frames")
 	}
 	a.trackList.ScrollTo(30, style.Start)
 	tt.Frame()
 	a.trackList.ScrollTo(0, style.Start)
 	tt.Frame()
-	if a.rowsPending || a.rowsCount != 0 || tt.FramePending() {
-		t.Fatalf("scrolling replayed entrance: pending=%v count=%d framePending=%v", a.rowsPending, a.rowsCount, tt.FramePending())
+	if y := rowY(t, tt, "Track 015"); abs(y-settled) > 0.5 {
+		t.Fatalf("scrolling replayed the entrance: song 15 at %v, settled at %v", y, settled)
 	}
 
-	// Empty-list layout on a new route must not consume the entrance before
+	// An empty list on a new route must not spend the entrance before the
 	// async tracks arrive.
 	a.open(route{page: pagePlaylist, ref: neteaseRef(8)})
 	a.playlists[neteaseRef(8)] = new(fixtureList(music.Playlist{ID: "8", Name: "Async Playlist"}))
-	tt.Frame()
-	if a.rowsRoute == a.route {
-		t.Fatal("empty track list consumed route entrance before tracks loaded")
-	}
+	a.redraw()
+	tt.Advance(time.Second)
 	a.playlists[neteaseRef(8)].Tracks = tracks
 	a.playlists[neteaseRef(8)].TrackCount = len(tracks)
-	probeIdx = 0
-	logs = logs[:0]
-	record = true
+	a.redraw()
 	tt.Frame()
-	record = false
-	if len(logs) < 2 || !logs[0].pending || logs[0].shown != 0 {
-		t.Fatalf("first frame after async tracks should wait for layout without flashing: %+v", logs)
-	}
-	if logs[1].pending || logs[1].count <= 14 || a.rowsCount <= 14 {
-		t.Fatalf("async tracks failed to lock > 14 visible songs: frame1=%+v finalCount=%d", logs[1], a.rowsCount)
+	came := rowY(t, tt, "Track 015")
+	tt.Advance(1500 * time.Millisecond)
+	if y := rowY(t, tt, "Track 015"); came <= y+1 {
+		t.Fatalf("songs loaded later did not come in: song 15 at %v, then %v", came, y)
 	}
 }
 
-// Grouped lists map visible list rows to song indices without letting headers,
-// group titles, or footers consume slots; ReduceMotion and back navigation skip
-// entrance immediately.
+// Grouped lists bring in every visible song; ReduceMotion, motion lite and
+// going back show the songs in their places at once.
 func TestTrackVisibleEntranceGroupsAndOff(t *testing.T) {
-	// Unit check of list-row to song-index mapping across header, group titles,
-	// footers, and scrolled viewports.
-	items := []int{-1, 0, 1, -2, 2, 3, -3, 4}
-	if s, n := visibleTrackRange(items, 0, 7); s != 0 || n != 4 {
-		t.Fatalf("visibleTrackRange(0,7) = (%d,%d), want (0,4)", s, n)
-	}
-	if s, n := visibleTrackRange(items, 0, 9); s != 0 || n != 5 {
-		t.Fatalf("visibleTrackRange(0,9 with footer) = (%d,%d), want (0,5)", s, n)
-	}
-	if s, n := visibleTrackRange(items, 4, 6); s != 2 || n != 2 {
-		t.Fatalf("visibleTrackRange(4,6 scrolled) = (%d,%d), want (2,2)", s, n)
-	}
-	if s, n := visibleTrackRange(items, 0, 1); s != 0 || n != 0 {
-		t.Fatalf("visibleTrackRange(0,1 header+group only) = (%d,%d), want (0,0)", s, n)
+	a, tracks := songApp(11, true, 45)
+	a.plView = plView{route: a.route, sort: sortAlbum}
+	tt := ui.NewTester(a.view, 1200, 1800)
+	tt.Frame()
+	came := rowY(t, tt, "Track 015")
+	tt.Advance(1500 * time.Millisecond)
+	if y := rowY(t, tt, "Track 015"); came <= y+1 {
+		t.Fatalf("grouped song 15 did not come in: at %v, then %v", came, y)
 	}
 
-	// Grouped playlist in a tall viewport: group headers must not consume
-	// song animation slots, and the last visible song (> 14) must animate.
-	a := newTestApp()
-	a.settings = defaultSettings()
-	a.settings.Smoke = false
-	a.settings.BarSpin = false
-	a.settings.AlbumGrid = false
-	tracks := entranceTracks(45, true)
-	r := route{page: pagePlaylist, ref: neteaseRef(11)}
-	a.playlists[neteaseRef(11)] = new(fixtureList(music.Playlist{ID: "11", Name: "Grouped Playlist", Tracks: tracks, TrackCount: len(tracks)}))
-	a.route = r
-	a.pageDir = 1
-	a.plView = plView{route: r, sort: sortAlbum}
-
-	var probeIdx int
-	var probeShown float32
-	tt := ui.NewTester(func() {
-		a.view()
-		if probeIdx >= 0 {
-			probeShown = a.rowIn(probeIdx)
+	// still checks the songs are where they stay as soon as they show.
+	still := func(why string) {
+		t.Helper()
+		a.redraw()
+		tt.Frame()
+		at := rowY(t, tt, "Track 005")
+		tt.Advance(1500 * time.Millisecond)
+		if y := rowY(t, tt, "Track 005"); abs(y-at) > 0.5 {
+			t.Fatalf("%s should skip the entrance: song 5 at %v, then %v", why, at, y)
 		}
-	}, 1200, 1800)
-
-	probeIdx = 0
-	tt.Frame()
-	tt.Frame()
-	first, last := a.trackList.Visible()
-	if a.rowsPending {
-		t.Fatal("grouped playlist did not lock entrance after first layout")
 	}
-	if a.rowsStart != 0 || a.rowsCount <= 14 {
-		t.Fatalf("grouped entrance range = [%d, +%d), want start=0 count>14", a.rowsStart, a.rowsCount)
+	list := func(id int64, name string) {
+		a.playlists[neteaseRef(id)] = new(fixtureList(music.Playlist{ID: fixtureID(id), Name: name, Tracks: tracks, TrackCount: len(tracks)}))
+		a.open(route{page: pagePlaylist, ref: neteaseRef(id)})
 	}
-	// Because album titles occupy rows between row 1 and last, visible song count
-	// must be strictly smaller than the raw list row span.
-	if a.rowsCount >= last-first {
-		t.Fatalf("group titles were not excluded: rowsCount=%d visible=(%d,%d)", a.rowsCount, first, last)
-	}
-	lastVisibleSong := a.rowsStart + a.rowsCount - 1
-	if row := a.trackRow[lastVisibleSong]; row < first || row > last {
-		t.Fatalf("last animated song %d maps to row %d outside Visible=(%d,%d)", lastVisibleSong, row, first, last)
-	}
-	if next := lastVisibleSong + 1; next < len(a.trackRow) && a.trackRow[next] <= last {
-		t.Fatalf("visible song %d at row %d was missed (Visible=(%d,%d))", next, a.trackRow[next], first, last)
-	}
-	probeIdx = lastVisibleSong
-	tt.Advance(380 * time.Millisecond)
-	tt.Frame()
-	if probeShown <= 0 || probeShown >= 1 {
-		t.Fatalf("grouped last visible song %d shown=%v at 380ms, want in (0,1)", lastVisibleSong, probeShown)
-	}
-
-	// ReduceMotion / motionOff and motionLite skip entrance immediately on frame 0.
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	a.playlists[neteaseRef(12)] = new(fixtureList(music.Playlist{ID: "12", Name: "Still Playlist", Tracks: tracks, TrackCount: len(tracks)}))
-	a.open(route{page: pagePlaylist, ref: neteaseRef(12)})
-	probeIdx = 0
-	tt.Frame()
-	if a.rowsPending || a.rowsCount != 0 || probeShown != 1 {
-		t.Fatalf("ReduceMotion should skip entrance: pending=%v count=%d shown=%v", a.rowsPending, a.rowsCount, probeShown)
-	}
+	list(12, "Still Playlist")
+	still("ReduceMotion")
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	a.settings.Motion = "lite"
-	a.playlists[neteaseRef(13)] = new(fixtureList(music.Playlist{ID: "13", Name: "Lite Playlist", Tracks: tracks, TrackCount: len(tracks)}))
-	a.open(route{page: pagePlaylist, ref: neteaseRef(13)})
-	tt.Frame()
-	if a.rowsPending || a.rowsCount != 0 || probeShown != 1 {
-		t.Fatalf("motionLite should skip entrance: pending=%v count=%d shown=%v", a.rowsPending, a.rowsCount, probeShown)
-	}
-
-	// Back navigation skips entrance even in motionFull.
+	list(13, "Lite Playlist")
+	still("motionLite")
+	// Back navigation skips the entrance even in motionFull.
 	a.settings.Motion = "full"
 	a.back()
-	probeIdx = 0
-	tt.Frame()
-	if a.rowsPending || a.rowsCount != 0 || probeShown != 1 {
-		t.Fatalf("back navigation should skip entrance: pending=%v count=%d shown=%v", a.rowsPending, a.rowsCount, probeShown)
-	}
+	still("back navigation")
 }

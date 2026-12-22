@@ -64,7 +64,7 @@ func TestGlassBarIdle(t *testing.T) {
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("the bar of glass keeps drawing while nothing changes")
 	}
 }
@@ -112,9 +112,9 @@ func TestSidebarSelectionKeepsTextAboveGlass(t *testing.T) {
 	lists := []music.Playlist{fixtureList(music.Playlist{ID: "7", Name: "收藏的歌曲"})}
 	a.route = route{page: pagePlaylist, ref: accountRef(lists[0].ID)}
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		// TODO(mygo 1.0): .Background(a.pal.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		c.Root().Style(style.Background(a.pal.bg))
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { a.playlistRows(lists, true) })
 	}, 220, 80)
@@ -203,6 +203,7 @@ func TestGlassBackgroundRests(t *testing.T) {
 		tint:     style.RGB(90, 120, 210),
 	}
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.glassPageBackdrop(ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)))
@@ -212,7 +213,7 @@ func TestGlassBackgroundRests(t *testing.T) {
 	tt.Frame()
 	for range 10 {
 		tt.Advance(100 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("static cover background is still asking for frames")
 		}
 	}
