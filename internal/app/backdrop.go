@@ -141,17 +141,20 @@ type backdropCache struct {
 }
 
 // backdrop paints the backdrop behind Now Playing, still or fog.
-func (a *app) backdrop(art *artwork, tint mygostyle.Color, opacity float32) {
+func (a *app) backdrop(artOf func() *artwork, coverTint func() mygostyle.Color, shown func() float32) {
 	c := ui.Current()
 	pl := a.pl
-	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
-	style := a.settings.FogStyle
-	scene := backdropSceneOf(style)
-	cover := tint
-	if fog {
-		tint = a.settings.tintOf(scene.id, tint)
-	}
-	ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(fills).PassThrough(true)
+	redrawn(box, func() { artOf(); coverTint(); shown(); c.Preferences() })
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		art, cover, opacity := ui.Untrack(artOf), ui.Untrack(coverTint), ui.Untrack(shown)
+		fog, still := a.settings.Fog, ui.Untrack(c.Preferences).ReduceMotion
+		style := a.settings.FogStyle
+		scene := backdropSceneOf(style)
+		tint := cover
+		if fog {
+			tint = a.settings.tintOf(scene.id, tint)
+		}
 		// The CPU, drawing the fog for want of a GPU, paints far fewer
 		// pixels, and those once a song: the fog stays still.
 		gpu := p.Accelerated()

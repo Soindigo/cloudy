@@ -21,19 +21,6 @@ const (
 	interludeBreath = 1300 * time.Millisecond
 )
 
-// interludeKey keys the dots among the lines, by the line they come before.
-type interludeKey int
-
-// lyricDots are the dots the lyrics hold, kept as they close up.
-type lyricDots struct {
-	shown    bool // built: showing, or closing up
-	fresh    bool // first built this frame: they open from nothing
-	next     int  // the line they come before
-	from, to time.Duration
-	// space is the room they took in the lines as built last, with the gap
-	// after them: the line they give way to moves up by as much.
-	space float32
-}
 
 // interludeAfterLine returns the break after line cur, -1 for before the
 // first, as the line it comes before and when the dots show through it,
@@ -73,11 +60,65 @@ func interludeLit(progress float32, i int) float32 {
 	return clamp01(progress*3 - float32(i))
 }
 
-// interludeDots builds the dots before line d.next, open while on and
-// closing up after, and returns them. view and lag place them as the
-// lines are placed.
-func (a *app) interludeDots(d *lyricDots, on bool, pos time.Duration, st linesStyle, view ui.Rect, lag float32) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+// interludeDots are the dots through a break from from to to, open while on
+// and closing up after: st is how the lines around them are set, and place
+// where they show, as a line is placed.
+func (a *app) interludeDots(on func() bool, from, to time.Duration, pos func() time.Duration, st func() linesStyle, place func() (s.Transform, float32)) {
+	opening := ui.Animation{Duration: 420 * time.Millisecond, Ease: motionEase}
+	switch a.motion {
+	case motionLite:
+		opening.Duration = 220 * time.Millisecond
+	case motionOff:
+		opening.Duration = time.Millisecond
+	}
+	open := ui.AnimateTo(func() float32 { return b2f(on()) }, opening)
+	ui.Show(func() bool { return on() || open.Get() > 0.01 }, func() {
+		// Their room grows from nothing, the gap after them with it: none
+		// left as they go, the line after them does not jump.
+		space := func() float32 { return open.Get() * (interludeHeight(st()) + interludeGap) }
+		row := ui.Row().PassThrough(true).Style(s.Shrink(0), s.Height(func() float32 { return max(0, space()-interludeGap) }), s.MarginTop(func() float32 { return min(0, space()-interludeGap) }),
+			ui.LivePose(func() s.Transform {
+				at, _ := place()
+				at.Scale *= 0.6 + 0.4*open.Get()
+				return at
+			}),
+			ui.LiveOpacity(func() float32 {
+				_, light := place()
+				if st().quiet {
+					// Under a hot comment, with the lines.
+					light *= quietFaded
+				}
+				return light * open.Get()
+			}))
+		// They breathe, all together, while the song plays.
+		breathing := easedOn(func() bool { return a.motion == motionFull && on() && a.pl.Playing() }, ui.Animation{Duration: interludeBreath, Ease: ui.EaseInOut})
+		redrawn(row, func() { st(); on(); breathing.Get() })
+		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			st, on := ui.Untrack(st), ui.Untrack(on)
+			progress := float32(1)
+			if on {
+				progress = clamp01(float32((pos() - from).Seconds() / (to - from).Seconds()))
+			}
+			if on && a.pl.Playing() {
+				p.AnimationFrameRate(a.sweepRate())
+			}
+			phase := float64(p.Now().UnixMilli()%(2*interludeBreath.Milliseconds())) / float64(interludeBreath.Milliseconds())
+			breath := 1 + breathing.Peek()*(0.03+0.09*float32(math.Cos(phase*math.Pi)))
+			dot := interludeDot(st)
+			step := dot * 1.9
+			x := r.X + 12 + dot/2
+			if st.center {
+				x = r.X + r.W/2 - step
+			}
+			for i := range 3 {
+				lit := interludeLit(progress, i)
+				if a.motion == motionOff {
+					// Still: each lights as its third begins.
+					lit = b2f(progress*3 >= float32(i))
+				}
+				d := dot * breath
+				p.Fill(ui.Rect{X: x + float32(i)*step - d/2, Y: r.Y + (r.H-d)/2, W: d, H: d}, white.Alpha(0.28+0.72*lit), d/2)
+			}
+		})
+	})
 }

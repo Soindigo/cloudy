@@ -87,14 +87,39 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 	return nil, 0
 }
 
-// quietShown returns how far a hot comment has come in on el, the
-// lyrics, from 0 to 1, keeping it to show as it goes, and whether one
-// shows now.
-func (a *app) quietShown(el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
-	panicStub()
-	var r0 float32
-	var r1 bool
-	return r0, r1
+// quietLook is a hot comment over the lyrics: how far it has come in, 0 to 1,
+// whether one shows now, and which, kept as it goes.
+type quietLook struct {
+	dim func() float32
+	on  func() bool
+	cm  func() *music.Comment
+}
+
+// quietShown is the hot comment that shows through the quiet parts of tr,
+// whose lyrics are lines.
+func (a *app) quietShown(tr *music.Track, lines []lyrics.Line, loaded bool) quietLook {
+	pl := a.pl
+	look := func() (*music.Comment, time.Duration) { return a.quietComment(tr, lines, loaded, pl.Position()) }
+	tick := ticking(func() time.Duration {
+		_, next := look()
+		return next + 20*time.Millisecond
+	}, func() bool {
+		_, next := look()
+		return pl.Playing() && next > 0
+	})
+	cm := ui.NewMemo(now(func() *music.Comment {
+		tick()
+		cm, _ := look()
+		return cm
+	}))
+	last := ui.NewSignal[*music.Comment](nil)
+	ui.Watch(cm.Get, func(cm, _ *music.Comment) {
+		if cm != nil {
+			last.Set(cm)
+		}
+	})
+	on := func() bool { return cm.Get() != nil }
+	return quietLook{ui.AnimateTo(func() float32 { return b2f(on()) }, ui.Animation{Duration: 600 * time.Millisecond, NonMotion: true}).Get, on, last.Get}
 }
 
 // quietFaded is how much of the lyrics shows under a hot comment.
@@ -102,26 +127,61 @@ const quietFaded = 0.06
 
 // quietUnder fades e, the lyrics, under a hot comment as far in as dim,
 // and hides it once the comment is all in.
-func quietUnder(e ui.Element, dim float32) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func quietUnder(e ui.Element, dim func() float32) ui.Element {
+	return e.Style(ui.LiveOpacity(func() float32 {
+		if dim() > 0.98 {
+			return 0
+		}
+		return 1 - (1-quietFaded)*dim()
+	}))
 }
 
-// quietCard shows the hot comment kept, top down the pane, as far in as
-// dim.
-func (a *app) quietCard(dim, top float32) {
-	panicStub()
+// quietCard shows the hot comment q, top down the pane.
+func (a *app) quietCard(q quietLook, top func() float32) {
+	a.hotCard(q, just(float32(22)), func(card ui.Element) {
+		card.Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(24))
+	})
 }
 
-// stageQuiet shows the hot comment kept in the middle of the stage, w
-// wide, its lines sung at f, as far in as dim.
-func (a *app) stageQuiet(dim, f, w float32) {
-	panicStub()
+// stageQuiet shows the hot comment q in the middle of the stage, w wide, its
+// lines sung at f.
+func (a *app) stageQuiet(q quietLook, f, w func() float32) {
+	ui.Column().Style(fills, centered).PassThrough(true).Children(func() {
+		a.hotCard(q, func() float32 { return min(34, max(24, f()*0.55)) }, func(card ui.Element) {
+			card.Style(s.Width(func() float32 { return min(760, w()*0.6) }))
+		})
+	})
 }
 
-// hotCard shows the hot comment kept, its words at size, as far in as dim;
-// place puts it where it goes.
-func (a *app) hotCard(dim, size float32, place func(ui.Element)) {
-	panicStub()
+// hotCard shows the hot comment q, its words at size; place puts it where it
+// goes. Each comment rises in on its own as it takes the last one's place.
+func (a *app) hotCard(q quietLook, size func() float32, place func(ui.Element)) {
+	ui.Show(func() bool { return q.dim() > 0.01 && q.cm() != nil }, func() {
+		ui.DynamicOn(q.cm, func(cm *music.Comment) {
+			in := ui.NewAnimated(0, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}})
+			ui.Watch(func() bool { return true }, func(_, _ bool) { in.Set(1) })
+			card := ui.ButtonBase().FocusRing(false).Label("查看评论").OnClick(a.openNpComments).
+				Style(s.Direction(s.Vertical), s.Align(s.Start), s.Padding(16, 12), s.Gap(14), s.Radius(14), s.Hover(s.Background(white.Alpha(0.06))),
+					ui.LiveOpacity(func() float32 { return min(q.dim(), max(0, in.Get())) }),
+					ui.LivePose(func() s.Transform { return s.Transform{Y: (1 - in.Get()) * 16} }))
+			place(card)
+			card.Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(white.Alpha(0.5))).Children(func() {
+					ui.Icon(iconComment).Style(square(14))
+					ui.Text("热评").Style(s.FontSize(12.5), s.FontWeight(700), s.LetterSpacing(0.6))
+				})
+				ui.Text(cm.Text).Style(s.FontSize(size), s.FontWeight(600), s.LineHeight(1.5), s.TextColor(white.Alpha(0.92)), s.MaxLines(6))
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					a.avatar(just(cm.AvatarURL), 22, white.Alpha(0.1))
+					ui.Text(cm.Author).Style(s.FontSize(13), s.TextColor(white.Alpha(0.6)), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+					if cm.Likes > 0 {
+						ui.Row().Style(s.Gap(4), s.Align(s.Center), s.MarginLeft(6), s.TextColor(white.Alpha(0.45))).Children(func() {
+							ui.Icon(iconThumb).Style(square(13))
+							ui.Text(count(cm.Likes)).Style(s.FontSize(12), s.FontFeatures("tnum"))
+						})
+					}
+				})
+			})
+		})
+	})
 }

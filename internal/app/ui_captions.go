@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
@@ -15,7 +15,8 @@ import (
 // captionsPane shows the episode playing's captions as lyrics show, in
 // Now Playing: written down on the device as it plays. Without the model,
 // it offers to download it.
-func (a *app) captionsPane(tr *music.Track, h float32) {
+func (a *app) captionsPane(v *npView) {
+	tr := v.tr()
 	pl := a.pl
 	cs := &a.captions
 	// Until the player says the episode changed, what the app has is the
@@ -26,35 +27,13 @@ func (a *app) captionsPane(tr *music.Track, h float32) {
 		}
 		return nil
 	}
-	// The pane is built again as the line sung changes.
-	tick := ticking(func() time.Duration {
-		pos, lines := pl.Position(), written()
-		return lines[lyrics.Index(lines, pos)+1].At - pos + 20*time.Millisecond
-	}, func() bool {
-		return pl.Playing() && lyrics.Index(written(), pl.Position())+1 < len(written())
-	})
 	type at struct {
-		ready, on, mine, failed, done bool
-		lines                         listID
-		cur                           int
+		ready, on, some, mine, failed, done bool
 	}
-	state := func() at {
-		tick()
-		lines, pos := written(), pl.Position()
-		k := at{ready: a.modelReady(), on: a.settings.Captions, mine: cs.program == tr.EpisodeRef(),
-			failed: cs.failed == cs.program, done: a.captionsWritten(), lines: sliceID(lines), cur: -1}
-		if len(lines) > 0 {
-			k.cur = lyrics.Index(lines, pos)
-			// A line stays lit through a pause, but not where nothing is written
-			// down yet: after a seek ahead, until the words there are.
-			if k.cur >= 0 && pos >= lines[k.cur].End && a.captionsWriting(pos) {
-				k.cur = -1
-			}
-		}
-		return k
-	}
-	by(state, func(k at) {
-		lines := written()
+	by(func() at {
+		return at{ready: a.modelReady(), on: a.settings.Captions, some: len(written()) > 0, mine: cs.program == tr.EpisodeRef(),
+			failed: cs.failed == cs.program, done: a.captionsWritten()}
+	}, func(k at) {
 		switch {
 		case !k.ready:
 			a.modelCard()
@@ -64,17 +43,28 @@ func (a *app) captionsPane(tr *music.Track, h float32) {
 				a.settings.save()
 				a.syncCaptions()
 			})
-		case len(lines) > 0:
-			if a.lyricTrack != tr.Key() {
-				a.lyricTrack, a.lyricAt = tr.Key(), -2
-				a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
-			}
-			lag := a.lyricGlide.step(&a.lyricScroll)
-			scroll := ui.ScrollView().TrackScroll(&a.lyricScroll).Style(style.Grow(1), style.Padding(0, 8, h*0.5, 0))
-			a.timedLines(scroll, lines, pl.Position(), k.cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
-				when(func() bool { return cs.work != nil }, func() {
-					ui.Text("正在识别…").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(white.Alpha(0.35)), style.Padding(16, 12))
-				})
+		case k.some:
+			a.timedLines(timedLines{
+				lines: written,
+				pos:   pl.Position,
+				cur: func(lines []lyrics.Line, pos time.Duration) int {
+					cur := lyrics.Index(lines, pos)
+					// A line stays lit through a pause, but not where nothing is written
+					// down yet: after a seek ahead, until the words there are.
+					if cur >= 0 && pos >= lines[cur].End && a.captionsWriting(pos) {
+						return -1
+					}
+					return cur
+				},
+				seek: func(to time.Duration) { pl.Seek(to) },
+				style: func(ui.Rect) linesStyle {
+					return linesStyle{size: 24, weight: 700, lineHeight: 1.4, right: 8, foot: v.h() * 0.5}
+				},
+				foot: func() {
+					when(func() bool { return cs.work != nil }, func() {
+						ui.Text("正在识别…").Style(s.FontSize(14), s.FontWeight(600), s.TextColor(white.Alpha(0.35)), s.Padding(16, 12))
+					})
+				},
 			})
 		case !k.mine:
 			a.captionsNote("正在识别…", "", nil)
@@ -91,8 +81,8 @@ func (a *app) captionsPane(tr *music.Track, h float32) {
 // captionsNote says how the captions are, in the middle of the pane, with
 // a button if there is something to do.
 func (a *app) captionsNote(text, button string, act func()) {
-	ui.Column().Style(style.Grow(1), centered, style.Gap(18)).Children(func() {
-		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(white.Alpha(0.4)))
+	ui.Column().Style(s.Grow(1), centered, s.Gap(18)).Children(func() {
+		ui.Text(text).Style(s.FontSize(22), s.FontWeight(700), s.TextColor(white.Alpha(0.4)))
 		if button != "" {
 			pillButton(nil, button, white.Alpha(0.14), white).OnClick(act)
 		}
@@ -103,10 +93,10 @@ func (a *app) captionsNote(text, button string, act func()) {
 // how far its download is.
 func (a *app) modelCard() {
 	m := &a.captions.model
-	ui.Column().Style(style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440)).Children(func() {
-		ui.Text("为播客生成字幕").Style(style.FontSize(24), style.FontWeight(800), style.LetterSpacing(-0.3))
+	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Gap(14), s.Padding(0, 12, 48, 12), s.MaxWidth(440)).Children(func() {
+		ui.Text("为播客生成字幕").Style(s.FontSize(24), s.FontWeight(800), s.LetterSpacing(-0.3))
 		ui.Textf("下载语音识别模型（约 %s）后，节目会在本机边播边转写成字幕，像歌词一样随播放滚动，点一句即可跳到那里。音频不会上传。", megabytes(speech.ModelSize())).
-			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(white.Alpha(0.6)))
+			Style(s.FontSize(14), s.LineHeight(1.6), s.TextColor(white.Alpha(0.6)))
 		type at struct {
 			downloading bool
 			err         string
@@ -119,12 +109,12 @@ func (a *app) modelCard() {
 					}
 					return float32(m.done) / float32(m.total)
 				})
-				ui.Box().Style(style.Height(6), style.Radius(3), style.Background(white.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
-					ui.Box().Style(style.Height(6), style.Radius(3), style.Width(func() style.Length { return style.Percent(share() * 100) }), style.Background(white.Alpha(0.85)))
+				ui.Box().Style(s.Height(6), s.Radius(3), s.Background(white.Alpha(0.14)), s.Margin(6, 0, 0, 0)).Children(func() {
+					ui.Box().Style(s.Height(6), s.Radius(3), s.Width(func() s.Length { return s.Percent(share() * 100) }), s.Background(white.Alpha(0.85)))
 				})
-				ui.Row().Style(style.Align(style.Center)).Children(func() {
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
 					ui.Text(now(func() string { return fmt.Sprintf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total)) })).
-						Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+						Style(s.FontSize(12.5), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.5)))
 					ui.Spacer()
 					pillButton(nil, "取消", white.Alpha(0.14), white).OnClick(a.cancelModelDownload)
 				})
@@ -132,11 +122,11 @@ func (a *app) modelCard() {
 			}
 			label := "下载模型"
 			if k.err != "" {
-				ui.Text(k.err).Style(style.FontSize(13), style.TextColor(style.Hex("#ff8a80")))
+				ui.Text(k.err).Style(s.FontSize(13), s.TextColor(s.Hex("#ff8a80")))
 				label = "重试"
 			}
-			ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
-				pillButton(nil, label, white, style.Hex("#141416")).OnClick(a.startModelDownload)
+			ui.Row().Style(s.Margin(6, 0, 0, 0)).Children(func() {
+				pillButton(nil, label, white, s.Hex("#141416")).OnClick(a.startModelDownload)
 			})
 		})
 	})

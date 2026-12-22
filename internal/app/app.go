@@ -232,14 +232,8 @@ type app struct {
 	// progress bar's.
 	an           anView
 	anScrub      scrubState
-	npPaneTop    float32 // how far the cover beside the pane starts below its top
-	lyricScroll  ui.ScrollState
-	lyricGlide   lyricGlide
 	lyricWheel   float32   // the wheel over a lyric value, short of a step
 	lyricWheelAt time.Time // when it last turned, its value not kept yet
-	lyricAt      int
-	lyricDots    lyricDots // the dots through a break in the lyrics (#428)
-	lyricTrack   music.TrackKey
 	// lyricClock follows where the music is as the line sung is lit, and
 	// sweepLaid are the lines lit so laid out to be, the latest first:
 	// Now Playing's and the desktop lyrics' (lyric_sweep.go); deskClock
@@ -484,7 +478,6 @@ func Run() error {
 		podcasts:   map[music.Ref]*podcastData{},
 		podcastTab: &podcastTab{},
 		searches:   map[route]*searchData{},
-		lyricAt:    -1,
 		queueAt:    -1,
 		cacheUsed:  -1,
 		otherUsed:  -1,

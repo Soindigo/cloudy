@@ -4,8 +4,9 @@ import (
 	"math"
 	"sync"
 	"time"
+	"unicode/utf8"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -65,17 +66,82 @@ type sweepLayout struct {
 // them: wrapped at width, in the font, size, weight and leading given,
 // with the letter spacing of Now Playing's lyrics.
 func layoutSweep(words []lyrics.Word, font ui.Font, width, spacing float32, center bool) *sweepLayout {
-	panicStub()
-	var r0 *sweepLayout
-	return r0
+	spans := make([]ui.Span, len(words))
+	text := ""
+	for i, wd := range words {
+		spans[i] = ui.Span{Text: wd.Text}
+		text += wd.Text
+	}
+	shape := ui.TextShape{Width: width}
+	if center {
+		shape.Align = s.Center
+	}
+	l := &sweepLayout{
+		key: sweepKey{text: text, n: len(words), width: width, size: font.Size, lineHeight: font.LineHeight, weight: font.Weight, family: font.Family, center: center, spacing: spacing},
+		layout: ui.ShapeRichTextWith(spans, s.Of(s.Font(font.Family), s.FontSize(font.Size), s.FontWeight(font.Weight),
+			s.LineHeight(font.LineHeight), s.LetterSpacing(spacing)), shape),
+	}
+	l.w, l.h = l.layout.Width, l.layout.Height
+
+	// The rows: the rectangles of the whole line, by how far down they are.
+	for _, r := range l.layout.Selection(0, utf8.RuneCountInString(text)) {
+		if r.H <= 0 {
+			continue
+		}
+		if k := l.rowOf(r.Y + r.H/2); k >= 0 && abs32(l.rows[k].y0+(l.rows[k].y1-l.rows[k].y0)/2-(r.Y+r.H/2)) < r.H/4 {
+			l.rows[k].y0, l.rows[k].y1 = min(l.rows[k].y0, r.Y), max(l.rows[k].y1, r.Y+r.H)
+			continue
+		}
+		l.rows = append(l.rows, sweepRow{r.Y, r.Y + r.H})
+		sort.Slice(l.rows, func(i, j int) bool { return l.rows[i].y0 < l.rows[j].y0 })
+	}
+
+	// Each word's ink, as runes, as the layout counts them.
+	l.words = make([][]sweepSeg, len(words))
+	at := 0
+	for i, wd := range words {
+		from, to := at, at+utf8.RuneCountInString(wd.Text[:lyrics.Inked(wd.Text)])
+		at += utf8.RuneCountInString(wd.Text)
+		if to <= from {
+			continue
+		}
+		for _, r := range l.layout.Selection(from, to) {
+			if r.W <= 0 {
+				continue
+			}
+			l.words[i] = append(l.words[i], sweepSeg{row: max(l.rowOf(r.Y+r.H/2), 0), x0: r.X, x1: r.X + r.W})
+		}
+		sort.SliceStable(l.words[i], func(a, b int) bool {
+			sa, sb := l.words[i][a], l.words[i][b]
+			if sa.row != sb.row {
+				return sa.row < sb.row
+			}
+			return sa.x0 < sb.x0
+		})
+	}
+	return l
 }
 
 // sweepFor returns the line of words laid out as layoutSweep lays it out,
 // laid out again only when what it depends on changes.
 func (a *app) sweepFor(words []lyrics.Word, font ui.Font, width, spacing float32, center bool) *sweepLayout {
-	panicStub()
-	var r0 *sweepLayout
-	return r0
+	text := ""
+	for _, wd := range words {
+		text += wd.Text
+	}
+	key := sweepKey{text: text, n: len(words), width: width, size: font.Size, lineHeight: font.LineHeight, weight: font.Weight, family: font.Family, center: center, spacing: spacing}
+	for k, l := range a.sweepLaid {
+		if l != nil && l.key == key {
+			if k > 0 {
+				copy(a.sweepLaid[1:k+1], a.sweepLaid[:k])
+				a.sweepLaid[0] = l
+			}
+			return l
+		}
+	}
+	copy(a.sweepLaid[1:], a.sweepLaid[:len(a.sweepLaid)-1])
+	a.sweepLaid[0] = layoutSweep(words, font, width, spacing, center)
+	return a.sweepLaid[0]
 }
 
 // rowOf returns the row y is in, or nearest, or -1 with none.
@@ -234,7 +300,66 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // CPU, far too slow for every frame, the line is painted twice, dim and
 // then bright clipped to what is sung, its edge hard but as far along.
 func paintSweep(p *ui.Painter, l *sweepLayout, at ui.Point, row int, x float32, sp sweepPaint) {
-	panicStub()
+	if l == nil || l.layout == nil {
+		return
+	}
+	dim, bright := sp.dim, sp.bright
+	if p.Accelerated() || sweepShaderAlways {
+		// The box the shader fills reaches past the line by a size all
+		// round, for the glyphs reaching past its rows; its positions are
+		// moved as far.
+		pad := l.key.size
+		box := ui.Rect{X: at.X - pad, Y: at.Y - pad, W: max(l.w, 1) + 2*pad, H: max(l.h, 1) + 2*pad}
+		bounds, fill := l.fills(row, x)
+		for k := range bounds {
+			bounds[k] += pad
+			fill[k] += pad
+		}
+		sweepShader().Fill(p, box, shader.Options{Uniforms: map[string]any{
+			"Bounds":   bounds[:],
+			"Fill":     fill[:],
+			"Feather":  max(sp.feather, 0.5),
+			"Dim":      dim,
+			"Bright":   bright,
+			"SwellRow": float32(sp.swellRow),
+			"SwellX":   []float32{sp.swellX0 + pad, sp.swellX1 + pad},
+			"Swell":    sp.swell,
+			"Trail":    sp.trail,
+			"Rest":     sp.rest,
+			"Row":      float32(min(row, sweepRows-1)),
+			"RowFill":  x + pad,
+			"PrevEnd":  l.rowEnd(row-1) + pad,
+		}}, func() { p.Text(l.layout, at.X, at.Y, white) })
+		return
+	}
+	if dim.A > 0 {
+		// None is no color, which would paint in the color of text.
+		p.Text(l.layout, at.X, at.Y, dim)
+	}
+	if row < 0 {
+		return
+	}
+	// Generous boxes around each row, that the glyphs reaching past it are
+	// whole: from halfway to the row before to halfway to the next.
+	for k, r := range l.rows {
+		if k > row {
+			break
+		}
+		top, foot := at.Y-l.h, at.Y+l.h*2
+		if k > 0 {
+			top = at.Y + (l.rows[k-1].y1+r.y0)/2
+		}
+		if k+1 < len(l.rows) {
+			foot = at.Y + (r.y1+l.rows[k+1].y0)/2
+		}
+		right := at.X + l.w + l.key.size
+		if k == row {
+			right = at.X + x
+		}
+		p.Clip(ui.Rect{X: at.X - l.key.size, Y: top, W: right - at.X + l.key.size, H: foot - top}, 0, func() {
+			p.Text(l.layout, at.X, at.Y, bright)
+		})
+	}
 }
 
 // sweepShaderAlways sweeps with the shader on the CPU too, for the tests
@@ -325,7 +450,7 @@ func (a *app) lyricNowOn(k *lyricClock, now time.Time, pl *player.Player) time.D
 // word held, from swellX0 to swellX1 across row swellRow, as far as it is
 // sung (wordHeld). On the CPU there is no swell.
 type sweepPaint struct {
-	dim, bright      style.Color
+	dim, bright      s.Color
 	feather          float32 // the soft edge's width (sweepEdge)
 	swellRow         int
 	swellX0, swellX1 float32
@@ -353,9 +478,7 @@ const npLyricSpacing = -0.4
 
 // sweepFont is the font Now Playing's lyrics of style st are set in.
 func (a *app) sweepFont(st linesStyle) ui.Font {
-	panicStub()
-	var r0 ui.Font
-	return r0
+	return ui.Font{Family: a.lyricFamily(), Size: st.size, Weight: st.weight, LineHeight: st.lineHeight}
 }
 
 // sweepLaidIn returns line l laid out in r, as Now Playing's lyrics of

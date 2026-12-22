@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
@@ -73,7 +73,25 @@ func wordHeld(wd lyrics.Word, last bool, pos time.Duration) float32 {
 const lineGlowWide = 0.22
 
 func (a *app) lineGlow(l lyrics.Line, st linesStyle) {
-	panicStub()
+	gain := a.glowGain()
+	aura := lineAura * gain
+	if len(l.Words) == 0 {
+		line := ui.Text(l.Text).PassThrough(true).Blur(st.size*lineGlowWide).
+			Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.TextColor(now(func() s.Color { return a.glowColor.Alpha(max(min(aura, 1), 0.02)) })),
+				s.FontSize(st.size), s.FontWeight(st.weight), s.LineHeight(st.lineHeight), s.LetterSpacing(npLyricSpacing))
+		if st.center {
+			// Over the line, wrapped and centered as it is.
+			line.Style(s.TextAlign(s.Center))
+		}
+		return
+	}
+	// Two lights: a near one, close about the glyphs and brightest where
+	// they are sung, fading behind; and a softer one about the singing
+	// only, gone a word or so behind it. Both fade once the line is sung.
+	// A wide light lingering behind lit the words sung as a slab, a
+	// rectangle of light cut off where the singing was (test.42).
+	a.glowLayer(l, st, glowLayer{blur: 0.08, alpha: aura * 0.85, trail: 1.6, rest: 0.22, swell: gain})
+	a.glowLayer(l, st, glowLayer{blur: 0.18, alpha: aura * 0.35, trail: 0.9, rest: 0, swell: gain * 0.6})
 }
 
 // A glowLayer is one light of a line's glow: blurred blur sizes, alpha at
@@ -86,9 +104,9 @@ type glowLayer struct {
 // lineAfter is how long a line's glow takes to fade once it is sung.
 const lineAfter = 900 * time.Millisecond
 
-func (a *app) glowLayer(key string, l lyrics.Line, st linesStyle, g glowLayer) {
-	glow := a.glowColor
-	ui.Box().Key(key).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Blur(st.size * g.blur).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+func (a *app) glowLayer(l lyrics.Line, st linesStyle, g glowLayer) {
+
+	ui.Box().Style(fills).Blur(st.size * g.blur).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		lay, row, x, pos, i := a.sweepLaidIn(p, r, l, st)
 		if i < 0 {
 			return
@@ -108,6 +126,7 @@ func (a *app) glowLayer(key string, l lyrics.Line, st linesStyle, g glowLayer) {
 		if alpha <= 0.002 {
 			return
 		}
+		glow := a.glowColor
 		sp := sweepPaint{dim: glow.Alpha(0), bright: glow.Alpha(min(alpha, 1)), swellRow: -1, feather: feather,
 			trail: g.trail * st.size, rest: g.rest}
 		if l.Timed {
@@ -133,7 +152,7 @@ func (a *app) glowLayer(key string, l lyrics.Line, st linesStyle, g glowLayer) {
 // what it has over its blur: from something as thin as a bar it needs a
 // spread near its blur to show at all, which is what makes these faint
 // rather than the alphas alone.
-func drawBarGlow(p painter, fill ui.Rect, cy float32, color style.Color, gain float32) {
+func drawBarGlow(p painter, fill ui.Rect, cy float32, color s.Color, gain float32) {
 	if gain <= 0.01 {
 		return
 	}

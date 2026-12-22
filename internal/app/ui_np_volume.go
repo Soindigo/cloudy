@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,24 +32,27 @@ const volumeShown = 1200 * time.Millisecond
 // as far past the spacer on the right. The wheel over them turns the
 // volume, finely, and while it moves its percent shows over the middle of
 // the slider, as the times do by the progress.
-func (a *app) npVolume(size float32, color, track, digits style.Color) {
-	panicStub()
+func (a *app) npVolume(size float32, color, track, digits s.Color) {
+	const speaker, gap = 32, 4
+	width := transportWidth(size) + 2*size*volumeReach
+	moved := newFlash()
+	ui.Row().Style(s.Width(width), s.Gap(gap), s.Align(s.Center), s.AlignSelf(s.Center)).
+		OnScroll(func(ev ui.ScrollEvent) bool {
+			moved.touch()
+			return a.scrollVolume(ev)
+		}).Children(func() {
+		a.nMuteButton(here(), just(color))
+		a.nVolumeBar(here(), just(max(60, width-speaker-gap)), just(color), just(track), just(digits), nil, moved)
+	})
 }
 
 // volumeTouch is how far over and under the volume's slider it can be
 // taken hold of.
 const volumeTouch = 8
 
-// volumeBar is a slim volume slider width wide. While it moves, or the wheel
-// turns it (which sets at), its percent shows over its middle, on back if
-// that is not clear, and fades after volumeShown.
-func (a *app) volumeBar(key string, width float32, color, track, digits style.Color, at *time.Time, back style.Color) {
-	panicStub()
-}
-
 // drawVolume draws the volume's slider in r, at v, thick thick, its knob so
 // far out.
-func (a *app) drawVolume(p painter, r ui.Rect, v, thick, knob float32, color, track style.Color) {
+func (a *app) drawVolume(p painter, r ui.Rect, v, thick, knob float32, color, track s.Color) {
 	y := r.Y + (r.H-thick)/2
 	p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
 	filled := ui.Rect{X: r.X, Y: y, W: max(thick, r.W*v), H: thick}
@@ -60,7 +63,7 @@ func (a *app) drawVolume(p painter, r ui.Rect, v, thick, knob float32, color, tr
 	if knob > 0.01 {
 		k := 12 * knob
 		head, cy := r.X+r.W*v, r.Y+r.H/2
-		p.Shadow(ui.Rect{X: head - k/2, Y: cy - k/2, W: k, H: k}, k/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.3))
+		p.Shadow(ui.Rect{X: head - k/2, Y: cy - k/2, W: k, H: k}, k/2, 0, 1, 3, 0, s.RGBA(0, 0, 0, 0.3))
 		// Solid, as the progress's: a knob the bar shows through looks hollow.
 		p.Fill(ui.Rect{X: head - k/2, Y: cy - k/2, W: k, H: k}, solid(color), k/2)
 	}

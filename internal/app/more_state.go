@@ -54,11 +54,6 @@ type moreState struct {
 	// out, for the lyrics' type to grow with it.
 	npPaneW float32
 	// npPortrait is whether Now Playing was laid out tall, its cover and
-	// controls over the lyrics, and npHeadH how tall that head came out
-	// awake, for the lyrics under it to stay put as the view calms.
+	// controls over the lyrics.
 	npPortrait bool
-	npHeadH    float32
-	// volumeAt is when Now Playing's volume last moved, for its percent
-	// to show a moment (npVolume).
-	volumeAt time.Time
 }

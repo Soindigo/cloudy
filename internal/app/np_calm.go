@@ -21,36 +21,80 @@ const (
 // npCalmState follows the pointer over Now Playing.
 type npCalmState struct {
 	at    mygo.Point // the pointer on the screen
-	size  ui.Point   // of the window, as last built
-	woke  bool       // pressed, scrolled or typed on while calm
-	in    bool
-	calm  bool      // calm, or growing so
-	moved time.Time // the pointer last moved, came in or went out
-	// folded is how tall each piece that folds up was, open.
-	folded map[string]float32
-	// infoH is how tall what plays (title and artist) came out, and
-	// under how tall what goes under it, last laid out awake.
-	infoH, under float32
+	calm  bool       // calm, or growing so
+	moved time.Time  // the pointer last moved, came in or went out
+	wake  func()     // has it awake for a while again
+	// heights is how tall what is in the cover's column came out, last laid
+	// out awake.
+	heights npHeights
+	headH   float32 // how tall the head over the lyrics did, tall
 	// cardA and cardC are whether the cover went beside the title last,
 	// awake and calm.
 	cardA, cardC bool
 }
 
-// foldedTotal is how much room the pieces that fold up take, open.
-func (st *npCalmState) foldedTotal() float32 {
-	var sum float32
-	for _, h := range st.folded {
-		sum += h
-	}
-	return sum
-}
+
 
 // npCalmness is how calm Now Playing is, 0 to 1, animated, for root, the
-// view: it hides the pointer while calm over it.
-func (a *app) npCalmness(root ui.Element, pointerIn bool) float32 {
-	panicStub()
-	var r0 float32
-	return r0
+// view.
+func (a *app) npCalmness(root ui.Element) func() float32 {
+	c, l, st := ui.Current(), here(), &a.more.npCalm
+	k, stop := ui.NewAnimated(0, ui.Animation{}), func() {}
+	st.calm, st.moved, st.at = false, c.Now(), npCursor()
+	look := func() {
+		stop()
+		stop = func() {}
+		wait := npCalmAway
+		if a.npPointer {
+			wait = npCalmStill
+		}
+		calm := a.settings.NpCalm && !a.npBusy() && a.pl.Current() != nil && a.npPane != paneWall
+		if left := wait - c.Now().Sub(st.moved); calm && left > 0 {
+			calm = false
+			stop = c.After(left, func() {}) // and look again
+		}
+		if calm == st.calm {
+			return
+		}
+		st.calm = calm
+		// Calming is slow and even, nothing in a hurry; waking is quicker, for
+		// the controls to be there as soon as they are wanted, but not abrupt.
+		anim := ui.Animation{Duration: 1100 * time.Millisecond, Ease: npCalmEase}
+		if !calm {
+			anim = ui.Animation{Duration: 800 * time.Millisecond, Ease: npWakeEase}
+		}
+		if a.motion == motionOff {
+			k.Jump(b2f(calm))
+		} else {
+			k.Animate(b2f(calm), anim)
+		}
+		l.changed()
+	}
+	st.wake = func() {
+		st.moved = c.Now()
+		look()
+	}
+	ui.Watch(l.rev.Get, func(_, _ int) { look() })
+	// Resizing the window is being busy with it too: the pointer is on its
+	// edge, out of the view, and the column calming as it is dragged made
+	// the dragging stutter.
+	ui.Watch(c.Size().Get, func(_, _ ui.Size) { st.wake() })
+	// Out of the window the pointer moves over other apps, which is no
+	// sign of anyone wanting the controls: only going in or out counts.
+	root.OnHover(func(in bool) {
+		a.npPointer = in
+		st.wake()
+	})
+	root.OnPointerMove(func(_, _ float32) {
+		// The view moving under a pointer that stays is no move of it.
+		if p := npCursor(); p != st.at {
+			st.at, st.moved = p, c.Now()
+			if st.calm {
+				look()
+			}
+		}
+	})
+	return k.Get
 }
 
 // npCalmEase starts and ends gently; npWakeEase starts sooner, for the
@@ -75,11 +119,19 @@ func npCalmLay(k float32) float32 { return clamp01((k - 0.2) / 0.8) }
 
 // npCalmCover lies over a calm Now Playing, under its top strip (which
 // drags the window), with no pointer: the pointer over a button or a line
-// of lyrics took theirs, a hand, and stayed. The first press, wheel or key
+// of lyrics took theirs, a hand, and stayed. The first press or wheel
 // on it wakes the view, and does nothing else: what was under it is
 // faded and may not be where it looks.
-func (a *app) npCalmCover() {
-	panicStub()
+func (a *app) npCalmCover(v *npView) {
+	st := &a.more.npCalm
+	when(func() bool { return st.calm && a.npPointer }, func() {
+		ui.Box().Style(fills, s.Top(topBar()), s.Cursor(s.CursorNone)).
+			OnPress(func(bool) { st.wake() }).
+			OnScroll(func(ui.ScrollEvent) bool {
+				st.wake()
+				return true
+			})
+	})
 }
 
 // npBusy reports whether something in Now Playing is in use: a menu, a
@@ -88,20 +140,34 @@ func (a *app) npBusy() bool {
 	return a.menu.open || a.npScrub.held || a.npScrub.active || a.more.queue.open || a.npCommentsOut()
 }
 
-// npFade fades e as Now Playing calms, and lets the pointer through it once
-// mostly gone: a first touch then wakes the view rather than pressing what
-// was there.
-func npFade(e ui.Element, calm float32) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+// npFade fades e as Now Playing calms, calm how far it has, and lets the
+// pointer through it once mostly gone: a first touch then wakes the view
+// rather than pressing what was there.
+func npFade(e ui.Element, calm func() float32) ui.Element {
+	return e.Style(ui.LiveOpacity(func() float32 { return 1 - npCalmFade(calm()) })).
+		IgnoreInput(func() bool { return npCalmFade(calm()) > 0.5 })
 }
 
 // npFold is a piece of the cover's column that folds up as Now Playing
 // calms, fading as it goes: as tall as body is, open, and none at all once
-// calm.
-func (a *app) npFold(key string, calm float32, body func()) {
-	panicStub()
+// calm. It returns what it folds, as tall as it is open.
+func (a *app) npFold(calm func() float32, body func()) ui.Element {
+	var open ui.Element
+	npFade(ui.Box(), calm).Style(s.Shrink(0), s.Overflow(func() s.OverflowMode {
+		if calm() > 0 {
+			// Clipped only as it folds: awake, what stands out of it shows
+			// whole, as the volume's percent over its slider and the
+			// quality's badge, taller than its row.
+			return s.ClipY
+		}
+		return s.Visible
+	}), s.Height(func() s.Length {
+		if calm() == 0 {
+			return s.Auto
+		}
+		return s.Px(open.Size().Get().Height * (1 - npCalmLay(calm())))
+	})).Children(func() { open = ui.Column().Style(s.Shrink(0)).Children(body) })
+	return open
 }
 
 // npCursor is where the pointer is on the screen; tests, with no app
