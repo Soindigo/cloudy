@@ -139,11 +139,34 @@ const (
 // fanned down for it: as far in full motion, springing open as a pane a
 // hover opens does; in lite motion they stay fanned, as far as the strip's
 // words need, and only the colors fade; at once with motion off.
-func (a *app) deckSpread(deck ui.Element) (spread, fan float32) {
-	panicStub()
-	var r0 float32
-	var r1 float32
-	return r0, r1
+func (a *app) deckSpread(deck ui.Element) (spread, fan func() float32) {
+	d := &a.deck
+	over := hovering(deck)
+	v := ui.NewAnimated(0, growQuick)
+	follow(func() bool {
+		return over.Get() || d.pulling || d.flipping || d.targeting || d.editing || d.nudging || d.stripHover
+	}, func(open, _ bool) {
+		switch a.motionLevel() {
+		case motionOff:
+			v.Jump(b2f(open))
+		case motionLite:
+			v.Animate(b2f(open), motionFade)
+		default:
+			anim := growQuick
+			if !open {
+				anim = growClose
+			}
+			v.Animate(b2f(open), anim)
+		}
+	})
+	spread = now(func() float32 { return clamp01(v.Get()) })
+	fan = now(func() float32 {
+		if a.motionLevel() == motionLite {
+			return 1
+		}
+		return max(v.Get(), 0)
+	})
+	return spread, fan
 }
 
 // deckPaperAt is how much of the page's color lies over a page depth pages
@@ -157,18 +180,31 @@ func deckPaperAt(depth, spread float32) float32 {
 	return lerp(near, far, min(depth-1, 1))
 }
 
-// deckCardShadow gives a page of the calendar its shadow, lifted as far as
-// lift by the pointer over it: faint at rest, full as the calendar spreads.
-func (a *app) deckCardShadow(card ui.Element, lift float32) {
-	panicStub()
+// deckCardShadow gives the card of the page pg its shadow, lifted as far
+// as lift by the pointer over it: faint at rest, full as the calendar
+// spreads, and none while the page turns.
+func (a *app) deckCardShadow(card ui.Element, pg deckPage, lift func() float32) {
+	card.Style(s.Shadow(now(func() []s.BoxShadow {
+		if !a.deckFlat(pg) {
+			return nil
+		}
+		l, k := lift(), float32(0)
+		if a.deck.spread != nil {
+			k = a.deck.spread()
+		}
+		k = max(k, l)
+		return []s.BoxShadow{{Y: lerp(3, 14+8*l, k), Blur: lerp(10, 34+12*l, k), Spread: lerp(-4, -14, k), Color: pal.cardShade.Alpha(lerp(0.45, 1, k))}}
+	})))
 }
 
 // deckPaper lays the page's color over a page under the front one, alpha
 // of it, so that it shows as an edge of paper in the page's own color.
-func deckPaper(tone s.Color, alpha float32) {
-	if alpha <= 0.003 {
-		return
-	}
-	// TODO(mygo 1.0): .Background(tone.Alpha(min(alpha, 0.95))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(dailyRadius), s.Background(tone.Alpha(min(alpha, 0.95)))).PassThrough(true)
+func deckPaper(tone func() s.Color, alpha func() float32) {
+	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(dailyRadius),
+		s.Background(func() s.Color {
+			if v := alpha(); v > 0.003 {
+				return tone().Alpha(min(v, 0.95))
+			}
+			return s.Transparent
+		})).PassThrough(true)
 }

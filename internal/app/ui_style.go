@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	mygostyle "github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -267,45 +267,89 @@ const (
 // in cards. Wide enough, mood and scene share a card of nine columns, four
 // and five, and the genres fill two rows of the same nine under it.
 func (a *app) roamSection() {
-	panicStub()
+	ui.Row().Style(s.Align(s.End), s.Gap(16)).Children(func() {
+		ui.Box().Style(s.Grow(1)).Children(func() { a.sectionLarge("风格漫游") })
+		ui.Text(now(func() string {
+			style, language := a.roamChoice()
+			if picked := strings.Trim(strings.Join([]string{language, style}, " · "), " · "); picked != "" {
+				return "当前：" + picked
+			}
+			return "选一个风格开始，无需登录"
+		})).Style(s.FontSize(13), s.TextColor(pal.muted), s.SingleLine(true), s.Margin(0, 0, 20, 0))
+	})
+	var languages, moods, scenes, genres []roamStyle
+	for _, g := range roamGroups {
+		switch g.title {
+		case "语种":
+			languages = g.styles
+		case "心情":
+			moods = g.styles
+		case "场景":
+			scenes = g.styles
+		case "曲风":
+			genres = g.styles
+		}
+	}
+	ui.Row().Style(s.Wrap(true), s.GapX(8), s.GapY(8), s.Align(s.Center), s.Margin(0, 0, 16, 0)).Children(func() {
+		ui.Text("语种").Style(s.FontSize(13), s.FontWeight(600), s.TextColor(pal.muted), s.Margin(0, 6, 0, 2))
+		for i := range languages {
+			a.languagePill(&languages[i])
+		}
+	})
+	inner := func() float32 { return a.pageWidth() - 2*pagePad }
+	ui.Column().Style(s.Gap(12)).Children(func() {
+		by(func() int {
+			cols := int((inner() - 2*roamPad + roamGap) / (roamTileMin + roamGap))
+			if cols >= roamWide {
+				return roamWide
+			}
+			return min(max(cols, 3), 8)
+		}, func(cols int) {
+			if cols == roamWide {
+				a.roamPairCard(now(inner), "心情", moods, "场景", scenes)
+				a.roamCard("曲风", genres, roamWide)
+				return
+			}
+			a.roamCard("心情", moods, cols)
+			a.roamCard("场景", scenes, cols)
+			a.roamCard("曲风", genres, cols)
+		})
+	})
 }
 
 // roamCardBox is the card a group of styles sits in. Light, over the cover's
 // colors, the settings' milky white would cover them: a thin pane of glass
 // lets them through. The settings' cards keep theirs, over their own window.
 func (a *app) roamCardBox() ui.Element {
-	fill, edge := a.cardColors()
-	if !a.pal.dark && a.settings.mainGlass() {
-		fill, edge = white.Alpha(0.25), white.Alpha(0.5)
+	colors := func() (fill, edge s.Color) {
+		if !a.pal.dark && a.settings.mainGlass() {
+			return white.Alpha(0.25), white.Alpha(0.5)
+		}
+		return a.cardColors()
 	}
-	// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(edge) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	return ui.Column().Style(mygostyle.Padding(roamPad-2, roamPad, roamPad, roamPad), mygostyle.Radius(20), mygostyle.Background(fill), mygostyle.BorderWidth(0.5), mygostyle.BorderColor(edge))
+	return ui.Column().Style(s.Padding(roamPad-2, roamPad, roamPad, roamPad), s.Radius(20), s.BorderWidth(0.5),
+		s.Background(now(func() s.Color { fill, _ := colors(); return fill })),
+		s.BorderColor(now(func() s.Color { _, edge := colors(); return edge })))
 }
 
 // roamTitle heads a group: its name and how many styles it holds.
 func (a *app) roamTitle(title string, n int) ui.Element {
-	p := a.pal
-	return ui.Row().Style(mygostyle.Gap(6), mygostyle.Align(mygostyle.Baseline), mygostyle.Padding(0, 2)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(title).Style(mygostyle.FontSize(14), mygostyle.FontWeight(600), mygostyle.TextColor(p.text))
-		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(strconv.Itoa(n)).Style(mygostyle.FontSize(12.5), mygostyle.TextColor(p.faint))
+	return ui.Row().Style(s.Gap(6), s.Align(s.Baseline), s.Padding(0, 2)).Children(func() {
+		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(pal.text))
+		ui.Text(strconv.Itoa(n)).Style(s.FontSize(12.5), s.TextColor(pal.faint))
 	})
 }
 
 // roamCard is one group in a card, in cols columns. The genres end on a tile
 // that roams a style picked at random, which fills the last cell of nine.
 func (a *app) roamCard(title string, styles []roamStyle, cols int) {
-	a.roamCardBox().Style(mygostyle.Gap(10)).Children(func() {
+	a.roamCardBox().Style(s.Gap(10)).Children(func() {
 		a.roamTitle(title, len(styles))
-		ui.Box().Key("grid").Style(mygostyle.Columns(mygostyle.Repeat(cols, mygostyle.Fr(1))), mygostyle.GapX(roamGap), mygostyle.GapY(roamGap)).Children(func() {
+		grid(just(cols)).Style(s.GapX(roamGap), s.GapY(roamGap)).Children(func() {
 			for i := range styles {
-				// TODO(mygo 1.0): styleTile no longer takes a context: give the key to the element it makes with .Key
 				a.styleTile(&styles[i])
 			}
 			if title == "曲风" {
-				// TODO(mygo 1.0): shuffleTile no longer takes a context: give the key to the element it makes with .Key
 				a.shuffleTile()
 			}
 		})
@@ -315,48 +359,186 @@ func (a *app) roamCard(title string, styles []roamStyle, cols int) {
 // roamPairCard puts two groups side by side in one card of nine columns, four
 // for the first and five for the second, with a hairline between. inner is
 // the width the card spans, which places the hairline in the gap.
-func (a *app) roamPairCard(inner float32, leftTitle string, left []roamStyle, rightTitle string, right []roamStyle) {
+func (a *app) roamPairCard(inner func() float32, leftTitle string, left []roamStyle, rightTitle string, right []roamStyle) {
 	const split = 4
-	tile := (inner - 2*roamPad - (roamWide-1)*roamGap) / roamWide
 	a.roamCardBox().Children(func() {
-		ui.Box().Key("grid").Style(mygostyle.Columns(mygostyle.Repeat(roamWide, mygostyle.Fr(1))), mygostyle.GapX(roamGap), mygostyle.GapY(roamGap)).Children(func() {
-			// TODO(mygo 1.0): roamTitle no longer takes a context: give the key to the element it makes with .Key
-			a.roamTitle(leftTitle, len(left)).Style(mygostyle.ColumnStart(1), mygostyle.RowStart(1), mygostyle.ColumnSpan(int16(split)))
-			// TODO(mygo 1.0): roamTitle no longer takes a context: give the key to the element it makes with .Key
-			a.roamTitle(rightTitle, len(right)).Style(mygostyle.ColumnStart(int16(split+1)), mygostyle.RowStart(1), mygostyle.ColumnSpan(int16(roamWide-split)))
+		grid(just(roamWide)).Style(s.GapX(roamGap), s.GapY(roamGap)).Children(func() {
+			a.roamTitle(leftTitle, len(left)).Style(s.ColumnStart(1), s.RowStart(1), s.ColumnSpan(int16(split)))
+			a.roamTitle(rightTitle, len(right)).Style(s.ColumnStart(int16(split+1)), s.RowStart(1), s.ColumnSpan(int16(roamWide-split)))
 			for i := range left {
-				// TODO(mygo 1.0): styleTile no longer takes a context: give the key to the element it makes with .Key
-				a.styleTile(&left[i]).Style(mygostyle.ColumnStart(int16(1+i%split)), mygostyle.RowStart(int16(2+i/split)))
+				a.styleTile(&left[i]).Style(s.ColumnStart(int16(1+i%split)), s.RowStart(int16(2+i/split)))
 			}
 			for i := range right {
-				// TODO(mygo 1.0): styleTile no longer takes a context: give the key to the element it makes with .Key
-				a.styleTile(&right[i]).Style(mygostyle.ColumnStart(int16(split+1+i%(roamWide-split))), mygostyle.RowStart(int16(2+i/(roamWide-split))))
+				a.styleTile(&right[i]).Style(s.ColumnStart(int16(split+1+i%(roamWide-split))), s.RowStart(int16(2+i/(roamWide-split))))
 			}
 		})
-		x := roamPad + split*(tile+roamGap) - roamGap/2 - 0.5
-		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Background(a.pal.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Key("rule").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(x), mygostyle.Top(roamPad+28), mygostyle.Bottom(roamPad), mygostyle.Width(1), mygostyle.Background(a.pal.hairline))
+		x := func() float32 {
+			tile := (inner() - 2*roamPad - (roamWide-1)*roamGap) / roamWide
+			return roamPad + split*(tile+roamGap) - roamGap/2 - 0.5
+		}
+		ui.Box().Style(s.Position(s.Absolute), s.Left(x), s.Top(roamPad+28), s.Bottom(roamPad), s.Width(1), s.Background(pal.hairline))
 	})
 }
 
 // languagePill is a language: a capsule that lit stays lit under any style
 // chosen below, and goes out on a second click.
-func (a *app) languagePill(s *roamStyle) {
-	panicStub()
+func (a *app) languagePill(st *roamStyle) {
+	on := now(func() bool {
+		_, language := a.roamChoice()
+		return language == st.label
+	})
+	pill := ui.ButtonBase().Style(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 14), s.Gap(7), s.Radius(999), s.Align(s.Center), s.BorderWidth(1)).
+		FocusRing(false).Label(st.label)
+	over, held := hovering(pill), pressing(pill)
+	bg := inkTo(func() s.Color {
+		switch {
+		case on():
+			return a.pal.accent.Alpha(0.16)
+		case over.Get():
+			return a.pal.press
+		}
+		return a.pal.hover
+	}, motionHover)
+	edge := inkTo(func() s.Color {
+		if on() {
+			return a.pal.accent
+		}
+		return a.pal.hairline
+	}, motionHover)
+	ink := now(func() s.Color {
+		if on() {
+			return a.pal.accent
+		}
+		return a.pal.text
+	})
+	down := easedOn(held.Get, ui.Snappy)
+	pill.Style(s.Background(bg.Get), s.BorderColor(edge.Get), ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 - 0.04*down.Get()} }))
+	pill.OnClick(func() { a.playStyle(st.label) })
+	pill.Children(func() {
+		if st.icon != nil {
+			ui.Icon(st.icon).Style(square(16), s.TextColor(ink))
+		} else {
+			ui.Text(st.glyph).Style(s.FontSize(15), s.FontWeight(800), s.TextColor(ink))
+		}
+		ui.Text(now(func() string {
+			if on() && isRoam(a.radioStarting) {
+				return "正在调频…"
+			}
+			return st.label
+		})).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(pal.text), s.SingleLine(true))
+	})
 }
 
 // shuffleTile roams a style picked at random, other than the one playing,
 // keeping the language chosen.
 func (a *app) shuffleTile() {
-	panicStub()
+	tile := ui.ButtonBase().Style(s.Direction(s.Vertical), s.Height(72), s.Gap(6), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1)).
+		FocusRing(false).Label("随机漫游")
+	over, held := hovering(tile), pressing(tile)
+	bg := inkTo(func() s.Color {
+		if over.Get() {
+			return a.pal.hover
+		}
+		return s.Transparent
+	}, motionHover)
+	edge := inkTo(func() s.Color {
+		if over.Get() {
+			return a.pal.muted
+		}
+		return a.pal.faint
+	}, motionHover)
+	down := easedOn(held.Get, ui.Snappy)
+	tile.Style(s.Background(bg.Get), s.BorderColor(edge.Get), ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 - 0.03*down.Get()} }))
+	tile.OnClick(func() {
+		style, _ := a.roamChoice()
+		var pick []string
+		for _, g := range roamGroups {
+			if g.title == "语种" {
+				continue
+			}
+			for _, r := range g.styles {
+				if r.label != style {
+					pick = append(pick, r.label)
+				}
+			}
+		}
+		if len(pick) > 0 {
+			a.playStyle(pick[rand.IntN(len(pick))])
+		}
+	})
+	tile.Children(func() {
+		ui.Icon(iconShuffle).Style(square(22), s.TextColor(pal.muted))
+		ui.Text("随机漫游").Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(pal.muted), s.SingleLine(true))
+	})
 }
 
 // styleTile is a style: lit while it plays, and framed in the accent under
 // the pointer. The colors follow the cover playing when the settings say so,
 // through the palette's accent.
-func (a *app) styleTile(s *roamStyle) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) styleTile(st *roamStyle) ui.Element {
+	on := now(func() bool {
+		style, language := a.roamChoice()
+		return style == st.label || language == st.label
+	})
+	tile := ui.ButtonBase().Style(s.Direction(s.Vertical), s.Height(72), s.Gap(6), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1.5)).
+		FocusRing(false).Label(st.label)
+	over, held := hovering(tile), pressing(tile)
+	bg := inkTo(func() s.Color {
+		switch {
+		case on():
+			return a.pal.accent.Alpha(0.16)
+		case over.Get():
+			return a.pal.press
+		}
+		return a.pal.hover
+	}, motionHover)
+	edge := inkTo(func() s.Color {
+		if on() {
+			return a.pal.accent
+		}
+		return s.Transparent
+	}, motionHover)
+	ink := now(func() s.Color {
+		if on() {
+			return a.pal.accent
+		}
+		return a.pal.text
+	})
+	up, down := easedOn(over.Get, ui.Snappy), easedOn(held.Get, ui.Snappy)
+	tile.Style(s.Background(bg.Get), s.BorderColor(edge.Get), ui.LivePose(func() s.Transform {
+		return s.Transform{Y: -2 * up.Get() * (1 - down.Get()), Scale: 1 - 0.03*down.Get()}
+	}))
+	tile.OnClick(func() { a.playStyle(st.label) })
+	// The icon, or the glyph of a language, colored as color says.
+	mark := func(color func() s.Color) {
+		if st.icon != nil {
+			ui.Icon(st.icon).Style(square(22), s.TextColor(color))
+		} else {
+			ui.Text(st.glyph).Style(s.FontSize(21), s.FontWeight(800), s.TextColor(color), s.LineHeight(1.15))
+		}
+	}
+	return tile.Children(func() {
+		// Under the pointer the icon lights up: a blurred copy of it in the
+		// accent shows through behind the sharp one. The copy is a normal
+		// child and the sharp one absolute, as absolute children paint last.
+		ui.Box().Style(square(22)).Children(func() {
+			ui.Show(over.Get, func() {
+				ui.Box().Style(square(22), s.Opacity(0.8), s.Align(s.Center), s.Justify(s.Center)).Blur(6).Children(func() {
+					mark(now(func() s.Color { return a.pal.accent }))
+				})
+			})
+			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), square(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { mark(ink) })
+		})
+		// The label stays in the text color: the icon alone takes the
+		// accent, so a row of chosen tiles still reads as words.
+		ui.Text(now(func() string {
+			if on() && isRoam(a.radioStarting) {
+				return "正在调频…"
+			}
+			return st.label
+		})).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(pal.text), s.SingleLine(true))
+		when(on, func() {
+			ui.Icon(iconCheck).Style(s.Position(s.Absolute), s.Top(8), s.Right(9), square(11), s.TextColor(pal.accent))
+		})
+	})
 }

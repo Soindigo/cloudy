@@ -4,6 +4,9 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -127,5 +130,33 @@ func radarTitle(r radar, pl music.Playlist) string {
 
 // radarSection is the radars' section: a row of them, unfolding to all.
 func (a *app) radarSection() {
-	panicStub()
+	when(func() bool { return a.profile != nil && hasRadars() }, func() {
+		cols := a.columns(168)
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Margin(34, 0, 14, 0)).Children(func() {
+			ui.Text("私人雷达").Style(s.FontSize(19), s.FontWeight(700), s.LetterSpacing(-0.3))
+			ui.Text("每天更新").Style(s.FontSize(13), s.FontWeight(600), s.TextColor(pal.faint), s.Margin(3, 0, 0, 0))
+			ui.Box().Style(s.Grow(1))
+			when(func() bool { return len(radars) > cols() }, func() {
+				a.foldButton(func() bool { return a.radar.open }, func() int { return len(radars) }, func() { a.radar.open = !a.radar.open })
+			})
+		})
+		type fold struct {
+			open bool
+			cols int
+		}
+		by(func() fold { return fold{a.radar.open, cols()} }, func(f fold) {
+			a.foldGrid("radars", f.open, len(radars), f.cols, 28, func() ui.Element {
+				return grid(cols).Style(s.GapX(20), s.GapY(28))
+			}, func(i int) {
+				r := radars[i]
+				a.coverCard(coverCard{
+					name:  r.name,
+					cover: func() string { return a.radarCover(r) },
+					sub:   func() string { return radarTitle(r, a.radar.lists[r.id]) },
+					play:  func() { a.loadPlaylist(accountRef(r.id), true) },
+					open:  func() { a.open(route{page: pagePlaylist, ref: accountRef(r.id)}) },
+				})
+			})
+		})
+	})
 }
