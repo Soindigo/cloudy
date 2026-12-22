@@ -1,5 +1,10 @@
 package app
 
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
 const (
 	sidebarMin = 200 // the search field and the account still fit
 	sidebarMax = 380
@@ -22,7 +27,41 @@ func (a *app) sideWidth(w float32) float32 {
 // sidebarResizer is the sidebar's right edge, which the pointer drags to
 // widen or narrow it; a double click makes it as it was.
 func (a *app) sidebarResizer() {
-	panicStub()
+	win := ui.Current().Size()
+	wide := func() float32 { return a.sideWidth(win.Peek().Width) }
+	from, at := float32(0), float32(0)
+	// Inside the sidebar: over its edge, the page, drawn after it, would
+	// take the press.
+	edge := ui.Box().Label("调整侧边栏宽度").Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Width(6), s.Cursor(s.CursorResizeEW), centered)
+	edge.OnPointer(func(e ui.PointerEvent) {
+		switch {
+		case e.Kind == ui.PointerPress && e.Button == 0 && e.Clicks == 2:
+			a.settings.SidebarWidth = 0
+			a.settings.save()
+		case e.Kind == ui.PointerPress && e.Button == 0:
+			a.sideDragging = true
+			from, at = wide(), e.Window.X
+		case !a.sideDragging:
+		case e.Kind == ui.PointerMove:
+			if e.Window.X != at || int(wide()) != int(from) {
+				a.settings.SidebarWidth = int(from + e.Window.X - at)
+			}
+		case e.Kind == ui.PointerRelease, e.Kind == ui.PointerCancel:
+			// Let go: kept for the next launch.
+			a.sideDragging = false
+			if w := int(wide()); w != int(from) {
+				a.settings.SidebarWidth = w
+				a.settings.save()
+			}
+		}
+	})
+	over := hovering(edge)
+	edge.Children(func() {
+		// A line along the edge shows what the pointer may drag.
+		ui.Show(over.Get, func() {
+			ui.Box().PassThrough(true).Style(s.Width(2), s.Grow(1), s.Radius(1), s.Background(pal.accent.Alpha(0.5)))
+		})
+	})
 }
 
 // sideDims are the sizes of the sidebar's rows, as the listener chose them.

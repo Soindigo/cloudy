@@ -190,8 +190,9 @@ func deskFlyLags(n int) (lag, total time.Duration) {
 // bounds, or back, and reports whether it could: otherwise they come or go
 // at once.
 func (a *app) startDeskFly(opening bool, desk mygo.Rectangle) bool {
+	from := a.deskBtn.LayoutBounds()
 	if a.motion != motionFull || a.tray == nil || a.win == nil || !a.win.IsVisible() || a.win.IsMinimized() ||
-		a.deskBtn.W == 0 || a.deskFly.win != nil || a.morph.win != nil {
+		from.W == 0 || a.deskFly.win != nil || a.morph.win != nil {
 		return false
 	}
 	main, _ := a.deskLines()
@@ -199,7 +200,7 @@ func (a *app) startDeskFly(opening bool, desk mygo.Rectangle) bool {
 		return false
 	}
 	cb := a.win.ContentBounds()
-	btn := ui.Rect{X: float32(cb.X) + a.deskBtn.X, Y: float32(cb.Y) + a.deskBtn.Y, W: a.deskBtn.W, H: a.deskBtn.H}
+	btn := ui.Rect{X: float32(cb.X) + from.X, Y: float32(cb.Y) + from.Y, W: from.W, H: from.H}
 	if a.settings.DeskVertical || main.scroll {
 		// Standing, or sliding, character by character as they show in
 		// the window: a line sliding showed at once (1.3.10 test.5).

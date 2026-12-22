@@ -158,36 +158,19 @@ func (a *app) removeComment(cs *commentState, id string) {
 // commentCountButton is a speech bubble with how many comments the song
 // has, by its heart in Now Playing: a click brings the comments out in
 // their drawer, at the right, and another puts them away.
-func (a *app) commentCountButton(tr *music.Track, size float32, color s.Color) ui.Element {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !commentable(tr) {
-		return ui.Box()
-	}
-	n := 0
-	if cs := a.commentsFor(tr); cs.loaded && installedSource(tr.Source) {
-		n = cs.total
-	}
-	wrap := ui.Box().Style(s.Width(countSlot(size, true)), s.Height(size+16), s.Align(s.Start))
-	wrap.Children(func() {
-		on := a.npCommentsOut()
-		tint := color
-		if on {
-			tint = white
+func (a *app) commentCountButton(tr func() *music.Track, size float32, color func() s.Color) ui.Element {
+	return a.commentsButton(tr, size, now(func() s.Color {
+		if a.npCommentsOut() {
+			return white
 		}
-		// TODO(mygo 1.0): this handler changes a.npComments, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		commentIcon(size, tint, n > 0).OnClick(func() {
-			if on {
-				a.npComments = false
-			} else {
-				a.openNpComments()
-			}
-		})
-		if n > 0 {
-			// TODO(mygo 1.0): notchCount no longer takes a context: give the key to the element it makes with .Key
-			notchCount(commentBadge(n), size, tint)
+		return color()
+	}), just(true), func() {
+		if a.npCommentsOut() {
+			a.npComments = false
+		} else {
+			a.openNpComments()
 		}
 	})
-	return wrap
 }
 
 // commentBadge is a count as NetEase's apps show one by a button: up to
@@ -211,53 +194,63 @@ func commentBadge(n int) string {
 // button does, and again puts them away; on Now Playing, they come out in
 // its own drawer.
 // Without counted, the count is only in its tooltip.
-func (a *app) barCommentButton(tr *music.Track, size float32, color s.Color, counted bool) ui.Element {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !commentable(tr) {
-		return ui.Box()
-	}
-	cs := a.commentsFor(tr)
-	loaded := cs.loaded && installedSource(tr.Source)
-	n := 0
-	if loaded {
-		n = cs.total
-	}
-	shown := n
-	if !counted {
-		shown = 0
-	}
-	wrap := ui.Box().Style(s.Width(countSlot(size, counted)), s.Height(size+16), s.Align(s.Start)).Label("播放栏评论")
-	wrap.Children(func() {
-		if !a.nowPlaying && a.songCommentsOut(tr.Key()) {
-			color = a.pal.text
+func (a *app) barCommentButton(tr func() *music.Track, size float32, color func() s.Color, counted func() bool) ui.Element {
+	return a.commentsButton(tr, size, now(func() s.Color {
+		if t := tr(); !a.nowPlaying && t != nil && a.songCommentsOut(t.Key()) {
+			return a.pal.text
 		}
-		button := commentIcon(size, color, shown > 0)
-		if loaded {
-			button.Tooltip(fmt.Sprintf("%d 条评论", n))
+		return color()
+	}), counted, func() {
+		if a.nowPlaying {
+			a.openNpComments()
+		} else {
+			a.toggleSongComments(*tr())
 		}
-		button.OnClick(func() {
-			if a.nowPlaying {
-				a.openNpComments()
-			} else {
-				a.toggleSongComments(*tr)
-			}
-		})
-		if shown > 0 {
-			// TODO(mygo 1.0): notchCount no longer takes a context: give the key to the element it makes with .Key
-			notchCount(commentBadge(n), size, color)
+	}).Label("播放栏评论")
+}
+
+// commentsButton is the speech bubble of the comments of the song tr is, if
+// it can have any, which press opens: how many there are sits in its notch
+// if counted.
+func (a *app) commentsButton(tr func() *music.Track, size float32, color func() s.Color, counted func() bool, press func()) ui.Element {
+	total := now(func() int {
+		t := tr()
+		if t == nil || !commentable(t) {
+			return -1
 		}
+		if cs := a.commentsFor(t); cs.loaded && installedSource(t.Source) {
+			return cs.total
+		}
+		return -1
 	})
-	return wrap
+	notched := func() bool { return counted() && total() > 0 }
+	has := now(func() bool { t := tr(); return t != nil && commentable(t) })
+	return ui.Box().Style(s.Height(size+16), s.Align(s.Start), s.Width(func() float32 {
+		if !has() {
+			return 0
+		}
+		return countSlot(size, counted())
+	})).Children(func() {
+		ui.Show(has, func() {
+			commentIcon(size, color, notched).OnClick(press).Tooltip(func() string {
+				if n := total(); n >= 0 {
+					return fmt.Sprintf("%d 条评论", n)
+				}
+				return "评论"
+			})
+			ui.Show(notched, func() { notchCount(func() string { return commentBadge(total()) }, size, color) })
+		})
+	})
 }
 
 // commentIcon is the speech bubble of the comments, a little smaller than
 // the heart beside it, in a button as big as the heart's; notched, its
 // upper right is open for the count.
-func commentIcon(size float32, color s.Color, notched bool) ui.Element {
-	icon := iconComment
-	if notched {
-		icon = iconCommentNotch
-	}
-	// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
-	return iconButton(icon, size*0.9, color, "评论").Style(s.Width(size+16), s.Height(size+16))
+func commentIcon(size float32, color func() s.Color, notched func() bool) ui.Element {
+	return iconButton(func() *ui.SVG {
+		if notched() {
+			return iconCommentNotch
+		}
+		return iconComment
+	}, size*0.9, color, "评论").Style(square(size + 16))
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -237,8 +238,11 @@ func deckDesc(pg deckPage) string {
 
 // drawer builds fn under what comes before it while open, growing into
 // view as it opens and shrinking away as it closes, clipped.
-func drawer(key string, open bool, fn func()) {
-	panicStub()
+func drawer(open func() bool, fn func()) {
+	when(open, func() {
+		ui.Column().Style(s.Shrink(0), s.Overflow(s.Clip), s.Enter(s.Opacity(0), s.Collapse(true)), s.Exit(s.Opacity(0), s.Collapse(true)),
+			ui.Animate(&ui.Transition{Opacity: true, Size: true, Animation: ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}})).Children(fn)
+	})
 }
 
 // deckSort is a page of the calendar dragged to a new place in the

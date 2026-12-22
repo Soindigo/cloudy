@@ -6,9 +6,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/player"
 )
 
@@ -50,11 +52,11 @@ const scrubTouch = 6
 // clicked: the bar thickens under the pointer, and its knob shows. With a
 // smoke color, the bar is a comet while music plays: what has played is a
 // streak brightening to the playhead, which glows and trails smoke that
-// rises and fades, thicker as the music is louder.
-func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, smoke style.Color) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+// rises and fades, thicker as the music is louder. Its colors are painted,
+// not the theme's names for them.
+func (a *app) scrubber(st *scrubState, track, fill, smoke func() style.Color, height float32) ui.Element {
+	l := here()
+	return a.nScrubber(l, st, a.nTicks(l, false), track, fill, smoke, height)
 }
 
 // scrubLook is how a progress bar looks at a moment: its colors, how high
@@ -292,19 +294,6 @@ func drawSmoke(p painter, x, y float32, now time.Time, loud float32, color style
 	}
 }
 
-// tickTimes redraws the view as the times shown next change: clock rounds
-// to the second, so the time played turns over at each half second, and
-// the time left where what remains does (#602). Redrawn at whole seconds,
-// a redraw between them, as the pointer moved, showed the next second half
-// a second early, and the one after a second and a half later.
-//
-// left says the view shows the time left too; without it, as on the
-// player bar, its turns are no cause to redraw, and the view redraws once a
-// second rather than twice.
-func (a *app) tickTimes(left bool) {
-	panicStub()
-}
-
 // nextTimeTick is how long until clock shows another time played, pos, or
 // another time left of dur, at speed, with a moment to spare.
 func nextTimeTick(pos, dur time.Duration, speed float64) time.Duration {
@@ -330,17 +319,39 @@ func nextTimeTick(pos, dur time.Duration, speed float64) time.Duration {
 // it, as an AppKit popover: a native slider standing up, the volume in
 // percent over it. It opens as the pointer comes over the speaker, which
 // shows that the wheel there turns it, and closes a moment after the
-// pointer has left both; a click keeps it open until a click elsewhere.
-func (a *app) volumeButton(color style.Color, size float32) {
-	panicStub()
-}
-
-// hoverOpen is how a popover the pointer opens stays open: whether the
-// pointer opened it rather than a click, and when the pointer was last
-// over it or what opened it.
-type hoverOpen struct {
-	byHover bool
-	at      time.Time
+// pointer has left both; a click mutes, and keeps it open until a click
+// elsewhere.
+func (a *app) volumeButton(color func() style.Color, size float32) {
+	b := iconButton(now(func() *ui.SVG { return crisp(volumeIcon(a.volume)) }), size, color, "音量").Style(square(size + 18)).
+		OnClick(a.toggleMute).OnScroll(a.scrollVolume)
+	c, over, inPane := ui.Current(), hovering(b), ui.NewSignal(false)
+	stop := func() {}
+	ui.Watch(func() bool { return over.Get() || inPane.Get() }, func(on, _ bool) {
+		stop()
+		stop = func() {}
+		switch {
+		case on && !a.volumeOpen && over.Peek():
+			a.volumeOpen, a.volumeHovered = true, true
+			a.redraw()
+		case !on && a.volumeOpen && a.volumeHovered:
+			stop = c.After(volumeLinger, func() { a.volumeOpen, a.volumeHovered = false, false })
+		}
+	})
+	// It grows out of the speaker, up, as a capsule, and goes back into it:
+	// quicker than a pane a click opens, as the pointer passing opens it.
+	a.pop(popSpec{key: "volume", open: func() bool { return a.volumeOpen }, anchor: b, anchorR: 14, above: true, align: style.Center,
+		gap: 10, width: 52, radius: 26, height: just(float32(172)), opening: growQuick, shut: func() {
+			// A press on the speaker mutes, and keeps it open.
+			if !over.Peek() {
+				a.volumeOpen, a.volumeHovered = false, false
+			}
+		}}, func(body ui.Element, _ *grown) {
+		body.OnHover(inPane.Set).Style(style.Padding(11, 0, 12, 0), style.Align(style.Center), style.Gap(8)).Label("音量")
+		ui.OnCleanup(func() { inPane.Set(false) })
+		ui.Text(now(func() string { return fmt.Sprintf("%d%%", int(a.volume*100+0.5)) })).
+			Style(style.FontSize(11), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(pal.muted))
+		a.nativeVolumeSlider()
+	})
 }
 
 // volumeLinger is how long the volume stays after the pointer left it, for
@@ -361,15 +372,51 @@ func popoverColors(dark bool) popover {
 
 // nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
 // track, filled with the accent from the foot to a round knob.
-func (a *app) nativeVolumeSlider(pop popover) {
-	panicStub()
+func (a *app) nativeVolumeSlider() {
+	const knob, track = 20, 4
+	v := ui.NewSignal(a.volume)
+	follow(func() float64 { return a.volume }, func(now, _ float64) { v.Set(now) })
+	sl := ui.SliderBase(v, 0, 1, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.01}).FocusRing(false).Label("音量").
+		Style(style.Width(knob+8), style.Height(124), style.PaddingY(knob/2)).OnScroll(a.scrollVolume).
+		OnChange(func() {
+			a.volume = v.Peek()
+			a.pl.SetVolume(a.volume)
+			a.keepVolume()
+		})
+	// Opened by a click, the keys move it; opened by the pointer passing,
+	// it leaves the keys where they were, as in the search field.
+	if !a.volumeHovered {
+		sl.AutoFocus()
+	}
+	pressed := pressing(sl)
+	sl.Draw(drawn(func(p painter, r ui.Rect) {
+		pop := popoverColors(a.pal.dark)
+		top, foot := r.Y+knob/2, r.Y+r.H-knob/2
+		x := r.X + (r.W-track)/2
+		y := foot - (foot-top)*float32(v.Peek())
+		p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, pop.track, track/2)
+		p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, a.pal.accent, track/2)
+		k := ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}
+		p.Shadow(k, knob/2, 0, 0.5, 1.5, 0, style.RGBA(0, 0, 0, 0.3))
+		p.Shadow(k, knob/2, 0, 1, 4, 0, style.RGBA(0, 0, 0, 0.12))
+		fill := pop.knob
+		if pressed.Peek() {
+			fill = fill.Mix(style.RGB(0, 0, 0), 0.06)
+		}
+		p.Fill(k, fill, knob/2)
+		p.Stroke(k, style.RGBA(0, 0, 0, 0.08), knob/2, 0.5)
+	}))
+	redrawn(sl, func() { v.Get(); pressed.Get() })
 }
 
 // scrollVolume turns the volume up as the wheel or the fingers scroll up.
 func (a *app) scrollVolume(ev ui.ScrollEvent) bool {
-	panicStub()
-	var r0 bool
-	return r0
+	// One wheel notch is about 100 DIPs, and should be one percent; a
+	// touchpad's finer deltas stay fine.
+	a.volume = min(1, max(0, a.volume-float64(ev.DY)/10000))
+	a.pl.SetVolume(a.volume)
+	a.keepVolume()
+	return true
 }
 
 // volumeIcon is the speaker for volume v: silent, or with one or two waves.
@@ -382,18 +429,6 @@ func volumeIcon(v float64) *ui.SVG {
 	default:
 		return iconVolume
 	}
-}
-
-// muteButton is the speaker, which mutes and unmutes.
-func (a *app) muteButton(color style.Color) {
-	icon := iconVolume
-	if a.volume == 0 {
-		icon = iconMute
-	}
-	// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
-	iconButton(icon, 16, color, "静音").OnClick(func() {
-		a.toggleMute()
-	})
 }
 
 func (a *app) toggleMute() {
@@ -409,16 +444,36 @@ func (a *app) toggleMute() {
 }
 
 // transport is the row of controls: the play mode, previous, play, next.
-func (a *app) transport(color, dim, on style.Color, size float32) {
-	a.transportRow(color, dim, on, size, false)
+func (a *app) transport(color, dim, on func() style.Color, size float32) (row, play ui.Element) {
+	return a.transportRow(color, dim, on, size, just(false))
 }
 
 // transportRow keeps only previous/play/next in a bar too narrow for the
 // play mode (noMode): it moves to the details menu then, instead of
 // squeezing the song's title. A compact bar keeps it: listeners missed
-// 单曲循环 most of what a compact bar puts away.
-func (a *app) transportRow(color, dim, on style.Color, size float32, noMode bool) {
-	panicStub()
+// 单曲循环 most of what a compact bar puts away. play is its button that
+// plays, for what flies from it.
+func (a *app) transportRow(color, dim, on func() style.Color, size float32, noMode func() bool) (row, play ui.Element) {
+	l, pl := here(), a.pl
+	row = ui.Row().Style(style.Gap(size*0.5), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		mode := from(l, pl.Mode)
+		withMode := func() bool { return !noMode() }
+		ui.Show(withMode, func() {
+			// One button goes through the modes, lit but in order.
+			iconButton(func() *ui.SVG { return modeIcon(mode()) }, size*0.62, func() style.Color {
+				if mode() == player.ModeOrder {
+					return dim()
+				}
+				return on()
+			}, func() string { return mode().Name() }).OnClick(func() { a.say("mode", pl.CycleMode().Name()) })
+		})
+		iconButton(iconPrev, size*0.85, color, "上一首").OnClick(pl.Prev)
+		play = playButton(pl.Playing, size*1.25, color).OnClick(pl.TogglePlay)
+		iconButton(iconNext, size*0.85, color, "下一首").OnClick(pl.Next)
+		// As wide as the mode's button, for play to stay in the middle.
+		ui.Show(withMode, func() { ui.Box().Style(style.Width(size*0.62+16), style.Height(1)) })
+	})
+	return row, play
 }
 
 // modeIcon is the icon of play mode m.
@@ -451,9 +506,324 @@ const (
 	glassBarInset = 12 // around the cover
 )
 
+// barRoom is how the player bar shares out the room it has.
+type barRoom struct {
+	compact, noMode bool
+	centered        bool    // the controls keep the middle, between sides of one width
+	middle          float32 // the controls over the progress
+	gap             float32
+	tools, songMin  float32 // what the sides need
+}
+
+const (
+	barToolIcon, barToolGap = 18, 4
+	barToolButton           = barToolIcon + 16 // icon and the padding of roundButton
+	// barToolGlyph is what the tools draw in their room: 16 in a 2-point
+	// stroke (crisp), sharp on a screen at 150 %, as heavy as 18 in 1.75.
+	barToolGlyph = 16
+)
+
+// barRoomIn shares out the room of the bar in a window ww wide.
+func (a *app) barRoomIn(ww float32, floats bool) (r barRoom) {
+	// Budget the room INSIDE the bar, not the window (whose sidebar can
+	// grow). The title gets its own share before progress takes the rest.
+	available := ww - a.sideWidth(ww) - 40
+	if floats {
+		available = ww - a.sideWidth(ww) - 2*glassBarSide - glassBarInset - 20
+	}
+	r.compact = available < 840
+	// The play mode goes into the menu only well under that.
+	r.noMode = available < barNoModeWidth
+	// The controls and the progress keep the middle, between sides that
+	// share what is left, as up to 1.2.12: in 1.3.0 the song took a fixed
+	// share with the counts beside its heart, which squeezed the progress
+	// and pushed the controls off center. The counts sit in notches of the
+	// icons now, and a compact bar keeps them in the tooltips.
+	// The song side keeps its cover, a readable title (96), the heart and
+	// the comments. The queue always sits with the tools on the other side.
+	r.gap = 20
+	r.tools = 6*barToolButton + 5*barToolGap
+	if r.compact {
+		r.gap = 12
+		r.tools = 4*barToolButton + 3*barToolGap // translation, the queue, the speaker, the details
+	}
+	r.songMin = 48 + 12 + 96 + 2*(countSlot(16, !r.compact)+4)
+	if a.inTogether() {
+		// The two of the room, before the tools (togetherAvatars).
+		r.tools += togetherAvatarsWidth(barToolIcon+2) + barToolGap
+	}
+	// Sides of one width keep the controls centered when that leaves the
+	// middle a long progress; short of it, the sides keep only what they
+	// need and the middle takes the rest, off center but longest.
+	most := available - 2*r.gap - 2*max(r.songMin, r.tools)
+	r.middle = 160
+	if r.centered = most >= barCenteredMiddle; r.centered {
+		r.middle = min(600, max(available*0.45, barCenteredMiddle), most)
+	}
+	return r
+}
+
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume. With LiquidGlass, it floats over the
 // page as a capsule of glass, which what scrolls under it bends through.
 func (a *app) playerBar() {
-	panicStub()
+	follow(func() bool {
+		tr := a.pl.Current()
+		return !a.picked.song.IsZero() && (tr == nil || tr.Ref() != a.picked.song || a.pl.Playing())
+	}, func(over, _ bool) {
+		if over {
+			// Played, or gone: it says what it is again.
+			a.picked = pickedUp{}
+			a.redraw()
+		}
+	})
+	type look struct{ liquid, floats bool }
+	// Floating is the bar's shape, glass its material: a capsule may be
+	// plain, where glass is off or the desktop asks for opaque (#69).
+	by(func() look { return look{a.settings.playerGlass(), a.settings.barFloats()} }, func(k look) { a.playerBarIn(k.liquid, k.floats) })
+}
+
+func (a *app) playerBarIn(liquid, floats bool) {
+	pl, win := a.pl, ui.Current().Size()
+	a.barScrub.lens = liquid && floats
+	room := ui.NewMemo(now(func() barRoom { return a.barRoomIn(win.Get().Width, floats) })).Get
+	counted := func() bool { return !room().compact }
+	// Glass shows anything through: what is on it keeps its contrast by
+	// being stronger than over the plain page.
+	muted, faint := pal.muted, pal.faint
+	const glassH = playerBarHeight - glassBarFoot
+	along := style.Of(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerBarHeight))
+	round := float32(8)
+	if liquid {
+		muted, faint = pal.text.Alpha(0.84), pal.text.Alpha(0.74)
+	}
+	if floats {
+		round = glassH/2 - glassBarInset - 8
+	} else {
+		// Over the foot of the page: while content is under it, its edge
+		// frosts it, with a hairline along the top.
+		edgeShown(ui.Box().PassThrough(true).Style(along), a.underBottom).
+			MaterialFunc(now(func() ui.Material { return glass.ScrollEdge{Hard: true, Bottom: true, Background: a.pal.bg} }))
+	}
+	tr := lasting(pl.Current)
+	playing := now(func() bool { return pl.Current() != nil })
+	// A record, as it turns.
+	spinning := now(func() bool { return pl.Current() != nil && a.spins() })
+	cover := func() float32 {
+		if spinning() {
+			return 24
+		}
+		return round
+	}
+	a.barSpot.track = func() style.Color {
+		if liquid {
+			return a.pal.text.Alpha(0.22)
+		}
+		return a.pal.press
+	}
+	a.barSpot.fill = func() style.Color { return a.pal.text.Alpha(0.75) }
+	a.barSpot.smoke = func() style.Color { return a.pal.accent }
+	follow(cover, func(r, _ float32) { a.barSpot.radius = r })
+
+	bar := ui.Row().Style(along, style.Gap(func() float32 { return room().gap }), style.Align(style.Center))
+	a.barBox = bar
+	if floats {
+		bar.Style(style.Left(glassBarSide), style.Right(glassBarSide), style.Bottom(glassBarFoot), style.Height(glassH),
+			style.Padding(0, 20, 0, glassBarInset), style.Radius(glassH/2), style.Shadow(style.BoxShadow{Y: 6, Blur: 24, Spread: -6, Color: style.RGBA(0, 0, 0, 0.3)}))
+		if liquid {
+			bar.MaterialFunc(now(func() ui.Material { return a.barMaterial(a.pal.dark) }))
+		} else {
+			bar.Style(style.Background(pal.pane), style.BorderWidth(0.5), style.BorderColor(style.LightDark(style.RGBA(0, 0, 0, 0.12), white.Alpha(0.12))))
+		}
+	} else {
+		bar.Style(style.PaddingX(20))
+	}
+	fore := ui.LiveOpacity(a.npFore)
+	side := func(need func(barRoom) float32) style.Attr {
+		return style.Of(style.Basis(0), style.Align(style.Center), style.Gap(barToolGap), fore,
+			style.Grow(func() float32 { return b2f(room().centered) }), style.MinWidth(func() float32 { return need(room()) }))
+	}
+	bar.Children(func() {
+		// What plays, with the heart and the comments.
+		ui.Row().Style(side(func(r barRoom) float32 { return r.songMin })).Children(func() {
+			ui.Show(playing, func() {
+				a.barSong(tr, spinning, cover, muted)
+				// Each in a slot of one width, so that they stand at even
+				// steps; roomy, the counts sit in notches of their icons.
+				when(func() bool { return installedSource(tr().Source) }, func() {
+					a.countedHeart(tr, 16, just(muted), counted).Style(style.Shrink(0))
+				})
+				a.barCommentButton(tr, 16, just(muted), counted).Style(style.Shrink(0))
+			}, func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(square(48), style.Radius(cover), style.Background(pal.hover), centered).Children(func() {
+						ui.Icon(iconNote).Style(square(18), style.TextColor(faint))
+					})
+					ui.Text("未在播放").Style(style.FontSize(13), style.TextColor(muted))
+				})
+			})
+		})
+
+		// Controls over the progress.
+		ui.Column().Style(style.Shrink(0), style.Align(style.Stretch), fore, style.Width(func() float32 { return room().middle }),
+			style.Grow(func() float32 { return b2f(!room().centered) })).Children(func() {
+			_, play := a.transportRow(just(pal.text), just(muted), just(pal.accent), 21, func() bool { return room().noMode })
+			a.barSpot.play = a.lifted(play)
+			ui.Show(playing, func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(-4, 0, 0, 0)).Children(func() {
+					ticks := a.nTicks(here(), false)
+					digits := style.Of(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(faint), style.Width(34))
+					ui.Text(func() string { ticks(); return clock(pl.Position()) }).Style(digits, style.TextAlign(style.End))
+					a.barSpot.scrub = a.lifted(a.scrubber(&a.barScrub, a.barSpot.track, a.barSpot.fill, a.barSpot.smoke, 14).Style(style.Grow(1)))
+					ui.Text(now(func() string { return clock(pl.Duration()) })).Style(digits)
+				})
+			}, func() {
+				// Nothing to show the progress of: what to do, where the
+				// times and an empty bar said 0:00 of nothing.
+				ui.Row().Style(style.Height(14), style.Margin(-4, 0, 0, 0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+					ui.Text("从左侧挑一张歌单，或搜索一首歌开始播放").Style(style.FontSize(10.5), style.TextColor(faint), style.SingleLine(true))
+				})
+			})
+		})
+
+		// The floating windows, the volume, and the song's details.
+		ui.Row().Style(side(func(r barRoom) float32 { return r.tools }), style.Justify(style.End)).Children(func() {
+			a.barTools(tr, playing, func() bool { return room().compact }, muted)
+		})
+	})
+}
+
+// barTools are the buttons at the end of the player bar: a compact one keeps
+// some of them in the menu of the song's details.
+func (a *app) barTools(tr func() *music.Track, playing, compact func() bool, muted style.Color) {
+	lit := func(on *bool) func() style.Color {
+		return now(func() style.Color {
+			if *on {
+				return pal.accent
+			}
+			return muted
+		})
+	}
+	when(a.inTogether, func() {
+		// In a room, the two, first: what opens it.
+		a.togetherAvatars(barToolIcon+2, pal.text, pal.bg)
+	})
+	ui.Show(func() bool { return !compact() }, func() {
+		a.deskBtn = iconButton(crisp(iconSubtitles), barToolGlyph, lit(&a.settings.DeskLyrics), "桌面歌词").Style(square(barToolButton)).OnClick(a.toggleDeskLyrics)
+		ui.OnCleanup(func() { a.deskBtn = ui.Element{} })
+	})
+	// The song's translation under each line of its lyrics, lit while it
+	// shows: Now Playing's and the desktop lyrics'.
+	iconButton(crisp(iconTranslate), barToolGlyph, lit(&a.settings.LyricTrans), "歌词翻译").Style(square(barToolButton)).OnClick(a.toggleLyricTrans)
+	when(func() bool {
+		return !compact() && playing() && !tr().IsEpisode() && tr().Source == accountSource() && tr().ID != ""
+	}, func() {
+		add := iconButton(crisp(iconBarAdd), barToolGlyph, muted, "添加到歌单").Style(square(barToolButton))
+		add.OnClick(func() { a.addToPlaylistMenu(add, tr()) })
+	})
+	a.queueButton(muted, barToolGlyph)
+	a.volumeButton(just(pal.text.Alpha(0.75)), barToolGlyph)
+	ui.Show(playing, func() {
+		a.songMenuOf(tr, false, barToolGlyph, just(muted), "歌曲详情", func() [][]menuAction {
+			if compact() {
+				return [][]menuAction{a.compactPlayerActions(tr())}
+			}
+			return nil
+		}).Style(square(barToolButton))
+	})
+}
+
+// barSong is what plays, in the player bar: its cover, turning if spinning,
+// its corners cover round, its name and its artists. A click opens Now
+// Playing, which the cover and the name fly to.
+func (a *app) barSong(tr func() *music.Track, spinning func() bool, cover func() float32, muted style.Color) {
+	pl := a.pl
+	info := ui.ButtonBase().FocusRing(false).Label("打开正在播放").OnClick(func() { a.nowPlaying = true }).
+		Style(style.Grow(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center), style.Justify(style.Start))
+	hovered := hovering(info)
+	info.Children(func() {
+		art := ui.Box().Label("播放栏封面").Style(square(48), style.Shrink(0))
+		a.coverContext(art, tr)
+		a.barSpot.cover = a.lifted(art)
+		art.Children(func() {
+			// Another song's comes in over the last one's.
+			type shown struct {
+				song music.TrackKey
+				disc bool
+			}
+			by(func() shown { return shown{tr().Key(), spinning()} }, func(k shown) {
+				tr := staying(tr)
+				var pic ui.Element
+				if k.disc {
+					pic = a.barDisc(func() string { return tr().Album.ImageURL }, 48, discFrame)
+				} else {
+					pic = a.trackCover(tr, 120, 48, ui.Untrack(cover))
+				}
+				pic.Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: pal.cardShade}),
+					style.Enter(style.Opacity(0), style.Scale(0.9)), style.Exit(style.Opacity(0), style.Scale(0.9)),
+					ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionPane}))
+			})
+			ui.Show(hovered.Get, func() {
+				ui.Box().PassThrough(true).Style(fills, style.Radius(cover), centered, style.Background(style.RGBA(0, 0, 0, 0.35)), style.TextColor(white)).Children(func() {
+					ui.Icon(iconDown).Style(square(18), style.Rotate(180))
+				})
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			by(func() music.TrackKey { return tr().Key() }, func(music.TrackKey) {
+				tr := staying(tr)
+				line, title := a.marqueeLine("bar-title", func() string { return tr().Name }, just(float32(13.5)), 600, 0)
+				line.Label("播放栏歌名").Tooltip(now(func() string { return tr().Name })).Style(
+					style.Enter(style.Opacity(0), style.Y(10)), style.Exit(style.Opacity(0), style.Y(-10)),
+					ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionPane}))
+				a.barSpot.title = title.Style(ui.LiveOpacity(func() float32 { return b2f(!a.npTitleFlying()) }))
+			})
+			// What it is waiting on shows in place of the artists.
+			sub := now(func() string {
+				switch {
+				case !a.picked.song.IsZero() && a.picked.song == tr().Ref():
+					return a.picked.heard
+				case pl.Loading():
+					return "正在缓冲…"
+				}
+				return pl.Err()
+			})
+			small := style.Of(style.FontSize(12), style.SingleLine(true))
+			ui.Show(func() bool { return sub() == "" }, func() {
+				a.artistLinks(tr, muted, pal.text).Style(small).Label("播放栏歌手").Tooltip(now(func() string { return tr().ArtistNames() }))
+			}, func() {
+				ui.Text(sub).Style(small, style.TextColor(now(func() style.Color {
+					if s := sub(); s == pl.Err() && !pl.Loading() && s != a.picked.heard {
+						return pal.accent
+					}
+					return muted
+				})))
+			})
+		})
+	})
+}
+
+// lasting is what playing gives, or once it gives none, the song it gave
+// last, for what shows it on its way out.
+func lasting(playing func() *music.Track) func() *music.Track {
+	playing = now(playing)
+	last := &music.Track{}
+	return func() *music.Track {
+		if tr := playing(); tr != nil {
+			last = tr
+		}
+		return last
+	}
+}
+
+// staying is tr for as long as it is the song it is now, and that one after:
+// what shows a song stays its as it leaves for another's.
+func staying(tr func() *music.Track) func() *music.Track {
+	own := *ui.Untrack(tr)
+	return func() *music.Track {
+		if t := tr(); t.Key() == own.Key() {
+			own = *t
+		}
+		return &own
+	}
 }

@@ -278,13 +278,13 @@ type app struct {
 	playGen       int           // counts what was asked to play once loaded (play_request.go)
 	playlistPlay  *playlistPlay // the playlist to play once it has loaded, if one is
 
-	volume      float64
-	volumeOpen  bool        // the volume popover of the player bar shows
-	volumeHover hoverOpen   // how the pointer opened it, and when it last was over it
-	effects     effectsView // the pane of the sound effects
-	auto        autoState   // the effects chosen for the song playing
-	mutedFrom   float64
-	volumeSave  *time.Timer // keeps the volume a moment after it last moved
+	volume        float64
+	volumeOpen    bool        // the volume popover of the player bar shows
+	volumeHovered bool        // the pointer passing opened it, rather than a click
+	effects       effectsView // the pane of the sound effects
+	auto          autoState   // the effects chosen for the song playing
+	mutedFrom     float64
+	volumeSave    *time.Timer // keeps the volume a moment after it last moved
 
 	rowBars          barState
 	barScrub         scrubState
@@ -314,7 +314,7 @@ type app struct {
 	miniScrub        scrubState    // the progress of the mini window
 	mini             *live
 	morph            floatMorph         // the player on its way to or from it
-	deskBtn          ui.Rect            // the player bar's button of the desktop lyrics, while it shows
+	deskBtn          ui.Element         // the player bar's button of the desktop lyrics, while it shows
 	deskFly          deskFlight         // the desktop lyrics on their way out of it or back
 	deskLineAt       ui.Rect            // where the desktop lyrics laid out their line last
 	deskStood        []deskStood        // where the standing lyrics laid out each character last

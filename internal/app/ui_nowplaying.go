@@ -173,9 +173,9 @@ func (a *app) npInfo(tr *music.Track, titleSize float32) {
 // 添加到歌单, by what plays.
 func (a *app) npActions(tr *music.Track, size float32) {
 	// TODO(mygo 1.0): likeCountButton no longer takes a context: give the key to the element it makes with .Key
-	a.likeCountButton(tr, size, white.Alpha(0.7))
+	a.likeCountButton(just(tr), size, just(white.Alpha(0.7)))
 	// TODO(mygo 1.0): commentCountButton no longer takes a context: give the key to the element it makes with .Key
-	a.commentCountButton(tr, size, white.Alpha(0.7))
+	a.commentCountButton(just(tr), size, just(white.Alpha(0.7)))
 	if a.inTogether() {
 		// In a room, the two: what opens it (the song menu's row
 		// does too).
@@ -203,12 +203,10 @@ func npTabsRow(w float32) ui.Element {
 	return ui.Row().Key("tabs").Style(style.Position(style.Absolute), style.Top(topBar()), style.Left(npSideX(w)), style.Height(npTabsHeight), style.Gap(6), style.Align(style.Center))
 }
 
-// reveal fades e in while the pointer is in the window, and out when it
-// leaves.
-func reveal(e ui.Element, shown bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+// reveal fades e in while shown holds, as while the pointer is in the
+// window, and out when it does not.
+func reveal(e ui.Element, shown func() bool) ui.Element {
+	return e.Style(ui.LiveOpacity(easedOn(shown, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})))
 }
 
 // lyricsPaneChosen is the pane of lyrics the listener chose last: what
@@ -509,7 +507,7 @@ func (g *lyricGlide) step(s *ui.ScrollState) float32 {
 // queuePane lists the whole queue in play order, the track playing marked
 // among the others: a click plays one there, and the list stays as it is.
 func (a *app) queuePane() {
-	a.queueRows(&a.queueList, &a.queueAt, queueLook{
+	a.queueRows(queueLook{
 		text: white, head: white.Alpha(0.5), artist: white.Alpha(0.55), time: white.Alpha(0.4),
 		on: white.Alpha(0.12), hover: white.Alpha(0.08), pill: white.Alpha(0.1), dark: a.nowPlaying,
 	}, 58, 42)

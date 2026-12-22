@@ -79,12 +79,15 @@ func (a *app) nScrubber(l *live, st *scrubState, ticks func() int, track, fill, 
 		})
 	// It takes hold scrubTouch over and under what it takes up, as scrubber.
 	bar.Style(s.Height(height+2*scrubTouch), s.Margin(-scrubTouch, 0), s.Cursor(s.CursorPointer))
-	ui.Effect(func() {
+	ui.Watch(func() float64 {
 		ticks()
-		if !held.Get() {
-			st.v = pl.Position().Seconds()
-			at.Set(st.v)
+		if held.Get() {
+			return at.Get()
 		}
+		return pl.Position().Seconds()
+	}, func(v, _ float64) {
+		st.v = v
+		at.Set(v)
 	})
 
 	hot := func() bool { return over.Get() || held.Get() }

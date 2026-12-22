@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -85,16 +86,76 @@ func (a *app) redCountAnswered(ref music.Ref, s *redCountState, value music.RedC
 	}
 }
 
-func (a *app) likeCountButton(tr *music.Track, size float32, color style.Color) ui.Element {
-	return a.countedHeart(tr, size, color, true)
+func (a *app) likeCountButton(tr func() *music.Track, size float32, color func() style.Color) ui.Element {
+	return a.countedHeart(tr, size, color, just(true))
 }
 
 // countedHeart can put the count in its tooltip only, without reserving
 // empty space for it in a narrow player bar.
-func (a *app) countedHeart(tr *music.Track, size float32, color style.Color, showCount bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) countedHeart(tr func() *music.Track, size float32, color func() style.Color, showCount func() bool) ui.Element {
+	l := here()
+	// A downloaded song, or a file found on NetEase, counts as NetEase's
+	// song does: its count is the song's.
+	counts := func() bool { t := tr(); return t != nil && !heartless(t) && !t.IsEpisode() }
+	known := from(l, func() (st redCountState) {
+		if counts() {
+			st = *a.askRedCount(tr().Ref())
+		}
+		return st
+	})
+	notched := func() bool { return showCount() && known().known }
+	red := from(l, func() style.Color {
+		if counts() {
+			return a.heartRed()
+		}
+		return a.pal.accent
+	})
+	liked := func() string {
+		if st := known(); st.known {
+			return fmt.Sprintf("%d 人喜欢", st.value.Count)
+		}
+		return ""
+	}
+	wrap := ui.Box().Style(style.Height(size+16), style.Align(style.Start), style.Width(from(l, func() float32 {
+		return countSlot(size, showCount() && counts())
+	})))
+	return wrap.Children(func() {
+		// Counted, the count sits in a notch of the heart's upper right,
+		// as NetEase's apps have it.
+		a.heartOf(l, tr, just(size), color, red, func() *ui.SVG {
+			if notched() {
+				return iconHeartNotch
+			}
+			return iconHeart
+		}, func() *ui.SVG {
+			if notched() {
+				return iconHeartNotchFill
+			}
+			return iconHeartFill
+		}).Tooltip(func() string {
+			switch n := liked(); {
+			case n != "":
+				return n
+			case a.isLiked(tr()):
+				return "取消喜欢"
+			}
+			return "喜欢"
+		})
+		ui.Show(notched, func() {
+			notchCount(func() string {
+				st := known()
+				if st.value.Description != "" {
+					return st.value.Description
+				}
+				return count(st.value.Count)
+			}, size, func() style.Color {
+				if a.isLiked(tr()) {
+					return red()
+				}
+				return color()
+			}).Label(liked)
+		})
+	})
 }
 
 // countSlot is the width the heart, the comments and the buttons beside
@@ -114,11 +175,10 @@ func countFont(size float32) float32 { return max(9, size*0.44) }
 
 // notchCount is a count set in the notch of an icon button of size, at
 // the left of the slot it is in.
-func notchCount(label string, size float32, color style.Color) ui.Element {
+func notchCount[L ui.StringValue, C style.ColorValue](label L, size float32, color C) ui.Element {
 	fs := countFont(size)
-	// TODO(mygo 1.0): .FontSize(fs) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Top(8 - size*0.06 - fs/2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	return ui.Text(label).Style(style.FontSize(fs), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(color), style.LineHeight(1), style.Position(style.Absolute), style.Top(8-size*0.06-fs/2), style.Left(8+size*countNotchX), style.SingleLine(true)).PassThrough(true)
+	return ui.Text(label).PassThrough(true).Style(style.FontSize(fs), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(color), style.LineHeight(1),
+		style.Position(style.Absolute), style.Top(8-size*0.06-fs/2), style.Left(8+size*countNotchX), style.SingleLine(true))
 }
 
 // heartRed is the red of a liked song's heart, brighter on the dark.

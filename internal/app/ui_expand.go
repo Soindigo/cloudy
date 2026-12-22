@@ -631,9 +631,14 @@ func (a *app) barDisc(url func() string, size float32, frame time.Duration) ui.E
 		}
 		return s.Transparent
 	}))
-	disc.Draw(drawn(func(p painter, r ui.Rect) { a.drawDisc(p, r, ui.Untrack(pic.Get), ui.Untrack(in.Get), frame) }))
-	playing := now(a.pl.Playing)
-	redrawn(disc, func() { pic.Get(); in.Get(); playing() })
+	// Leaving for another song's, it turns on with what it last showed.
+	var shown *ui.Bitmap
+	k := float32(0)
+	disc.Draw(drawn(func(p painter, r ui.Rect) { a.drawDisc(p, r, shown, k, frame) }))
+	redrawn(disc, func() {
+		shown, k = pic.Get(), in.Get()
+		a.pl.Playing()
+	})
 	return disc
 }
 

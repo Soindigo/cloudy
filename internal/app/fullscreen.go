@@ -47,7 +47,7 @@ const fullHintFor = 5 * time.Second
 
 // npCloseButton is the chevron that closes Now Playing.
 func (a *app) npCloseButton(shown bool) {
-	reveal(ui.Box().Key("close-reveal"), shown).Children(func() {
+	reveal(ui.Box().Key("close-reveal"), just(shown)).Children(func() {
 		// TODO(mygo 1.0): this handler changes a.nowPlaying, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
 		iconButton(iconDown, 22, white.Alpha(0.7), "关闭").OnClick(func() {

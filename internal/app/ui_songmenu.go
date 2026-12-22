@@ -265,15 +265,17 @@ func (a *app) trackHead(name, cover, artists string) func(paneInk) {
 // menu takes the theme, as the player bar's does: a dark glass in a light
 // theme stood out (the user, 1.3.7-test.6).
 func (a *app) songMenu(tr *music.Track, size float32, color s.Color) ui.Element {
-	return a.songMenuLabeled(tr, false, size, color, "更多")
+	return a.songMenuOf(just(tr), false, size, just(color), "更多", nil)
 }
 
-// songMenuLabeled is songMenu with the name its button is known by: the
-// player bar calls it details. onDark makes its menu dark whatever the
-// theme; both take the theme now.
-func (a *app) songMenuLabeled(tr *music.Track, onDark bool, size float32, color s.Color, label string, extra ...[]menuAction) ui.Element {
+// songMenuOf is songMenu of the song tr is, with the name its button is
+// known by: the player bar calls it details. onDark makes its menu dark
+// whatever the theme; both take the theme now. extra, if given, is what the
+// menu has besides.
+func (a *app) songMenuOf(tr func() *music.Track, onDark bool, size float32, color func() s.Color, label string, extra func() [][]menuAction) ui.Element {
 	b := iconButton(iconMore, size, color, label)
-	b.OnClick(func() {
+	return b.OnClick(func() {
+		tr := tr()
 		// The details of what plays, which the sound effects shape too.
 		fx := menuAction{label: "音效", icon: iconWave, note: a.effectsNote(), do: a.openEffects}
 		// 下一首播放, or 再听一遍, under 音质 (the user, 2026-12-03).
@@ -281,11 +283,12 @@ func (a *app) songMenuLabeled(tr *music.Track, onDark bool, size float32, color 
 		if q := a.qualityAction(tr); len(q.sub[0]) > 1 {
 			first = append(first, q)
 		}
-		first = append(first, a.nextActions(*tr)...)
-		groups := append([][]menuAction{first}, extra...)
+		groups := [][]menuAction{append(first, a.nextActions(*tr)...)}
+		if extra != nil {
+			groups = append(groups, extra()...)
+		}
 		a.menuBelow(b, onDark, append(groups, a.songActionsNext(tr, music.Ref{}, false)...), a.songHead(tr))
 	})
-	return b
 }
 
 // compactPlayerActions keeps the tools omitted from a narrow bar in its

@@ -128,7 +128,7 @@ func (a *app) wallPane(tr *music.Track, art *artwork, accent s.Color, w, h float
 	a.wallBar(accent)
 	tabs := npTabsRow(w)
 	// Searching, they show with the pointer out of the window too.
-	reveal(tabs, pointerIn || a.wallState.find.open).Children(func() {
+	reveal(tabs, just(pointerIn || a.wallState.find.open)).Children(func() {
 		a.paneTabs(tabs)
 		a.wallFindField()
 	})
@@ -187,16 +187,15 @@ func (a *app) wallTile(tr *music.Track, i int, x float32, look wallLook) {
 // wallBar is the controls along the foot of the wall: where the song is,
 // and the transport between how far it has gone and how far it has left.
 func (a *app) wallBar(accent s.Color) {
-	a.tickTimes(true)
 	pl := a.pl
 	ui.Column().Key("wall-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(0, 48, 24, 48), s.Gap(10)).Children(func() {
 		// TODO(mygo 1.0): scrubber no longer takes a context: give the key to the element it makes with .Key
-		a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
+		a.scrubber(&a.npScrub, just(white.Alpha(0.18)), just(white.Alpha(0.9)), just(accent.Mix(white, 0.35)), 14)
 		ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				ui.Text(clock(pl.Position())).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.5)))
 			})
-			a.transport(white, white.Alpha(0.45), white, 22)
+			a.transport(just(white), just(white.Alpha(0.45)), just(white), 22)
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End)).Children(func() {
 				ui.Text("-"+clock(pl.Duration()-pl.Position())).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.5)))
 			})
