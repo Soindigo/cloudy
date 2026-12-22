@@ -204,14 +204,13 @@ type app struct {
 	albumsCollapsed               bool
 	mineView                      mineView // the search on the listener's page, and the kinds opened on it
 
-	query        string
-	searchBox    ui.Element
-	filterBox    ui.Element            // the search among a playlist's songs
-	searches     map[route]*searchData // the results of each search, by its page
-	pageSeen     map[route]time.Time   // when each page kept loaded last showed (trimPageCaches)
-	searched     route                 // the search last shown, which the sidebar goes back to
-	suggestions  suggestState          // what the search field's query may be after
-	suggestShown suggestShown          // what the search field's popup showed last, as it goes
+	query       string
+	searchBox   ui.Element
+	filterBox   ui.Element            // the search among a playlist's songs
+	searches    map[route]*searchData // the results of each search, by its page
+	pageSeen    map[route]time.Time   // when each page kept loaded last showed (trimPageCaches)
+	searched    route                 // the search last shown, which the sidebar goes back to
+	suggestions suggestState          // what the search field's query may be after
 
 	songRecognition recognitionView
 	recognized      recognizedSongs

@@ -89,11 +89,100 @@ func cloudUsage(d *music.CloudDrive) string {
 // cloudPage lists the songs the listener uploaded to their cloud drive,
 // which play whole whatever their rights: those taken down, or for VIPs.
 func (a *app) cloudPage() {
-	panicStub()
+	d := &a.cloud
+	// Read as the page shows, and again for another account.
+	follow(func() int {
+		if a.profile == nil {
+			return -1
+		}
+		return a.accountGen
+	}, func(int, int) { a.loadCloud(false) })
+	const (
+		signedOut = iota
+		failed
+		reading
+		empty
+		listed
+	)
+	by(func() int {
+		switch {
+		case a.profile == nil:
+			return signedOut
+		case d.err != "":
+			return failed
+		case d.drive == nil:
+			return reading
+		case len(d.drive.Tracks) == 0:
+			return empty
+		}
+		return listed
+	}, func(kind int) {
+		tracks := func() []music.Track {
+			if d.drive == nil {
+				return nil
+			}
+			return d.drive.Tracks
+		}
+		switch kind {
+		case signedOut:
+			a.centered(func() string { return "登录后可以播放上传到" + accountSourceName() + "云盘的歌曲" }, nil)
+		case failed:
+			a.centered(func() string { return d.err }, func() { a.loadCloud(true) })
+		case reading:
+			a.centered(just("正在读取音乐云盘…"), nil)
+		case empty:
+			a.trackRows(tracks, true, a.cloudHeader, func() {
+				a.empty("云盘里还没有歌曲，点「上传音乐」把电脑里的歌传上来")
+			})
+		default:
+			a.toolRows(tracks, true, a.cloudHeader)
+		}
+	})
 }
 
 // cloudHeader is the drive's page as a playlist is (listHeader): the cover
 // of its newest song, what it holds, and what plays or uploads.
 func (a *app) cloudHeader() {
-	panicStub()
+	d := &a.cloud
+	tracks := func() []music.Track {
+		if d.drive == nil {
+			return nil
+		}
+		return d.drive.Tracks
+	}
+	covers := func() []string { return listCovers(tracks()) }
+	a.listHeader(listHead{
+		kind: "云盘", title: just("我的音乐云盘"), meta: func() string {
+			if d.drive == nil {
+				return ""
+			}
+			return cloudUsage(d.drive)
+		},
+		cover: func() string {
+			if c := covers(); len(c) > 0 {
+				return c[0]
+			}
+			return ""
+		}, covers: covers, tracks: tracks,
+		buttons: func(words func() bool) {
+			if accountExtensions().Cloud != nil {
+				a.wordPill(iconUpload, just("上传音乐"), words).OnClick(a.pickUploads)
+			}
+			// How far the song going up has come stays in the words.
+			label := func() string {
+				if q := &a.up.queue; q.running != nil && q.size > 0 && q.done > 0 {
+					return fmt.Sprintf("上传中 %d%%", q.done*100/q.size)
+				}
+				return "上传列表"
+			}
+			a.countPill(iconQueue, label, a.uploadQueueCount, words).OnClick(a.openUploadQueue)
+		},
+		more: func() [][]menuAction {
+			label := "刷新"
+			if d.loading {
+				label = "正在刷新…"
+			}
+			return [][]menuAction{{{label: label, icon: iconReload, do: func() { a.loadCloud(true) }}}}
+		},
+	})
 }

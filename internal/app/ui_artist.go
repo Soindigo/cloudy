@@ -1,9 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
-	"github.com/egoist/mygo/style"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -385,18 +386,97 @@ func (a *app) toggleFollow(ref music.Ref) {
 // artistPage shows who an artist is over their songs, the most popular or
 // the newest, their albums or their events.
 func (a *app) artistPage() {
-	panicStub()
+	r := a.route
+	// What the page shows of what there is.
+	const (
+		nothing = iota
+		failed
+		loading
+		albums
+		events
+		latest
+		latestLoading
+		latestFailed
+		hot
+	)
+	by(func() int {
+		d := a.artists[r.ref]
+		switch {
+		case d == nil:
+			return nothing
+		case d.page == nil && !d.loading:
+			return failed
+		case d.page == nil:
+			return loading
+		}
+		switch a.artistTabOf(r.ref) {
+		case artistAlbums:
+			return albums
+		case artistEvents:
+			return events
+		case artistLatest:
+			switch {
+			case d.latest != nil:
+				return latest
+			case d.latestLoading:
+				return latestLoading
+			}
+			return latestFailed
+		}
+		return hot
+	}, func(kind int) {
+		d := a.artists[r.ref]
+		header := func() { a.artistHeader(d) }
+		switch kind {
+		case failed:
+			a.centered(func() string { return d.err }, func() { a.load(r) })
+		case loading:
+			m := a.pageShimmer()
+			a.trackSkeleton(m, true, func() { a.artistHeaderSkeleton(m) })
+		case albums:
+			a.scrollPage(func() {
+				header()
+				a.albumGrid(r.ref.Source, func() []music.Album { return d.albums })
+				a.pageFoot(func() *paged { return &d.albumsPage }, func() { a.loadAlbums(r.ref) })
+				when(func() bool { return d.albumsPage.loaded && len(d.albums) == 0 }, func() { a.empty("暂无专辑") })
+			})
+		case events:
+			a.scrollPage(func() {
+				header()
+				a.artistEvents(r.ref, d)
+			})
+		case latest:
+			a.toolRows(func() []music.Track { return d.latest }, true, header, func() {
+				a.pageFoot(func() *paged { return &d.latestPage }, func() { a.loadLatest(r.ref) })
+			})
+		case latestLoading:
+			a.trackSkeleton(a.pageShimmer(), true, header)
+		case latestFailed:
+			a.toolRows(func() []music.Track { return nil }, true, func() {
+				a.artistHeader(d)
+				ui.Column().Style(s.Padding(40, 0), s.Gap(12), s.Align(s.Center)).Children(func() {
+					ui.Text(now(func() string { return d.latestErr })).Style(s.TextColor(pal.muted), s.FontSize(13))
+					ui.Button("重试").OnClick(func() { a.loadLatest(r.ref) })
+				})
+			})
+		case hot:
+			a.toolRows(func() []music.Track { return d.page.Tracks }, true, header)
+		}
+	})
 }
 
-// scrollPage is a page that scrolls as a whole.
-func (a *app) scrollPage(content func()) { a.pageScroller(pagePad, 32, content) }
+// scrollPage scrolls a page of cards and rows, inset as one of tracks is:
+// a tab of a page that lists tracks puts its header in the same place.
+func (a *app) scrollPage(content func()) { a.pageScroller(pagePad-12, 32, content) }
 
 // empty says a list has nothing in it.
-func (a *app) empty(msg string) {
-	ui.Column().Style(style.Padding(40, 0), style.Gap(12), style.Align(style.Center), style.AlignSelf(style.Center)).Children(func() {
-		markView(72, a.pal.muted.Alpha(.5))
-		// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(msg).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+func (a *app) empty(msg string) { a.emptySaying(just(msg)) }
+
+// emptySaying is empty of words that change.
+func (a *app) emptySaying(msg func() string) {
+	ui.Column().Style(s.Padding(40, 0), s.Gap(12), s.Align(s.Center), s.AlignSelf(s.Center)).Children(func() {
+		markView(72, pal.muted.Alpha(.5))
+		ui.Text(msg).Style(s.FontSize(13), s.TextColor(pal.muted))
 	})
 }
 
@@ -404,7 +484,62 @@ func (a *app) empty(msg string) {
 const artistPhotoSize = 212
 
 func (a *app) artistHeader(d *artistData) {
-	panicStub()
+	ref := a.route.ref
+	ar := &d.page.Artist
+	// What the buttons play: the songs listed, or else the most popular.
+	songs := func() []music.Track {
+		if a.artistTabOf(ref) == artistLatest && d.latest != nil {
+			return d.latest
+		}
+		return d.page.Tracks
+	}
+	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 8, 0)).Children(func() {
+		ui.Box().Style(square(artistPhotoSize), s.Shrink(0), s.Radius(artistPhotoSize/2), s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Spread: -10, Color: pal.cardShade})).Children(func() {
+			a.coverFill(func() string { return ar.ImageURL }, 600, artistPhotoSize/2)
+		})
+		info := ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8))
+		a.loadedIn(info, 0)
+		info.Children(func() {
+			ui.Text("歌手").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(pal.accent))
+			ui.Text(ar.Name).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
+			var meta []string
+			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+				meta = append(meta, strings.Join(aka, " / "))
+			}
+			if ar.TrackCount > 0 {
+				meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.TrackCount))
+			}
+			if ar.AlbumCount > 0 {
+				meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumCount))
+			}
+			ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(13), s.TextColor(pal.muted))
+			a.introLine(ar.Name+" 的介绍", func() string { return ar.Brief }, ref)
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0)).Children(func() {
+				pillButton(iconPlay, "播放", pal.accent, pal.onAccent).OnClick(func() { a.playList(songs(), false) })
+				pillButton(iconShuffle, "随机播放", pal.solid, pal.text).OnClick(func() { a.playList(songs(), true) })
+				by(func() bool { return ar.Following }, func(following bool) {
+					icon, label := iconPlus, "关注"
+					if following {
+						icon, label = iconCheck, "已关注"
+					}
+					pillButton(icon, label, pal.solid, pal.text).OnClick(func() { a.toggleFollow(ref) })
+				})
+			})
+		})
+	})
+	tabs := artistTabs(ref)
+	ui.Row().Style(s.Align(s.Center), s.Margin(34, 0, 14, 0)).Children(func() {
+		ui.Text(now(func() string { return artistTabTitles[a.artistTabOf(ref)] })).Style(s.FontSize(19), s.FontWeight(700), s.LetterSpacing(-0.3))
+		ui.Spacer()
+		labels := make([]string, len(tabs))
+		for i, t := range tabs {
+			labels[i] = artistTabLabels[t]
+		}
+		a.segmented(func() int { return slices.Index(tabs, a.artistTabOf(ref)) }, func(i int) {
+			a.artistTab = tabs[i]
+			a.loadArtist(ref)
+		}, labels...)
+	})
 }
 
 var (
@@ -412,20 +547,20 @@ var (
 	artistTabLabels = [...]string{"热门", "最新", "专辑", "动态"}
 )
 
-func (a *app) artistHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 8, 0)).Children(func() {
-		s.bone(artistPhotoSize/2).Style(style.Width(artistPhotoSize), style.Height(artistPhotoSize))
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			s.text(12, 1.3).Style(style.Width(24))
-			s.text(30, 1.2).Style(style.Width(style.Percent(32)))
-			s.text(13, 1.3).Style(style.Width(160))
-			ui.Column().Style(style.Margin(2, 0, 0, 0)).Children(func() {
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(78)))
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(52)))
+func (a *app) artistHeaderSkeleton(m shimmer) {
+	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 8, 0)).Children(func() {
+		m.bone(artistPhotoSize / 2).Style(square(artistPhotoSize))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+			m.text(12, 1.3).Style(s.Width(24))
+			m.text(30, 1.2).Style(s.Width(s.Percent(32)))
+			m.text(13, 1.3).Style(s.Width(160))
+			ui.Column().Style(s.Margin(2, 0, 0, 0)).Children(func() {
+				m.text(12.5, 1.45).Style(s.Width(s.Percent(78)))
+				m.text(12.5, 1.45).Style(s.Width(s.Percent(52)))
 			})
-			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				s.bone(18).Style(style.Width(92), style.Height(36))
-				s.bone(18).Style(style.Width(120), style.Height(36))
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0)).Children(func() {
+				m.bone(18).Style(s.Width(92), s.Height(36))
+				m.bone(18).Style(s.Width(120), s.Height(36))
 			})
 		})
 	})

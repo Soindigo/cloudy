@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -182,9 +186,104 @@ func publicPlaylists(lists []music.Playlist, uid string) []music.Playlist {
 }
 
 func (a *app) userPage() {
-	panicStub()
+	r := a.route
+	by(func() int {
+		switch d := a.users[r.ref]; {
+		case d == nil:
+			return 0
+		case d.user != nil:
+			return 3
+		case d.loading > 0:
+			return 2
+		}
+		return 1
+	}, func(kind int) {
+		d := a.users[r.ref]
+		switch kind {
+		case 1:
+			a.centered(func() string { return d.err }, func() { a.load(r) })
+		case 2:
+			m := a.pageShimmer()
+			a.scrollPage(func() {
+				a.playlistHeaderSkeleton(m)
+				a.playlistCardsSkeleton(m, 1, 168, false)
+			})
+		case 3:
+			a.userProfile(r.ref, d)
+		}
+	})
+}
+
+// userProfile is who a user is over their playlists, or, of the listener,
+// over what they keep.
+func (a *app) userProfile(ref music.Ref, d *userData) {
+	u := d.user
+	own := a.ownPage(ref)
+	a.scrollPage(func() {
+		ui.Row().Style(s.Gap(28), s.Align(s.End)).Children(func() {
+			ui.Box().Style(square(artistPhotoSize), s.Shrink(0), s.Radius(artistPhotoSize/2), s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Spread: -10, Color: pal.cardShade})).Children(func() {
+				a.coverFill(func() string { return u.ImageURL }, 600, artistPhotoSize/2)
+			})
+			info := ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8))
+			a.loadedIn(info, 0)
+			info.Children(func() {
+				ui.Text("用户").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(pal.accent))
+				ui.Text(now(func() string { return u.Name })).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
+				ui.Text(now(func() string { return fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followers)) })).Style(s.FontSize(13), s.TextColor(pal.muted))
+				when(func() bool {
+					return a.profile != nil && !own && ref.Source == accountSource() && accountExtensions().Messages != nil
+				}, func() {
+					b := pillButton(iconComment, "发私信", pal.hover, pal.text).Style(s.AlignSelf(s.Start), s.Hover(s.Background(themeLit(func(p palette) s.Color { return p.hover }))))
+					b.OnClick(func() {
+						a.growFrom("private-messages", b, 14)
+						a.messageUser(*u)
+					})
+				})
+				if u.Signature != "" {
+					ui.Text(u.Signature).Style(s.FontSize(12.5), s.TextColor(pal.muted), s.MaxLines(2), s.LineHeight(1.45), s.Margin(2, 0, 0, 0))
+				}
+			})
+		})
+		if own {
+			a.minePage(d)
+			return
+		}
+		a.section("创建的歌单")
+		by(func() int {
+			switch {
+			case d.loading > 0:
+				return 0
+			case len(d.playlists) == 0:
+				return 1
+			}
+			return 2
+		}, func(kind int) {
+			switch kind {
+			case 0:
+				a.playlistCardsSkeleton(a.pageShimmer(), 1, 168, false)
+			case 1:
+				a.empty("暂无公开歌单")
+			default:
+				grid(a.columns(168)).Style(s.GapX(20), s.GapY(28)).Children(func() {
+					ui.For(now(func() []music.Playlist { return d.playlists }), func(pl music.Playlist) string { return pl.ID }, func(pl music.Playlist) {
+						a.listCard(music.Ref{Source: ref.Source, ID: pl.ID}, &pl)
+					})
+				})
+			}
+		})
+	})
 }
 
 func (a *app) userTile(ref music.Ref, name, image, signature string) {
-	panicStub()
+	row := ui.ButtonBase().Style(s.Padding(10, 12), s.Gap(14), s.Radius(14), s.Align(s.Center), s.Hover(s.Background(pal.hover))).FocusRing(false).Label(name)
+	row.Children(func() {
+		a.cover(image, 120, 48, 24)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text(name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true))
+			if signature != "" {
+				ui.Text(signature).Style(s.FontSize(12.5), s.TextColor(pal.muted), s.SingleLine(true))
+			}
+		})
+	})
+	row.OnClick(func() { a.open(route{page: pageUser, ref: ref}) })
 }

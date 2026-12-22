@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -66,7 +67,7 @@ func (a *app) editable(ref music.Ref) *music.Playlist {
 // isSaved reports whether the listener saved playlist pl, at ref, as its
 // page or the sidebar says.
 func (a *app) isSaved(ref music.Ref, pl *music.Playlist) bool {
-	return pl.Saved || slices.ContainsFunc(a.saved, func(s music.Playlist) bool { return listRef(&s) == ref })
+	return pl.Saved || slices.ContainsFunc(a.saved, func(p music.Playlist) bool { return listRef(&p) == ref })
 }
 
 // savable reports whether the listener may save playlist pl, at ref:
@@ -131,7 +132,7 @@ func (a *app) setSaved(ref music.Ref, pl music.Playlist, save bool, at int) int 
 	}
 	// A new slice, not shifting the one the sidebar may be listing.
 	saved := slices.Clone(a.saved)
-	was := slices.IndexFunc(saved, func(s music.Playlist) bool { return listRef(&s) == ref })
+	was := slices.IndexFunc(saved, func(p music.Playlist) bool { return listRef(&p) == ref })
 	if was >= 0 {
 		saved = slices.Delete(saved, was, was+1)
 	}
@@ -372,10 +373,30 @@ func (a *app) addAllTo(list music.Ref, tracks []music.Track) {
 	}()
 }
 
+// menuPlaylist keys a row that names the listener's playlist of that ref.
+type menuPlaylist music.Ref
+
 // addAllMenu opens, under b, the listener's playlists tracks can all be
 // added to, and 新建歌单; signed out, it asks the listener to sign in.
 func (a *app) addAllMenu(b ui.Element, onDark bool, tracks []music.Track) {
-	panicStub()
+	if a.profile == nil {
+		a.toast = "登录后才能添加到歌单"
+		a.openLogin()
+		return
+	}
+	tracks = slices.Clone(tracks)
+	var to []menuAction
+	for i := range a.mine {
+		if pl := &a.mine[i]; !pl.Fixed {
+			ref := listRef(pl)
+			to = append(to, menuAction{label: pl.Name, icon: iconNote, pictured: true, cover: a.playlistCover(ref, pl), key: menuPlaylist(ref), do: func() { a.addAllTo(ref, tracks) }})
+		}
+	}
+	groups := [][]menuAction{{{label: "新建歌单…", icon: iconPlus, do: func() { a.newPlaylistOf(tracks) }}}}
+	if len(to) > 0 {
+		groups = append(groups, to)
+	}
+	a.menuBelow(b, onDark, groups, nil)
 }
 
 // removeFrom takes tr out of the listener's playlist list, at once in the
@@ -452,20 +473,123 @@ func (a *app) removeChosen() {
 // listener's playlists, or take it out of list, the one it is listed in,
 // if set.
 func (a *app) playlistActions(t *music.Track, list music.Ref) []menuAction {
-	panicStub()
-	var r0 []menuAction
-	return r0
+	if a.profile == nil {
+		return nil
+	}
+	// The list can move under the menu; the song it names cannot.
+	song := *t
+	tr := &song
+	var to []menuAction
+	for i := range a.mine {
+		if pl := &a.mine[i]; !pl.Fixed && listRef(pl) != list {
+			ref := listRef(pl)
+			to = append(to, menuAction{label: pl.Name, icon: iconNote, pictured: true, cover: a.playlistCover(ref, pl), key: menuPlaylist(ref), do: func() { a.addTo(ref, tr) }})
+		}
+	}
+	sub := [][]menuAction{{{label: "新建歌单…", icon: iconPlus, do: func() { a.newPlaylist(tr) }}}}
+	if len(to) > 0 {
+		sub = append(sub, to)
+	}
+	acts := []menuAction{{label: "添加到歌单", icon: iconPlus, sub: sub}}
+	if a.editable(list) != nil {
+		acts = append(acts, menuAction{label: "从歌单中移除", icon: iconTrash, do: func() { a.removeFrom(list, tr) }})
+	}
+	return acts
 }
 
 // playlistNameDialog asks for the name of a playlist to make, or a new
 // name for one.
 func (a *app) playlistNameDialog() {
-	panicStub()
+	d := &a.naming
+	a.dialog("playlist-name", 0.35, &d.open, func(panel ui.Element) {
+		a.dialogPane(panel, 26, false)
+		ink := a.inkOn(false)
+		panel.Style(s.Width(400), s.TextColor(ink.text))
+		title, action := "新建歌单", "创建"
+		if !d.rename.IsZero() {
+			title, action = "重命名歌单", "保存"
+		}
+		shut := func() { d.open = false }
+		panel.Children(func() {
+			dialogHeader(ink, title, "", shut)
+			ui.Column().Style(s.Padding(0, 28)).Children(func() {
+				ui.TextInput(a.typed(func() *string { return &d.name })).OnSubmit(a.submitName).Placeholder("歌单名称").Label("歌单名称").AutoFocus().
+					Style(s.FontSize(14))
+			})
+			dialogFooter(func() {
+				settingButton(ink, "取消", nil, false, false).OnClick(shut)
+				primaryButton(now(func() string {
+					if d.busy {
+						return "正在创建…"
+					}
+					return action
+				}), nil).Disabled(now(func() bool { return strings.TrimSpace(d.name) == "" || d.busy })).OnClick(a.submitName)
+			})
+		})
+	})
 }
 
 // deletePlaylistDialog asks before a playlist or its songs are removed.
 func (a *app) deletePlaylistDialog() {
-	panicStub()
+	d := &a.deleting
+	// The songs named belong to the account signed in as it opened.
+	follow(func() bool { return len(d.songs) > 0 && d.gen != a.accountGen }, func(stale, _ bool) {
+		if stale {
+			d.open, d.busy = false, false
+		}
+	})
+	// The dialog closes a copy: while the source is removing, dismissing
+	// it does nothing.
+	open := d.open
+	follow(func() bool { return d.open }, func(is, _ bool) { open = is })
+	follow(func() bool { return open }, func(is, was bool) {
+		if is || !was || !d.open {
+			return
+		}
+		if d.busy {
+			open = true
+		} else {
+			d.open = false
+		}
+		a.redraw()
+	})
+	a.dialog("playlist-delete", 0.35, &open, func(panel ui.Element) {
+		a.dialogPane(panel, 26, false)
+		ink := a.inkOn(false)
+		width := float32(400)
+		removing := len(d.songs) > 0
+		title, body, label := "删除歌单", "确定删除歌单“"+d.name+"”吗？删除后无法恢复。", "删除"
+		if removing {
+			width = 420
+			title, body, label = "从歌单移除", fmt.Sprintf("确定从歌单移除选中的 %d 首吗？", len(d.songs)), "确认移除"
+		}
+		panel.Style(s.Width(width), s.TextColor(ink.text))
+		shut := func() {
+			if !d.busy {
+				d.open = false
+			}
+		}
+		panel.Children(func() {
+			dialogHeader(ink, title, body, shut)
+			dialogFooter(func() {
+				by(func() bool { return d.busy }, func(busy bool) {
+					settingButton(ink, "取消", nil, busy, false).OnClick(shut)
+				})
+				dangerButton(now(func() string {
+					if d.busy {
+						return "正在移除…"
+					}
+					return label
+				}), iconTrash).Disabled(now(func() bool { return !d.open || d.busy })).OnClick(func() {
+					if removing {
+						a.removeChosen()
+					} else {
+						a.deleteChosen()
+					}
+				})
+			})
+		})
+	})
 }
 
 // playlistMenu is what can be done with a playlist of the listener's.

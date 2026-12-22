@@ -632,6 +632,7 @@ func (a *app) sidebar() {
 			at := a.navScroll
 			nav := ui.ScrollView().TrackScroll(at).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 14, 0, 6), s.Gap(4))
 			fadeEdges(nav, at, 34, 16, false)
+			a.mineSidebar.view = nav // where a playlist dragged scrolls on
 			nav.Children(a.sideList)
 		})
 		// A right press where nothing of the sidebar's own takes it: to
