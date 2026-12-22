@@ -276,12 +276,13 @@ func (l *trackList) songRow(index func() int, k trackRowKey) {
 		})
 		row.Style(songRowBox, s.Background(now(func() s.Color {
 			tr := tr()
+			h := held()
 			switch {
 			case a.rowChosen(tr):
 				return pal.accent.Alpha(0.14)
 			case a.isPlaying(tr):
 				return pal.accent.Alpha(0.09)
-			case held():
+			case h:
 				if tint, ok := a.rowTint(tr.Album.ImageURL); ok {
 					return tint.Alpha(0.16)
 				}

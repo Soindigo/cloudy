@@ -748,7 +748,7 @@ func (a *app) playlistTop() {
 					a.cover(now(func() string { return a.playlistCover(ref, pl()) }), 96, 28, 8)
 					ui.Text(now(func() string { return pl().Name })).Style(s.FontSize(13.5), s.FontWeight(700), s.SingleLine(true), s.MaxWidth(320))
 				}).OnClick(func() { a.trackList.ScrollTo(0, s.Start) })
-				iconButton(iconPlay, 13, pal.onAccent, "播放").Style(square(28), s.Background(pal.accent), s.Hover(s.Background(s.Palette.AccentHover)), s.AlignSelf(s.Center)).
+				iconButton(iconPlay, 13, pal.onAccent, "播放").Style(square(28), s.Background(pal.accent), s.Hover(s.Background(pal.accent)), s.AlignSelf(s.Center)).
 					OnClick(func() { a.playList(pl().Tracks, false) })
 			})
 		})

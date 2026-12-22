@@ -169,6 +169,12 @@ func (a *app) searchField() {
 				a.dismissSuggestions()
 			}
 		})
+		// Empty, it lists the searches before, if any.
+		follow(func() bool { return cb.Open() && typed() == "" && len(a.settings.SearchHistory) == 0 }, func(bare, _ bool) {
+			if bare {
+				cb.SetOpen(false)
+			}
+		})
 		cb.Popup(func(panel ui.Element) { a.suggestList(cb, panel, typed) }, ui.Placement{Offset: 9})
 	})
 }
