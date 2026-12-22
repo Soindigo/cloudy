@@ -135,7 +135,8 @@ func TestNowPlayingDrumIsEven(t *testing.T) {
 // The glow over the line sung was only the words sung so far, a text of its
 // own: set centered, as tall, it grew from the middle of the line out, over
 // words not sung yet, and it could wrap elsewhere than the line. It is the
-// line again, word over word, those to come all but unseen.
+// line again, word over word, those to come all but unseen. The glow is
+// painted, so it is told by what it adds to the picture.
 func TestNowPlayingGlowIsTheWholeLine(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
@@ -144,7 +145,10 @@ func TestNowPlayingGlowIsTheWholeLine(t *testing.T) {
 	var lines []lyrics.Line
 	for i := 0; i < 10; i++ {
 		at := time.Duration(i) * 4 * time.Second
-		l := lyrics.Line{At: at, Text: "温暖孩子的心", Timed: true}
+		l := lyrics.Line{At: at, Text: "别的那一句话", Timed: true}
+		if i == 2 {
+			l.Text = "温暖孩子的心"
+		}
 		for k, r := range []rune(l.Text) {
 			s := at + time.Duration(k)*400*time.Millisecond
 			l.Words = append(l.Words, lyrics.Word{Text: string(r), Start: s, End: s + 400*time.Millisecond})
@@ -159,14 +163,39 @@ func TestNowPlayingGlowIsTheWholeLine(t *testing.T) {
 	t.Cleanup(func() { npCursor = old })
 	a.more.npPortrait = true
 	tt := ui.NewTester(a.view, 912, 1368)
+	// Nothing else moves between the two pictures.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.MoveTo(ui.Point{X: 880, Y: 30})
 	for i := 0; i < 20; i++ {
 		tt.Advance(32 * time.Millisecond)
 		tt.Frame()
 	}
-	for _, s := range tt.Texts() {
-		if s == "温暖孩" || s == "温暖孩子" {
-			t.Fatalf("the glow is the words sung alone, %q, not the line", s)
+	r, ok := tt.Find("温暖孩子的心")
+	if !ok {
+		t.Fatal("the line sung does not show")
+	}
+	lit := tt.Image()
+	a.settings.NpLight = false
+	a.redraw()
+	tt.Advance(time.Second)
+	plain := tt.Image()
+	// How much the glow changes the line between from and to, of its width,
+	// for each pixel.
+	added := func(from, to float32) float64 {
+		sum, n := 0, 0
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X + r.W*from); x < int(r.X+r.W*to); x++ {
+				p, q := lit.RGBAAt(x, y), plain.RGBAAt(x, y)
+				sum += max(int(p.R)-int(q.R), int(q.R)-int(p.R)) + max(int(p.G)-int(q.G), int(q.G)-int(p.G)) + max(int(p.B)-int(q.B), int(q.B)-int(p.B))
+				n++
+			}
 		}
+		return float64(sum) / float64(max(n, 1))
+	}
+	// Two words of six are sung and the third is being sung: the glow is
+	// over those, and next to none over the last.
+	sung, coming := added(0, 1.0/3), added(5.0/6, 1)
+	if sung == 0 || coming > sung/3 {
+		t.Fatalf("the glow adds %.2f a pixel over the words sung and %.2f over the last to come", sung, coming)
 	}
 }

@@ -126,7 +126,7 @@ func TestCadenzaFitsTheStage(t *testing.T) {
 			a := cadenzaStage([]lyrics.Line{l, {Text: "下一句歌词在这里", At: at + 10*time.Second, End: at + 12*time.Second}})
 			// Every word sung, at its largest or just past it.
 			a.pl.Hold(l.Words[len(l.Words)-1].Start + 100*time.Millisecond)
-			tt := ui.NewTester(a.view, size[0], size[1])
+			tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 			for range 3 {
 				tt.Frame()
 				tt.Advance(300 * time.Millisecond)
@@ -161,6 +161,7 @@ func TestCadenzaFitsTheStage(t *testing.T) {
 			// the fonts the window has, not only a test's measure (an
 			// English line overlapped so in the first test build).
 			a.pl.Hold(l.Words[len(l.Words)-1].End + 1500*time.Millisecond)
+			a.redraw()
 			tt.Frame()
 			seen := map[string]int{}
 			for _, w := range l.Words {
@@ -200,6 +201,7 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 		tt := ui.NewTester(a.view, 1000, 700)
 		for _, pos := range path {
 			a.pl.Hold(pos)
+			a.redraw()
 			tt.Frame()
 		}
 		var b bytes.Buffer
@@ -213,5 +215,9 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 	played = append(played, moment)
 	if !bytes.Equal(frame(played), frame([]time.Duration{moment})) {
 		t.Error("seeking showed another frame than playing to the same moment")
+	}
+	// The frames do follow the position, or the two above are one by default.
+	if bytes.Equal(frame(played), frame(append(played[:len(played):len(played)], l.Words[1].Start))) {
+		t.Error("another moment of the line showed the same frame")
 	}
 }
