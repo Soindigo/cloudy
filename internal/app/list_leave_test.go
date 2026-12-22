@@ -5,7 +5,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -104,7 +103,7 @@ func TestQueueRowLeaves(t *testing.T) {
 	r, _ = tt.Find("第 5 首")
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	tt.Click("从待播清单移除")
+	tt.ClickAt(ui.Point{X: r.X + r.W - 23, Y: r.Y + r.H/2})
 	tt.Frame()
 	if tt.HasText("第 5 首") {
 		t.Error("a row leaves with motion off")
@@ -175,8 +174,18 @@ func TestPlaylistSongLeaves(t *testing.T) {
 	a.redraw()
 	tt.Frame()
 	tt.Frame()
-	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "歌 1"); n != 1 {
-		t.Errorf("sorting the list sent rows away: 歌 1 shows %d times", n)
+	// A row names its song as its label and as its text: a row that left
+	// would name it again beside one that stayed.
+	named := func(name string) (n int) {
+		for _, s := range tt.Texts() {
+			if s == name {
+				n++
+			}
+		}
+		return n
+	}
+	if n, want := named("歌 1"), named("歌 2"); n != want {
+		t.Errorf("sorting the list sent rows away: 歌 1 shows %d times, 歌 2 %d", n, want)
 	}
 }
 

@@ -64,23 +64,19 @@ func lastShown(tt *ui.Tester, n int, h float32) int {
 	return last
 }
 
-// inkedAt is the box of what inked counted last.
-var inkedAt image.Rectangle
-
 // inked counts the pixels of r, in a window w wide, that are not its
 // corner's: how much of a name shows.
 func inked(tt *ui.Tester, r ui.Rect, w int) (n int) {
 	img := tt.Image()
 	k := float32(img.Bounds().Dx()) / float32(w)
 	at := image.Rect(int(r.X*k), int(r.Y*k), int((r.X+r.W)*k), int((r.Y+r.H)*k))
+	at = at.Intersect(img.Bounds()) // a page sliding in reaches past the window
 	back := img.RGBAAt(at.Min.X, at.Min.Y)
-	inkedAt = image.Rectangle{}
 	for y := at.Min.Y; y < at.Max.Y; y++ {
 		for x := at.Min.X; x < at.Max.X; x++ {
 			p := img.RGBAAt(x, y)
 			if abs(float32(p.R)-float32(back.R))+abs(float32(p.G)-float32(back.G))+abs(float32(p.B)-float32(back.B)) > 24 {
 				n++
-				inkedAt = inkedAt.Union(image.Rect(x, y, x+1, y+1))
 			}
 		}
 	}
@@ -104,7 +100,6 @@ func cameIn(t *testing.T, tt *ui.Tester, n int, h float32) int {
 	// A row a few down: a Tester's frame moves its clock, and the first row
 	// has begun to show by the time it is drawn.
 	unseen := inked(tt, came[5], 1200)
-	inkedWhere := inkedAt
 	tt.Advance(150 * time.Millisecond)
 	mid := map[int]float32{}
 	for i := range came {
@@ -116,7 +111,7 @@ func cameIn(t *testing.T, tt *ui.Tester, n int, h float32) int {
 		t.Fatalf("only %d songs show", last)
 	}
 	if seen := inked(tt, came[5], 1200); unseen > seen/10 {
-		t.Errorf("the first frame flashes the songs: %d pixels of %d, within %v of row %+v", unseen, seen, inkedWhere, came[5])
+		t.Errorf("the first frame flashes the songs: %d pixels of %d", unseen, seen)
 	}
 	for _, i := range []int{1, 15, last} {
 		if y := rowY(t, tt, songName(i)); came[i].Y <= y+1 {
