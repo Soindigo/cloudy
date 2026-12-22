@@ -60,10 +60,47 @@ func (a *app) revealChange(from ui.Rect, apply func()) {
 	}
 }
 
-// revealFrame keeps the reveal going as the view builds: its start once
-// the theme changed, and its end. It sets the root's effect.
+// revealFrame, run as the view is built, keeps each reveal going: it sets
+// the root's effect, starts it once the theme changed, and ends it.
 func (a *app) revealFrame() {
-	panicStub()
+	c := ui.Current()
+	end := func(r *themeReveal) {
+		a.reveal, r.old = nil, nil
+		c.Root().Effect(nil)
+	}
+	var loop *ui.FrameLoop
+	follow(func() *themeReveal { return a.reveal }, func(r, _ *themeReveal) {
+		if loop != nil {
+			loop.Stop()
+		}
+		root := c.Root()
+		if r == nil {
+			root.Effect(nil)
+			return
+		}
+		root.Effect(r)
+		loop = ui.OnFrame(func(f ui.Frame) bool {
+			switch {
+			case a.reveal != r:
+				root.Effect(nil) // gone meanwhile, as to free its memory
+				return false
+			case r.done:
+				end(r)
+				return false
+			case !r.applied.IsZero() && r.start.IsZero():
+				if r.other || c.Theme().Dark != r.dark {
+					r.start = f.Now
+				} else if f.Now.Sub(r.applied) > 150*time.Millisecond {
+					// The theme stayed as it was, though the source said
+					// otherwise: nothing to reveal.
+					end(r)
+					return false
+				}
+			}
+			root.Repaint()
+			return true
+		})
+	})
 }
 
 func (r *themeReveal) EffectMargin() ui.Point { return ui.Point{} }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -436,5 +437,41 @@ func deskGlyphs(ink *ui.TextLayout, m deskMain) []ui.Rect {
 // to its place, turned by turn degrees out of the way. All at their place,
 // it is the line as the lyrics' window shows it.
 func (a *app) paintDeskGlyphs(p winPainter, m deskMain, look deskLook, pos time.Duration, ox, oy float32, way func(i int, g ui.Rect) (k, turn float32), bx, by float32) {
-	panicStub()
+	ink := a.deskShape(m)
+	h := ink.Height
+	var sung *deskSung
+	if a.deskSweeps(m) {
+		at := deskSungAt(m, ink, pos)
+		sung = &at
+	}
+	paint := func() { paintDeskLine(p, ink, ox, oy, m.size, look, look.sung, sung, nil) }
+	glyphs := deskGlyphs(ink, m)
+	for i, g := range glyphs {
+		k, turn := way(i, g)
+		cx, cy := ox+g.X+g.W/2, oy+h/2
+		// The first and the last reach a little past the line, for ink
+		// over its ends.
+		clip := ui.Rect{X: ox + g.X, Y: oy + g.Y, W: g.W, H: g.H}
+		if i == 0 {
+			clip.X -= m.size * 0.4
+			clip.W += m.size * 0.4
+		}
+		if i == len(glyphs)-1 {
+			clip.W += m.size * 0.4
+		}
+		if k >= 1 {
+			p.Clip(clip, 0, paint)
+			continue
+		}
+		// Its center where it lands, and where it is now: on the way out of
+		// the button it rises sooner than it crosses, and comes down last.
+		travel := easeRange(k, 0, 1)
+		nx, ny := lerp(bx, cx, travel), lerp(by, cy, 1-(1-travel)*(1-travel))
+		// A third of its size out of the button, growing on its way, a
+		// little more just before it lands, then itself.
+		s := lerp(0.32, 1, easeRange(k, 0, 0.78)) + 0.08*float32(math.Sin(math.Pi*float64(clamp01((k-0.78)/0.22))))
+		r := turn * (1 - easeRange(k, 0.3, 1))
+		t := ui.Scaling(s, s).Then(ui.Rotation(r)).Then(ui.Translation(nx-cx, ny-cy))
+		p.Transform(t.Around(cx, cy), func() { p.Clip(clip, 0, paint) })
+	}
 }

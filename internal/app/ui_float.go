@@ -525,18 +525,66 @@ type floatMorph struct {
 // barOnScreen returns where the bar of the main window and its cover are, on
 // the screen.
 func (a *app) barOnScreen() (bar, cover ui.Rect) {
-	panicStub()
-	var r0 ui.Rect
-	var r1 ui.Rect
-	return r0, r1
+	cb := a.win.ContentBounds()
+	at := func(r ui.Rect) ui.Rect {
+		return ui.Rect{X: float32(cb.X) + r.X, Y: float32(cb.Y) + r.Y, W: r.W, H: r.H}
+	}
+	if !a.barBox.Valid() || !a.barSpot.cover.Valid() {
+		return ui.Rect{}, ui.Rect{} // never built: no way to go from it
+	}
+	return at(a.barBox.Bounds()), at(a.barSpot.cover.Bounds())
 }
 
 // startMorph sends the player between the bar and the mini window at x and y,
 // and reports whether it could: otherwise it is there at once.
 func (a *app) startMorph(x, y int, toMini bool) bool {
-	panicStub()
-	var r0 bool
-	return r0
+	bar, cover := a.barOnScreen()
+	if a.motion != motionFull || a.tray == nil || a.morph.win != nil || bar.W == 0 || automationQuiet() {
+		return false
+	}
+	mw, mh := a.miniSize()
+	mini := ui.Rect{X: float32(x), Y: float32(y), W: float32(mw), H: float32(mh)}
+	disc := ui.Rect{X: mini.X + 14, Y: mini.Y + 12, W: miniDisc, H: miniDisc}
+	if at := a.more.miniCoverAt; at.W > 0 && at.X+at.W <= mini.W && at.Y+at.H <= mini.H {
+		disc = ui.Rect{X: mini.X + at.X, Y: mini.Y + at.Y, W: at.W, H: at.H}
+	}
+	left := int(min(bar.X, mini.X)) - 8
+	top := int(min(bar.Y, mini.Y)) - 8
+	w := int(max(bar.X+bar.W, mini.X+mini.W)) + 8 - left
+	h := int(max(bar.Y+bar.H, mini.Y+mini.H)) + 8 - top
+	in := func(r ui.Rect) ui.Rect {
+		return ui.Rect{X: r.X - float32(left), Y: r.Y - float32(top), W: r.W, H: r.H}
+	}
+	m := &a.morph
+	*m = floatMorph{toMini: toMini}
+	// The cover keeps its corners at either end: round on a turning disc,
+	// square on a card, as large as the window's on the square.
+	barRound := min(a.barSpot.radius, cover.W/2)
+	miniRound := disc.W / 2
+	if r := a.more.miniCoverRound; r > 0 && a.more.miniCoverAt.W > 0 {
+		miniRound = min(r, disc.W/2)
+	}
+	m.box, m.disc, m.corner = [2]ui.Rect{in(bar), in(mini)}, [2]ui.Rect{in(cover), in(disc)}, [2]float32{bar.H / 2, 26}
+	m.round = [2]float32{barRound, miniRound}
+	m.square = miniRound >= 26 && disc.W >= mini.W-0.5
+	m.artPx = miniArtPx(disc.W, disc.H)
+	if tr := a.pl.Current(); tr != nil {
+		a.art.get(sizedImage(tr.Album.ImageURL, m.artPx), false) // asked now, there when it lands
+	}
+	if !toMini {
+		m.box[0], m.box[1] = m.box[1], m.box[0]
+		m.disc[0], m.disc[1] = m.disc[1], m.disc[0]
+		m.corner[0], m.corner[1] = m.corner[1], m.corner[0]
+		m.round[0], m.round[1] = m.round[1], m.round[0]
+	}
+	m.win = mygo.NewFlyout(mygo.FlyoutOptions{Tray: a.tray, Hidden: true, Width: w, Height: h, Content: ui.View(a.morphView)})
+	// Placed before it shows: shown first, it shows a frame where a new
+	// window goes before it moves.
+	m.win.SetPosition(left, top)
+	m.win.SetAlwaysOnTop(true)
+	m.win.SetIgnoreMouseEvents(true)
+	m.win.Show()
+	return true
 }
 
 // morphView draws the player on its way, and fades the main window as it
@@ -618,7 +666,70 @@ func (a *app) morphWindows(m *floatMorph, t float32) {
 
 // drawMorph draws the player t of its way.
 func (a *app) drawMorph(p painter, m *floatMorph, t float32) {
-	panicStub()
+	move := t
+	if !m.toMini {
+		move = clamp01((t - 0.14) / 0.86)
+	}
+	k := 1 - (1-move)*(1-move)*(1-move)
+	box, disc := lerpRect(m.box[0], m.box[1], k), lerpRect(m.disc[0], m.disc[1], k)
+	if m.square {
+		// The cover is to fill the capsule, clipped to it: going out it
+		// grows a little ahead of it, and coming back stays filling it a
+		// little longer, so the two meet gently rather than at the last
+		// frame.
+		kc := 1 - (1-move)*(1-move)*(1-move)*(1-move)*(1-move)
+		if !m.toMini {
+			kc = k * k
+		}
+		disc = lerpRect(m.disc[0], m.disc[1], kc)
+	}
+	// Back on the bar, the solid capsule clears into the bar's glass under
+	// it: its fill thins first, its edge and shadow after, and its cover
+	// last, onto the bar's own.
+	fill, edge, cover := float32(1), float32(1), float32(1)
+	if !m.toMini {
+		fill = 1 - easeRange(move, 0.5, 0.92)
+		edge = 1 - easeRange(move, 0.7, 1)
+		cover = 1 - easeRange(move, 0.8, 1)
+	}
+	corner := lerp(m.corner[0], m.corner[1], k)
+	p.Shadow(box, corner, 0, 12, 30, -10, s.RGBA(0, 0, 0, 0.45*fill))
+	p.Fill(box, a.miniSurface().Alpha(fill), corner)
+	p.Stroke(box, white.Alpha((0.14+0.12*(1-fill))*edge), corner, 1)
+	tr := a.pl.Current()
+	if tr == nil || cover <= 0 {
+		return
+	}
+	if discs := m.round[0] >= m.disc[0].W/2-0.5 && m.round[1] >= m.disc[1].W/2-0.5; discs && a.spins() {
+		a.drawDisc(p, disc, bitmap(a.art.get(sizedImage(tr.Album.ImageURL, 120), false)), cover, discSmooth)
+		return
+	}
+	// Its corners go from the one end's to the other's, rather than a
+	// disc that turns square as the mini window takes over; inside the
+	// capsule, which clips it to its own.
+	r, art := lerp(m.round[0], m.round[1], k), a.art.get(sizedImage(tr.Album.ImageURL, m.artPx), false)
+	if bitmap(art) == nil {
+		art = a.art.get(sizedImage(tr.Album.ImageURL, 120), false) // the bar's, until that has loaded
+	}
+	draw := func() {
+		if m.square {
+			p.Clip(disc, r, func() { drawArt(p, art, disc, cover) })
+			// The square's shade, coming as the cover grows into it.
+			near := easeRange(k, 0.45, 1)
+			if !m.toMini {
+				near = 1 - easeRange(k, 0, 0.55)
+			}
+			drawSquareShade(p, disc, 0, near)
+			return
+		}
+		p.Shadow(disc, r, 0, 6, 18, -6, s.RGBA(0, 0, 0, 0.4*cover))
+		p.Clip(disc, r, func() { drawArt(p, art, disc, cover) })
+	}
+	if m.square {
+		p.Clip(box, corner, draw)
+		return
+	}
+	draw()
 }
 
 // placeMini shows the mini window where it goes.

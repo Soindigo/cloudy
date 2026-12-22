@@ -616,13 +616,7 @@ func (a *app) settingsPlaybackPage(k *settingsKit) {
 				a.changed()
 			}, "替换列表", "插播")
 		})
-		// How long is left is the row's value; set none, what it does is
-		// its description.
-		sleepRow := k.row
-		if a.sleep.minutes != 0 || !a.sleep.at.IsZero() {
-			sleepRow = k.stateRow
-		}
-		a.sleepRow(sleepRow)
+		a.sleepRow(k)
 		k.row("标出副歌", "在进度条上用浅色标出副歌，鼠标停在上面显示时间。音源没有标的歌，按歌词里重复的段落推测", func() {
 			k.toggle("chorus-marks", "在进度条上标出副歌", &s.ChorusMarks, false, nil)
 		})

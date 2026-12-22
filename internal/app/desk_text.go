@@ -262,7 +262,12 @@ func (a *app) deskInkStanding(text string, size float32, weight int) *ui.TextLay
 
 // inkAbout paints ink with its middle at x, y, scaled and turned about it.
 func (p winPainter) inkAbout(ink *ui.TextLayout, x, y, scale, turn float32, c s.Color) {
-	panicStub()
+	put := func() { p.Text(ink, x-ink.Width/2, y-ink.Height/2, c) }
+	if scale == 1 && turn == 0 {
+		put()
+		return
+	}
+	p.Transform(ui.Scaling(scale, scale).Then(ui.Rotation(turn)).Around(x, y), put)
 }
 
 // deskChars returns the characters of the line sung, and the color of each:

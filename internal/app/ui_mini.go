@@ -580,17 +580,10 @@ func (a *app) lyricPair(lines []lyrics.Line) (main, next string, cur int) {
 	return l.Text, "", cur
 }
 
-// lyricLines shows main, large, and next under it, smaller and faint, as
+// nLyricLines shows main, large, and next under it, smaller and faint, as
 // the mini window has them: a new line rises rise into place as the one
 // before rises away, and the line under it changes along. Centered, a long
 // line takes two lines rather than ending in an ellipsis.
-func (a *app) lyricLines(key, main, next string, size, gap, rise float32, center bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
-}
-
-// nLyricLines is lyricLines for the new engine.
 func (a *app) nLyricLines(l *live, main, next func() string, size func() float32, gap, rise float32, center bool) ui.Element {
 	lay := func(size func() float32, lines int) s.Attr {
 		if center {

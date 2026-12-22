@@ -18,7 +18,6 @@ import (
 	"github.com/nya-owo/cloudy/internal/together"
 )
 
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // togetherState is the listener's part in a 一起听 room of the account's
 // source (its Together group): the room itself, kept by a together.Session
 // that goroutines drive, and what the views show of it. Everything here is read and changed on the main thread;

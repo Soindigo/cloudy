@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,11 +46,10 @@ func (a *app) hideMain() {
 // the first time Now Playing opens after the app starts.
 const fullHintFor = 5 * time.Second
 
-// npCloseButton is the chevron that closes Now Playing.
-func (a *app) npCloseButton(shown bool) {
-	reveal(ui.Box().Key("close-reveal"), just(shown)).Children(func() {
-		// TODO(mygo 1.0): this handler changes a.nowPlaying, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
+// npCloseButton is the chevron that closes Now Playing, there while shown
+// holds.
+func (a *app) npCloseButton(shown func() bool) {
+	reveal(ui.Box().Key("close-reveal"), shown).Children(func() {
 		iconButton(iconDown, 22, white.Alpha(0.7), "关闭").OnClick(func() {
 			a.nowPlaying = false
 		})
@@ -58,8 +58,65 @@ func (a *app) npCloseButton(shown bool) {
 
 // npTopButtons places the controls beside the window's buttons. On Linux the
 // close chevron joins them. A first-use hint points to the full screen button.
-func (a *app) npTopButtons(shown, groupClose bool) {
-	panicStub()
+func (a *app) npTopButtons(shown func() bool, groupClose bool) {
+	c := ui.Current()
+	if a.fullHintAt.IsZero() {
+		a.fullHintAt = c.Now()
+	}
+	if left := fullHintFor - c.Now().Sub(a.fullHintAt); left > 0 {
+		c.After(left, func() {}) // read again as it goes
+	}
+	hint := func() bool { return !a.npFull && c.Now().Sub(a.fullHintAt) < fullHintFor }
+	bar := c.TitleBar()
+	height := func() float32 {
+		// GTK's buttons keep their height when the page is zoomed.
+		if h := bar.Get().Height; groupClose && h > 0 {
+			return h
+		}
+		return stripOf(bar.Get())
+	}
+	right := func() float32 {
+		if groupClose {
+			return bar.Get().Right + npTopGap
+		}
+		return bar.Get().Right + 14
+	}
+	row := ui.Row().Key("full-reveal").Style(s.Position(s.Absolute), s.Top(0), s.Gap(npTopGap), s.Align(s.Center),
+		s.Dynamic(now(func() s.Attr { return s.Of(s.Right(right()), s.Height(height())) })))
+	reveal(row, func() bool { return shown() || hint() }).Children(func() {
+		if groupClose {
+			a.npCloseButton(shown)
+		}
+		iconButton(now(func() *ui.SVG {
+			if a.npFull {
+				return iconLeaveFull
+			}
+			return iconFullScreen
+		}), 18, white.Alpha(0.7), now(func() string {
+			if a.npFull {
+				return "退出全屏 (Esc)"
+			}
+			return "全屏 (F11)"
+		})).OnClick(func() { a.setNpFull(!a.npFull) })
+		// The settings at the corner, as on the main window: those of
+		// the tab showing (#111, whose pure music had no way there).
+		gear := iconButton(iconSettings, 18, white.Alpha(0.7), "设置")
+		gear.OnClick(func() {
+			a.growFrom("settings", gear, 14)
+			a.openSettingsAt(a.npSettingsAt())
+			a.settingsView.fromNp = true
+		})
+	})
+	when(hint, func() {
+		// Under the full screen button, left of the settings.
+		ui.Row().Key("full-hint").PassThrough(true).Style(s.Position(s.Absolute), s.Height(30), s.PaddingX(12), s.Radius(999), s.Align(s.Center),
+			s.Background(s.RGBA(0, 0, 0, 0.55)), s.BorderWidth(0.5), s.BorderColor(white.Alpha(0.16)),
+			s.Dynamic(now(func() s.Attr { return s.Of(s.Top(height()-2), s.Right(right()-8+npTopButton+npTopGap)) })),
+			ui.Animate(&ui.Transition{Pose: true, Animation: motionPane}), s.Enter(s.Y(-6)), s.Exit(s.Y(-6))).
+			Children(func() {
+				ui.Text("按 F11 全屏，Esc 退出").Style(s.FontSize(12.5), s.TextColor(white.Alpha(0.92)), s.SingleLine(true))
+			})
+	})
 }
 
 // npTopButton is how wide a button at Now Playing's top right is

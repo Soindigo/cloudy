@@ -158,7 +158,21 @@ func (a *app) deskStandingSprites(m deskMain, win mygo.Rectangle) []deskSprite {
 // paintDeskSprite paints sp with its middle at (x, y), scaled and turned so,
 // in color, edged as its style has it.
 func (a *app) paintDeskSprite(p winPainter, sp deskSprite, x, y, scale, turn float32, color s.Color, look deskLook) {
-	panicStub()
+	if color.A == 0 {
+		return
+	}
+	font := a.deskFont(sp.size, 800)
+	if sp.lh > 0 {
+		font = s.Of(font, s.LineHeight(sp.lh))
+	}
+	ink := ui.ShapeText(sp.text, font, 0)
+	lx, ly, faint := x-ink.Width/2, y-ink.Height/2, float32(color.A)/255
+	p.Transform(ui.Scaling(scale, scale).Then(ui.Rotation(turn)).Around(x, y), func() {
+		paintDeskEdge(look, sp.size, func(dx, dy float32, c s.Color) {
+			p.Text(ink, lx+dx, ly+dy, c.Alpha(faint))
+		})
+		p.Text(ink, lx, ly, color)
+	})
 }
 
 // deskFlySprites returns where the characters of a flight of sprites go

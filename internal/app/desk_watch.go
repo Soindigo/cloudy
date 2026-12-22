@@ -96,7 +96,70 @@ func (a *app) ownFullscreenCovers(desk uintptr) bool {
 
 // deskTick is a tick of watchDesk, on the main thread.
 func (a *app) deskTick() {
-	panicStub()
+	w := a.deskWin
+	if w == nil || a.desk.stop == nil {
+		a.showDeskUnlock(false)
+		return
+	}
+	s := &a.settings
+	if !s.DeskLyrics {
+		return // closing flight owns the window until it lands
+	}
+	now := time.Now()
+	// Nothing playing a moment, not between two songs, they go.
+	switch {
+	case !s.DeskHideStopped || a.pl.Playing():
+		a.desk.idleSince = time.Time{}
+	case a.desk.idleSince.IsZero():
+		a.desk.idleSince = now
+	}
+	if idle := !a.desk.idleSince.IsZero() && now.Sub(a.desk.idleSince) >= 1500*time.Millisecond; idle != a.desk.idle {
+		a.desk.idle = idle
+		a.applyDeskLyrics()
+	}
+	if now.Sub(a.desk.checked) >= time.Second {
+		a.desk.checked = now
+		covered := !s.DeskOverFullscreen && (fullscreenInFront(w.NativeHandle()) || a.ownFullscreenCovers(w.NativeHandle()))
+		if covered != a.desk.covered {
+			a.desk.covered = covered
+			a.applyDeskLyrics()
+		}
+	}
+	if !s.DeskDown && w.IsVisible() && a.deskFly.win == nil {
+		// Left on the taskbar, over it, as it comes over them (#360): the
+		// unlock button first, for the lyrics to go under it.
+		if u := a.desk.unlockWin; u != nil && u.IsVisible() {
+			keepOverTaskbar(u.NativeHandle())
+		}
+		keepOverTaskbar(w.NativeHandle())
+	}
+	// Linux lets the pointer by with the window's input shape, not the
+	// polling hit test. Wayland has no global pointer for the unlock
+	// button either; X11 has, and keeps it.
+	if noGlobalPointer() {
+		return
+	}
+	if !w.IsVisible() || !s.DeskLock || a.deskFly.win != nil {
+		a.desk.near = false
+		a.showDeskUnlock(false)
+		if w.IsVisible() && !s.DeskLock && runtime.GOOS != "linux" {
+			a.deskPassAround(w)
+		}
+		return
+	}
+	p := mygo.Screen.CursorScreenPoint()
+	b := w.Bounds()
+	in := func(r mygo.Rectangle) bool {
+		return p.X >= r.X && p.Y >= r.Y && p.X < r.X+r.Width && p.Y < r.Y+r.Height
+	}
+	near := in(b)
+	if u := a.desk.unlockWin; u != nil && u.IsVisible() && in(u.Bounds()) {
+		near = true // over the button, which may reach past the window
+	}
+	a.desk.near = near
+	// With no unlock button, a pointer over them in a game unlocks nothing
+	// (#255): the tray's menu, the shortcut or the settings do.
+	a.showDeskUnlock(near && !s.DeskNoUnlock)
 }
 
 // deskUnlockSize is how large the unlock button's window is: the button,

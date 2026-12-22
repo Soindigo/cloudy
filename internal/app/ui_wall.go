@@ -129,7 +129,7 @@ func (a *app) wallPane(tr *music.Track, art *artwork, accent s.Color, w, h float
 	a.wallBar(accent)
 	tabs := npTabsRow(w)
 	// Searching, they show with the pointer out of the window too.
-	reveal(tabs, just(pointerIn || a.wallState.find.open)).Children(func() {
+	reveal(tabs, func() bool { return pointerIn || a.wallState.find.open }).Children(func() {
 		a.paneTabs(tabs)
 		a.wallFindField()
 	})
