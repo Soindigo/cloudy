@@ -99,14 +99,14 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 	chat := a.dm.chats["90002"]
 	chat.messages = []music.PrivateMessage{{ID: "1", To: music.User{System: true}, Key: "1", From: chat.user, Text: "older", EchoText: "older", Time: 1000}}
 	a.openPrivateMessages(&chat.user)
-	var oldProgress, localProgress float32
+	var oldProgress, localProgress func() float32
 	var out *privateOutgoing
 	tt := ui.NewTester(func() {
 		a.view()
-		if out != nil {
+		when(func() bool { return out != nil }, func() {
 			oldProgress = a.dm.messagesIn.progress(privateMessageID(chat.messages[0]), a.motion)
 			localProgress = a.dm.messagesIn.progress(privateMessageIdentity{local: out.key}, a.motion)
-		}
+		})
 	}, 1180, 780)
 	tt.Frame()
 	privateShowContents(tt)
@@ -121,6 +121,7 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 		t.Fatal("no fake send")
 	}
 	out = chat.outgoing[0]
+	a.redraw()
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
 	tt.Advance(privateBubbleDuration)
@@ -147,11 +148,11 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 		t.Fatal("local row missing from ordered history batch")
 	}
 	tt.Advance(100 * time.Millisecond)
-	if oldProgress <= localProgress || localProgress >= 1 {
+	if oldProgress() <= localProgress() || localProgress() >= 1 {
 		t.Fatal("local did not follow older row in cascade")
 	}
 	tt.Advance(time.Second)
-	if localProgress != 1 || out.at != at || out.entrance.at != entrance || len(chat.outgoing) != 1 {
+	if localProgress() != 1 || out.at != at || out.entrance.at != entrance || len(chat.outgoing) != 1 {
 		t.Fatal("reopen replayed sending or lost row")
 	}
 	select {
@@ -172,17 +173,26 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	chat.draft = "keep draft"
 	a.openPrivateMessages(&chat.user)
 	var viewport ui.Rect
-	tt := ui.NewTester(func() { a.view(); viewport = a.dm.listScroll.Bounds() }, 1180, 780)
+	tt := ui.NewTester(a.view, 1180, 780)
 	tt.Frame()
 	privateShowContents(tt)
 	tt.Advance(time.Second)
+	viewport, _ = tt.Find("私信会话列表")
 	first, _ := tt.Find("会话：contact00")
-	tt.Scroll(first.X+20, first.Y+20, 0, 1100)
+	tt.Scroll(ui.Point{X: first.X + 20, Y: first.Y + 20}, 0, 1100)
 	tt.Frame()
 	tt.Advance(time.Second)
-	y := a.dm.listScroll.Y
-	if y < 500 {
-		t.Fatalf("fixture failed to scroll: %v", y)
+	// top is where the first contact is, above the list once it scrolls.
+	top := func() float32 {
+		r, ok := tt.Find("会话：contact00")
+		if !ok {
+			t.Fatal("no first contact")
+		}
+		return r.Y
+	}
+	y := top()
+	if y > first.Y-500 {
+		t.Fatalf("fixture failed to scroll: %v from %v", y, first.Y)
 	}
 	if err := tt.Click("私信内容"); err != nil {
 		t.Fatal(err)
@@ -203,12 +213,12 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	a.openPrivateMessages(nil)
 	tt.Frame()
 	privateShowContents(tt)
-	if a.dm.listScroll.Y != y {
+	if top() != y {
 		t.Fatal("reopening did not restore the scrolled contact viewport")
 	}
 	checkPrivateContactEntrance(t, tt, a, &viewport)
 	at := a.dm.contactsIn.at
-	tt.Scroll(viewport.X+20, viewport.Y+20, 0, 100)
+	tt.Scroll(ui.Point{X: viewport.X + 20, Y: viewport.Y + 20}, 0, 100)
 	tt.Frame()
 	if a.dm.contactsIn.at != at {
 		t.Fatal("active scrolling restarted entrance")
@@ -224,7 +234,7 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	a.settings.Motion = "off"
 	a.openPrivateMessages(nil)
 	tt.Frame()
-	if a.dm.listScroll.Y == 0 || len(a.dm.contactsIn.order) != 0 || a.dm.contactsIn.pending {
+	if top() == first.Y || len(a.dm.contactsIn.order) != 0 || a.dm.contactsIn.pending {
 		t.Fatal("no-motion reopen changed scroll or delayed display")
 	}
 }

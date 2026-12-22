@@ -60,7 +60,8 @@ func TestPrivateVirtualHistory(t *testing.T) {
 	if !ok || after != before || chat.history.AtEnd() || len(chat.messages) != 220 {
 		t.Fatal("prepending older history moved the reading anchor")
 	}
-	chat.history.ScrollToEnd()
+	chat.bottom = true
+	a.redraw()
 	tt.Frame()
 	if !chat.history.AtEnd() {
 		t.Fatal("returning to the tail did not resume following")

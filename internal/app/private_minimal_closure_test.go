@@ -144,7 +144,8 @@ func TestPrivateClosureOffscreenAvatars(t *testing.T) {
 		t.Fatalf("offscreen avatar accessed the cache: request=%t, last used=%v", a.art.busy[key], cached.used)
 	}
 
-	a.dm.listScroll.Y = a.dm.listScroll.MaxY
+	list, _ := tt.Find("私信会话列表")
+	tt.Scroll(list.Center(), 0, 100000)
 	tt.Frame()
 	tt.Advance(time.Millisecond)
 	select {
@@ -154,7 +155,7 @@ func TestPrivateClosureOffscreenAvatars(t *testing.T) {
 		t.Fatal("avatar did not start loading when scrolled into view")
 	}
 	tt.Frame()
-	tt.Advance(artFade.Duration)
+	tt.Advance(nArtFade.Duration)
 	row, ok := tt.Find("会话：" + last.Name)
 	if !ok || tt.Image().RGBAAt(int(row.X+28), int(row.Y+row.H/2)) != green || cached.used != now {
 		t.Fatal("scrolling the contact into view did not paint and touch its artwork")

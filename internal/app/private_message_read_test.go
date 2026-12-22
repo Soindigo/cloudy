@@ -70,7 +70,8 @@ func TestPrivateReadConversation(t *testing.T) {
 	load()
 	tt.Frame()
 	noRequest() // Successful history alone is insufficient in the middle.
-	chat.history.ScrollToEnd()
+	chat.bottom = true
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	first := request() // Local unread was zero: old history still needs a read.

@@ -148,7 +148,7 @@ func TestPrivateUnreadFrames(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Row().Style(s.Grow(1), s.Padding(20), s.Gap(20), s.Align(s.Center), s.Background(s.RGB(35, 35, 37))).Children(func() {
 			for _, count := range []int{1, 2, 8, 10, 99, 108} {
-				privateUnreadBadge(count, fmt.Sprint(count))
+				privateUnreadBadge(just(count), just(fmt.Sprint(count)))
 			}
 		})
 	}, 300, 60)
@@ -713,7 +713,7 @@ func TestPrivateIncomingUI(t *testing.T) {
 		t.Fatal("merged tail did not construct its new row on the next frame")
 	}
 	tt.Advance(80 * time.Millisecond)
-	if entrance.at.IsZero() || entrance.done || !tt.FramePending() {
+	if entrance.at.IsZero() || entrance.done || !tt.FrameRequested() {
 		t.Fatal("incoming entrance did not run on visible frames")
 	}
 	tt.Advance(time.Second)
@@ -812,7 +812,7 @@ func TestPrivateOutgoingFirstVisible(t *testing.T) {
 	tt.Advance(time.Second)
 	for i := range 3 {
 		chat.draft = fmt.Sprintf("合成连续发送 %d", i)
-		clickClock := tt.Now().Add(-2 * time.Second)
+		clickClock := testerNow(tt).Add(-2 * time.Second)
 		a.sendPrivateMessage(clickClock)
 		select {
 		case <-backend.sent:
@@ -822,7 +822,7 @@ func TestPrivateOutgoingFirstVisible(t *testing.T) {
 		out := chat.activeOutgoing
 		tt.Frame()
 		tt.Advance(40 * time.Millisecond)
-		if out.entrance.at.Before(tt.Now().Add(-80*time.Millisecond)) || out.entrance.done || !tt.FramePending() {
+		if out.entrance.at.Before(testerNow(tt).Add(-80*time.Millisecond)) || out.entrance.done || !tt.FrameRequested() {
 			t.Fatal("delayed first paint consumed the local entrance")
 		}
 		tt.Advance(privateBubbleDuration)
@@ -1288,7 +1288,8 @@ func TestPrivateInboxGapUnreadAndReadBoundary(t *testing.T) {
 	// 3) While the gap is still open, viewing the bottom must neither clear unread nor send Read ACK.
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.Frame()
-	chat.history.ScrollToEnd()
+	chat.bottom = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Millisecond)
 	tt.Frame()
@@ -1365,7 +1366,8 @@ func TestPrivateInboxGapUnreadAndReadBoundary(t *testing.T) {
 	}
 
 	// 5) After the gap is closed, reading at the bottom clears unread and sends Read ACK once.
-	chat.history.ScrollToEnd()
+	chat.bottom = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Millisecond)
 	tt.Frame()

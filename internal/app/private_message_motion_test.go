@@ -194,7 +194,7 @@ func TestPrivateMotionKeepsChatState(t *testing.T) {
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, chat.user.ID, chat.gen, 100, music.HistoryPage{Items: []music.PrivateMessage{old}, Before: 99}, nil)
 	staysInMiddle()
 
-	tt.SetSize(1180, 780)
+	tt.Resize(1180, 780)
 	tt.Frame()
 	if a.dm.messagesIn.pending || len(a.dm.messagesIn.order) != 0 {
 		t.Fatal("resize restarted the entrance")
@@ -276,7 +276,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 			}
 			beforeRequestAnchor, _ := tt.Find("合成历史 10")
 			beforeRequestEnd := chat.history.AtEnd()
-			a.sendPrivateMessage(tt.Now())
+			a.sendPrivateMessage(testerNow(tt))
 			select {
 			case <-backend.sent:
 			case <-time.After(3 * time.Second):

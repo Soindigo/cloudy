@@ -399,7 +399,8 @@ func TestPrivateServerUnreadBoundaries(t *testing.T) {
 
 		tt := ui.NewTester(a.view, 1180, 780)
 		tt.Frame()
-		otherChat.history.ScrollToEnd()
+		otherChat.bottom = true
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Millisecond)
 		tt.Frame()

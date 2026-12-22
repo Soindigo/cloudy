@@ -84,26 +84,26 @@ func TestSettingsCategoryNavigation(t *testing.T) {
 		if !ok1 || !ok3 {
 			t.Fatalf("the %s control is not in this category", label)
 		}
-		tt.ClickAt(pane.X+pane.W-30-14-22, title.Y+title.H/2)
+		tt.ClickAt(ui.Point{X: pane.X + pane.W - 30 - 14 - 22, Y: title.Y + title.H/2})
 		tt.Frame()
 	}
 	choose("外观", settingsAppearance)
 	wasAccent := a.settings.AccentCover
 	a.settings.AccentCover = !wasAccent
 	pane, _ := tt.Find("外观设置项")
-	tt.Scroll(pane.X+40, pane.Y+pane.H/2, 0, 320)
+	tt.Scroll(ui.Point{X: pane.X + 40, Y: pane.Y + pane.H/2}, 0, 320)
 	tt.Advance(time.Second)
 	tt.Frame()
-	at := a.settingsView.scroll[settingsAppearance].Y
+	at := a.settingsView.scroll[settingsAppearance].Y()
 	if at <= 0 {
 		t.Fatal("the effects category did not scroll")
 	}
 	choose("账号", settingsAccount)
-	if a.settingsView.scroll[settingsAccount].Y != 0 || a.settings.AccentCover == wasAccent {
+	if a.settingsView.scroll[settingsAccount].Y() != 0 || a.settings.AccentCover == wasAccent {
 		t.Fatal("switching categories lost the edit or shared the scroll position")
 	}
 	choose("外观", settingsAppearance)
-	if math.Abs(float64(a.settingsView.scroll[settingsAppearance].Y-at)) > 1 {
+	if math.Abs(float64(a.settingsView.scroll[settingsAppearance].Y()-at)) > 1 {
 		t.Fatal("returning to effects lost its scroll position")
 	}
 	choose("播放", settingsPlayback)
@@ -111,7 +111,7 @@ func TestSettingsCategoryNavigation(t *testing.T) {
 	// How it updates is under the version.
 	scrollAbout := func(dy float32) {
 		pane, _ := tt.Find("关于设置项")
-		tt.Scroll(pane.X+40, pane.Y+pane.H/2, 0, dy)
+		tt.Scroll(ui.Point{X: pane.X + 40, Y: pane.Y + pane.H/2}, 0, dy)
 		tt.Advance(time.Second)
 		tt.Frame()
 	}
@@ -158,7 +158,7 @@ func TestSettingsCategoryFrames(t *testing.T) {
 		if set != nil {
 			set(a)
 		}
-		tt := ui.NewTester(a.view, w, h)
+		tt := ui.NewTester(a.view, float32(w), float32(h))
 		tt.SetDark(dark)
 		tt.SetScale(1.5)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -407,7 +407,7 @@ func TestFeedbackMailClosed(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	pane, _ := tt.Find("关于设置项")
-	tt.Scroll(pane.X+40, pane.Y+pane.H/2, 0, 2000)
+	tt.Scroll(ui.Point{X: pane.X + 40, Y: pane.Y + pane.H/2}, 0, 2000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if tt.HasText("用邮件发送") || tt.HasText("添加图片") {

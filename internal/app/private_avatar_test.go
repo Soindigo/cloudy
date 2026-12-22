@@ -119,7 +119,7 @@ func TestPrivateAvatarSurvivesPartialUsers(t *testing.T) {
 	first.Time++
 	reply(privateInboxChange{}, []music.Conversation{first, second}, nil)
 	tt.Frame()
-	tt.Advance(artFade.Duration)
+	tt.Advance(nArtFade.Duration)
 	tt.Frame()
 	after := pixels()
 	if !historyKeptAvatar || during != before || after != before {
@@ -390,7 +390,7 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 					}
 				}
 				tt.Frame()
-				tt.Advance(artFade.Duration)
+				tt.Advance(nArtFade.Duration)
 				tt.Frame()
 				t.Fatalf("eviction painted %d/%d, started %d reloads and recovered to %d/%d", n, len(keys), reloads, countAvatars(), len(keys))
 			}
@@ -506,8 +506,9 @@ func TestPrivateAvatarKeepsImageOnlyForSameIdentity(t *testing.T) {
 			a.art.add(user.ImageURL, &artwork{bmp: ui.NewBitmap(old), used: time.Now()})
 			a.art.add("waiting-avatar", &artwork{failed: true, retryAt: time.Now().Add(time.Hour)})
 			tt := ui.NewTester(func() {
+				a.liveHere()
 				ui.Row().Children(func() {
-					a.privateAvatar(user, 40, a.inkOn(false).hover, true)
+					a.privateAvatar(just(user), 40, a.inkOn(false).hover, just(true))
 				})
 			}, 100, 100)
 			if got := tt.Image().RGBAAt(20, 20); got != green {

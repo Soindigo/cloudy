@@ -314,7 +314,8 @@ func TestPrivateInboxSameMsTargetCoverage(t *testing.T) {
 		// Render at bottom so Read is armed whenever privateChatReadReady becomes true.
 		tt := ui.NewTester(a.view, 1180, 780)
 		tt.Frame()
-		chat.history.ScrollToEnd()
+		chat.bottom = true
+		a.redraw()
 		tt.Frame()
 		if chat.read.attempt != nil {
 			a.privateReadAnswered(a.accountGen, user.ID, *chat.read.attempt, nil)
