@@ -309,6 +309,8 @@ func (a *app) glassPageBackdrop(page ui.Element) {
 			return
 		}
 		g.before, g.shown = g.shown, art
+		// The tint follows the cover now shown.
+		a.redraw()
 		if a.motion == motionOff {
 			g.before = nil
 			return
