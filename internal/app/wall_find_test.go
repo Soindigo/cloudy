@@ -54,8 +54,7 @@ func TestWallFindGoesToWhatMatches(t *testing.T) {
 			t.Errorf("%s at %v, out of view", s, r)
 		}
 	}
-	// TODO(mygo 1.0): in reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	in()
+	in("歌200")
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
 	if !tt.HasText("2 / 100") || a.wallState.find.current() != 201 {
@@ -69,8 +68,7 @@ func TestWallFindGoesToWhatMatches(t *testing.T) {
 	if a.wallState.find.current() != 299 {
 		t.Errorf("around to %d", a.wallState.find.current())
 	}
-	// TODO(mygo 1.0): in reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	in()
+	in("歌299")
 	if len(a.pl.Queue()) != 300 || a.pl.Current().Name != "歌000" {
 		t.Error("the search changed the queue, or what plays")
 	}
@@ -131,7 +129,8 @@ func TestWallFindKeys(t *testing.T) {
 		t.Fatal("Ctrl+F did not open the search")
 	}
 	tt.Type("歌")
-	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Key(0, ui.KeySpace)
+	tt.Type(" ")
 	tt.Frame()
 	if a.wallState.find.query != "歌 " || !a.pl.Playing() {
 		t.Errorf("typed %q, playing %v", a.wallState.find.query, a.pl.Playing())
@@ -165,7 +164,7 @@ func TestWallFindFrames(t *testing.T) {
 	}
 	for _, width := range []int{1100, 1600} {
 		a, tt := wallApp(t, 300, 40)
-		tt.SetSize(width, 800)
+		tt.Resize(float32(width), 800)
 		colors := []style.Color{style.RGB(220, 120, 160), style.RGB(90, 140, 220), style.RGB(240, 200, 110), style.RGB(120, 200, 170), style.RGB(170, 120, 230)}
 		q := a.pl.Queue()
 		for i := range q {
@@ -174,7 +173,7 @@ func TestWallFindFrames(t *testing.T) {
 			q[i].Artists = []music.Artist{{Name: "某位歌手"}}
 			a.art.art[picture.Sized(url, 240)] = &artwork{bmp: solidBitmap(colors[i%len(colors)]), tint: colors[i%len(colors)]}
 		}
-		tt.Move(600, 600)
+		tt.MoveTo(ui.Point{X: 600, Y: 600})
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()

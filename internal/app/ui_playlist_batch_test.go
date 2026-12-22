@@ -222,7 +222,10 @@ func TestPlaylistBatchShiftRange(t *testing.T) {
 	settle(tt)
 	click := func(mods ui.Modifiers, name string) {
 		t.Helper()
-		if err := tt.ClickWith(mods, name); err != nil {
+		tt.HoldModifiers(mods)
+		err := tt.Click(name)
+		tt.HoldModifiers(0)
+		if err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -482,7 +485,7 @@ func TestPlaylistBatchFrames(t *testing.T) {
 	a.batch.selected[neteaseKey(2)] = true
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{1180, 880} {
-			tt := ui.NewTester(a.view, width, 780)
+			tt := ui.NewTester(a.view, float32(width), 780)
 			tt.SetDark(dark)
 			tt.Advance(500 * time.Millisecond)
 			tt.Frame()
@@ -545,7 +548,10 @@ func TestMixedSourceBatch(t *testing.T) {
 	a.settings = defaultSettings()
 	songs := []music.Track{{Source: "netease", ID: "42"}, {Source: "other", ID: "42"}}
 	a.batch = batchSelection{on: true, selected: map[music.TrackKey]bool{songs[0].Key(): true, songs[1].Key(): true}}
-	tt := ui.NewTester(func() { a.songsBar(songs, false, 1) }, 1200, 800)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.songsBar(just(songs), false)
+	}, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("喜欢"); err == nil {
 		t.Fatal("mixed selection offered a partial like")
