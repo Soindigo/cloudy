@@ -112,7 +112,7 @@ func (a *app) wallPane(v *npView) {
 	// Up into the frost, covers blur more and more and fade into the
 	// backdrop, painted again over them, opaque by the frost's top: there
 	// it shows what shows above it, so that no edge does.
-	ui.Box().Key("wall-frost").Style(s.Position(s.Absolute), s.Top(wallY), s.Left(0), s.Right(0), s.Height(frost)).PassThrough(true).
+	frosted := ui.Box().Key("wall-frost").Style(s.Position(s.Absolute), s.Top(wallY), s.Left(0), s.Right(0), s.Height(frost)).PassThrough(true).
 		Material(glass.Blur{Radius: 16, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180}}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			a.backdropOver(p, whole(), r, func(t float32) float32 {
@@ -121,11 +121,15 @@ func (a *app) wallPane(v *npView) {
 		})
 	// Down under the controls, they blur and fade most of the way, for
 	// the controls to read over them.
-	ui.Box().Key("wall-foot").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(foot)).PassThrough(true).
+	footed := ui.Box().Key("wall-foot").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(foot)).PassThrough(true).
 		Material(glass.Blur{Radius: 14, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 0}}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			a.backdropOver(p, whole(), r, func(t float32) float32 { return 0.7 * smoothstep(0, 0.9, t) })
 		})
+	// Another song's backdrop is another canvas, which they paint from.
+	for _, el := range []ui.Element{frosted, footed} {
+		redrawn(el, func() { v.accent() })
+	}
 	a.wallSong(top, songH)
 	a.wallBar(v.accent)
 	// Searching, they show with the pointer out of the window too.
