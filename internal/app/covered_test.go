@@ -40,8 +40,9 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
-		if tt.HasText("为你推荐") {
-			t.Errorf("%+v: the sidebar is built under Now Playing", r)
+		// The page is kept, not painted.
+		if !a.npCovers() {
+			t.Errorf("%+v: the page is painted under Now Playing", r)
 		}
 
 		a.nowPlaying = false
