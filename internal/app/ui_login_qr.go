@@ -319,7 +319,177 @@ type qrTileState struct {
 // waits with the source's mark in its middle, and what becomes of it,
 // scanned or stale. A code that never came draws nothing, failed.
 func (a *app) qrTile(id, name string, code *qr.Code, scanned, failed bool) {
-	panicStub()
+	q := &a.lm.qr
+	now := ui.Current().Now()
+	state := "code"
+	switch {
+	case scanned:
+		state = "scanned"
+	case failed:
+		state = "stale"
+	case code == nil:
+		state = "waiting"
+	}
+	full := a.motion == motionFull
+	blowing := q.old != nil && now.Before(q.oldAt.Add(blowEnd))
+	if code == nil {
+		if q.lay != nil && q.state == "code" && full && a.lm.within {
+			// Another way to sign in was picked.
+			q.old, q.oldAt = q.lay, now
+		} else if !blowing || !a.lm.within {
+			q.old = nil
+		}
+		q.lay = nil
+	} else if q.lay == nil || q.lay.code != code {
+		switch {
+		case q.lay != nil && full && state == "code":
+			q.old, q.oldAt, q.at, q.fromCloud = q.lay, now, now.Add(blowEnd), false
+		case q.lay == nil && full && blowing:
+			q.at, q.fromCloud = q.oldAt.Add(blowEnd), true
+		default:
+			q.old, q.at, q.fromCloud = nil, now, q.state == "waiting" && full
+		}
+		q.lay = layoutQR(code)
+	}
+	if state != q.state {
+		q.state, q.stateAt = state, now
+	}
+	if code == nil && state != "waiting" {
+		return // none came: signed in at once, or failed
+	}
+	layer := ui.Box().Key("login-qr").Style(fills)
+	if !full {
+		switch {
+		case code == nil:
+			// On white whatever the appearance, as the code is.
+			s := shimmer{base: style.RGBA(0, 0, 0, 0.08), sheen: style.RGBA(0, 0, 0, 0.03)}.in()
+			qrSkeleton(s, qrPad).Style(fills)
+		default:
+			lay := q.lay
+			if state != "code" {
+				layer.Style(style.Opacity(0.12))
+			}
+			if a.lm.filled {
+				layer.Style(style.Opacity(0))
+			}
+			layer.Draw(func(p *ui.Painter, r ui.Rect) { drawLayout(p, r, lay) })
+			if state == "code" {
+				a.qrMark(id, name, lay, just(float32(1)))
+			}
+		}
+		return
+	}
+	color := a.sourceColor(id)
+	lay, old, oldAt, at, fromCloud, stateAt := q.lay, q.old, q.oldAt, q.at, q.fromCloud, q.stateAt
+	layer.Draw(func(p *ui.Painter, r ui.Rect) {
+		now := p.Now()
+		spin := spinAt(now)
+		fill := func(d qrDot) { p.Fill(d.r, d.color, d.radius) }
+		// The code before, blown away.
+		blown := time.Duration(blowEnd)
+		if old != nil {
+			blown = now.Sub(oldAt)
+		}
+		blow := func() {
+			og := gridIn(r, old.code.Size, qrPad)
+			for _, m := range old.mods {
+				if d, ok := dustAt(m, og, blown, true); ok {
+					fill(d)
+				}
+			}
+			p.AnimationFrame()
+		}
+		cloud := func() {
+			g := gridIn(r, 25, qrPad)
+			seen := part(blown, 0, blowEnd, linear)
+			for i := range cloudDots {
+				d := cloudDotAt(cloudDotOf(i), spin, g, color)
+				d.color = d.color.Alpha(seen)
+				fill(d)
+			}
+		}
+		if lay == nil {
+			cloud()
+			if blown < blowEnd {
+				blow()
+				return
+			}
+			p.AnimationFrameRate(qrFrame)
+			return
+		}
+		g := gridIn(r, lay.code.Size, qrPad)
+		switch state {
+		case "scanned", "stale":
+			t, moving := now.Sub(stateAt), false
+			for _, m := range lay.mods {
+				var d qrDot
+				var ok bool
+				if state == "scanned" {
+					d, ok = gatherAt(m, g, t)
+				} else {
+					d, ok = dustAt(m, g, t, false)
+				}
+				if ok {
+					fill(d)
+					moving = true
+				}
+			}
+			if moving {
+				p.AnimationFrame()
+			}
+			return
+		}
+		if now.Before(at) {
+			if fromCloud {
+				cloud()
+			}
+			blow()
+			return
+		}
+		t := now.Sub(at)
+		if t < settleEnd {
+			seen := float32(1)
+			if !fromCloud {
+				seen = part(t, 0, settleFade, linear)
+			}
+			for i, m := range lay.mods {
+				d, done := settleAt(m, g, spin, t, lay.far, color)
+				if !done && (i >= cloudDots || !fromCloud) {
+					d.color = d.color.Alpha(seen)
+				}
+				fill(d)
+			}
+			if gone := 1 - part(t, 0, settleFade*2, linear); fromCloud && gone > 0 {
+				for i := len(lay.mods); i < cloudDots; i++ {
+					d := cloudDotAt(cloudDotOf(i), spin, g, color)
+					d.color = d.color.Alpha(gone)
+					fill(d)
+				}
+			}
+			p.AnimationFrame()
+			return
+		}
+		if a.win != nil && !a.win.IsFocused() {
+			drawLayout(p, r, lay)
+			return
+		}
+		wave := t - settleEnd
+		for _, m := range lay.mods {
+			fill(rippledAt(m, g, rippleAt(m.d, wave), color))
+		}
+		p.AnimationFrameRate(qrFrame)
+	})
+	if old != nil && state != "scanned" && state != "stale" {
+		elapsed := loginElapsed(oldAt, 200*time.Millisecond)
+		a.qrMark(id, name, old, func() float32 { return 1 - part(elapsed(), 0, 200*time.Millisecond, linear) })
+	}
+	if state == "code" {
+		elapsed := loginElapsed(at, settleEnd+200*time.Millisecond)
+		a.qrMark(id, name, lay, func() float32 {
+			return part(elapsed(), settleEnd-200*time.Millisecond, settleEnd+200*time.Millisecond, easeOutQuint)
+		})
+	}
+
 }
 
 // drawLayout draws a code as drawQR does, its middle left to the source's
@@ -332,6 +502,13 @@ func drawLayout(p *ui.Painter, r ui.Rect, lay *qrLayout) {
 }
 
 // qrMark is the source's mark in the middle of its code, shown by k.
-func (a *app) qrMark(id, name string, lay *qrLayout, k float32) {
-	panicStub()
+func (a *app) qrMark(id, name string, lay *qrLayout, k func() float32) {
+	if lay == nil || lay.hole == 0 {
+		return
+	}
+	g := gridIn(ui.Rect{W: 212, H: 212}, lay.code.Size, qrPad)
+	size := float32(lay.hole) * g.cell * .86
+	ui.Box().PassThrough(true).Style(fills, centered).Children(func() {
+		ui.Box().Style(ui.LiveOpacity(k), ui.LivePose(func() style.Transform { return style.Transform{Scale: lerp(.6, 1, k())} })).Children(func() { a.sourceMark(id, name, size) })
+	})
 }

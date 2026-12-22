@@ -1,5 +1,10 @@
 package app
 
+import (
+	"context"
+	"time"
+)
+
 type privateReadKey struct {
 	message    privateMessageIdentity
 	time       int64
@@ -39,7 +44,71 @@ func (chat *privateChat) clearPrivateUnread() {
 // Local badges clear on reading. A successful single-peer business ACK records
 // the seen incoming identity separately, without relying on diagnostic counts.
 func (a *app) markPrivateRead(chat *privateChat) {
-	panicStub()
+	d := &a.dm
+	if a.profile == nil || d.client == nil || d.ctx == nil || !chat.loaded || chat.loading || chat.err != "" ||
+		!a.privateReading(chat.user.ID) || !chat.history.AtEnd() || !a.privateChatReadReady(chat) || chat.read.busy {
+		return
+	}
+	if chat.historyRows == nil || chat.historyCount != len(chat.messages) {
+		return // Wait until the current server history has reached the list.
+	}
+	var message privateMessageIdentity
+	var msgTime int64
+	var atTime []privateMessageIdentity
+	found := false
+	for i := len(chat.messages) - 1; i >= 0; i-- {
+		msg := chat.messages[i]
+		if msg.From.ID != chat.user.ID {
+			continue
+		}
+		if !found {
+			msgTime, found = msg.Time, true
+		}
+		if msg.Time < msgTime {
+			break
+		}
+		atTime = append(atTime, privateMessageID(msg))
+	}
+	if !found {
+		return
+	}
+	if msgTime > chat.read.confirmedAt {
+		message = atTime[0]
+	} else if msgTime == chat.read.confirmedAt {
+		unconfirmed := false
+		for _, id := range atTime {
+			if !chat.read.confirmedAtIDs[id] {
+				message, unconfirmed = id, true
+				break
+			}
+		}
+		if !unconfirmed {
+			return
+		}
+	} else {
+		return
+	}
+	if chat.arriving[message] != nil {
+		first, last := chat.history.Visible()
+		for i := max(0, first); i <= last && i < len(chat.historyRows); i++ {
+			row := chat.historyRows[i]
+			if row.key.kind == privateHistoryMessage && row.key.message == message {
+				return // Wait for the visible incoming row to finish entering.
+			}
+		}
+	}
+	key := privateReadKey{message: message, time: msgTime, gen: chat.gen, epoch: d.epoch}
+	if chat.read.attempt != nil && *chat.read.attempt == key {
+		return // Failure retries on reopening/loading, not on every UI frame.
+	}
+	chat.read.attempt, chat.read.attemptIDs, chat.read.busy = &key, atTime, true
+	account, id, client := a.accountGen, chat.user.ID, d.client
+	ctx, cancel := context.WithTimeout(d.ctx, 12*time.Second)
+	go func() {
+		defer cancel()
+		err := client.Read(ctx, id)
+		a.post(func() { a.privateReadAnswered(account, id, key, err) })
+	}()
 }
 
 func (a *app) privateReadAnswered(account int, id string, key privateReadKey, err error) {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type privatePresentation struct {
@@ -24,6 +26,31 @@ func (a *app) requestPrivateClose() {
 	a.redraw()
 }
 
-func (p *privatePresentation) admit(k float32, open bool, mode int) {
-	panicStub()
+func (p *privatePresentation) admit(redraw func(), k float32, open bool, mode int) {
+	c := ui.Current()
+	if !open {
+		return
+	}
+	if mode == motionOff {
+		p.contents, p.chat = true, true
+		return
+	}
+	if !p.contents && k == 1 {
+		if p.completeAt.IsZero() {
+			p.completeAt = c.Now()
+		}
+		if c.Now().After(p.completeAt) {
+			p.contents, p.contactsAt = true, c.Now()
+		}
+		if !p.contents {
+			c.After(time.Millisecond, redraw)
+		}
+	}
+	if p.contents && !p.chat {
+		if c.Now().Sub(p.contactsAt) >= rowStep {
+			p.chat = true
+		} else {
+			c.After(rowStep-c.Now().Sub(p.contactsAt), redraw)
+		}
+	}
 }

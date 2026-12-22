@@ -2,6 +2,7 @@ package app
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -11,6 +12,14 @@ type privateAvatarKey struct {
 	userID  string
 }
 
-func (a *app) privateAvatar(user music.User, size float32, empty s.Color, visible bool) {
-	panicStub()
+func (a *app) privateAvatar(user func() music.User, size float32, empty s.Color, visible func() bool) {
+	box := ui.Box().Style(square(size), s.Radius(size/2), s.Shrink(0))
+	pic := a.picture(coverOf{url: func() string {
+		if visible() {
+			return user().ImageURL
+		}
+		return ""
+	}, px: just(max(114, int(size*3))), same: func() any { return privateAvatarKey{account: a.accountGen, userID: user().ID} }})
+	in := nArtIn(func() bool { return pic.Get() != nil })
+	box.Style(s.When(func() bool { return in.Get() < 1 }, s.Background(empty))).Children(func() { artImage(pic.Get, size/2, in) })
 }

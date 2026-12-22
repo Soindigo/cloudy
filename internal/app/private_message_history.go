@@ -32,7 +32,67 @@ const (
 
 // Rows are data only. The framework measures and builds only visible UI rows.
 func (chat *privateChat) prepareHistoryRows() {
-	panicStub()
+	if chat.historyRows != nil && chat.historyCount == len(chat.messages) {
+		return
+	}
+	chat.historyCount = len(chat.messages)
+	rows := make([]privateHistoryEntry, 0, len(chat.messages)+4)
+	add := func(kind uint8, index int, id privateMessageIdentity) {
+		rows = append(rows, privateHistoryEntry{key: privateHistoryKey{kind: kind, message: id}, message: index})
+	}
+	if chat.more {
+		add(privateHistoryOlder, 0, privateMessageIdentity{})
+	}
+	if len(chat.messages) == 0 && len(chat.outgoing) == 0 {
+		if chat.err != "" {
+			add(privateHistoryError, 0, privateMessageIdentity{})
+		} else if chat.loaded && !chat.loading {
+			add(privateHistoryEmpty, 0, privateMessageIdentity{})
+		}
+	}
+	last := int64(0)
+	aliases := chat.outgoingAliases()
+	emitted := map[uint64]bool{}
+	addOutgoing := func(out *privateOutgoing) {
+		emitted[out.key] = true
+		if out.divider {
+			rows = append(rows, privateHistoryEntry{key: privateHistoryKey{kind: privateHistoryTime, local: out.key}, time: out.message.Time})
+		}
+		rows = append(rows, privateHistoryEntry{key: privateHistoryKey{kind: privateHistoryOutgoing, local: out.key}, outgoing: out})
+		last = out.message.Time
+	}
+	for i, msg := range chat.messages {
+		id := privateMessageID(msg)
+		if out := aliases[id]; out != nil {
+			// An earlier local Send may still be awaiting history. A later
+			// confirmation must not reverse their submission order on screen.
+			for _, prior := range chat.outgoing {
+				if prior.key >= out.key {
+					break
+				}
+				if prior.confirmed == nil && !emitted[prior.key] {
+					addOutgoing(prior)
+				}
+			}
+			if !emitted[out.key] {
+				addOutgoing(out)
+			}
+			continue
+		}
+		if msg.Time > 0 && (last == 0 || msg.Time-last > 5*60*1000) {
+			add(privateHistoryTime, i, id)
+			rows[len(rows)-1].time = msg.Time
+		}
+		last = msg.Time
+		add(privateHistoryMessage, i, id)
+	}
+	for _, out := range chat.outgoing {
+		if out.confirmed == nil && !emitted[out.key] {
+			addOutgoing(out)
+		}
+	}
+	add(privateHistoryEnd, 0, privateMessageIdentity{})
+	chat.historyRows = rows
 }
 
 func (chat *privateChat) outgoingAliases() map[privateMessageIdentity]*privateOutgoing {

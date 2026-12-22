@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -68,5 +69,34 @@ func (a *app) privateSmallEmojiBitmap(marker string) *ui.Bitmap {
 }
 
 func (a *app) privateMessageText(text string) {
-	panicStub()
+	by(func() *regexp.Regexp { return a.dm.emoji.pattern }, func(pattern *regexp.Regexp) {
+		if pattern == nil || !pattern.MatchString(text) {
+			ui.Text(text).Style(s.FontSize(13), s.LineHeight(1.5))
+			return
+		}
+		ui.RichText(func() {
+			end := 0
+			for _, at := range pattern.FindAllStringIndex(text, -1) {
+				if end < at[0] {
+					ui.Text(text[end:at[0]])
+				}
+				marker := text[at[0]:at[1]]
+				by(func() *ui.Bitmap { return a.privateSmallEmojiBitmap(marker) }, func(pic *ui.Bitmap) {
+					if pic == nil {
+						ui.Text(marker)
+						return
+					}
+					w, h := float32(20), float32(16)
+					if a.dm.emoji.square[marker] {
+						w, h = 18, 18
+					}
+					ui.Image(pic).Style(s.Width(w), s.Height(h), s.Y(4))
+				})
+				end = at[1]
+			}
+			if end < len(text) {
+				ui.Text(text[end:])
+			}
+		}).Style(s.FontSize(13), s.LineHeight(1.5)).Label(text)
+	})
 }
