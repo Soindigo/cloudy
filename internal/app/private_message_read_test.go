@@ -58,6 +58,8 @@ func TestPrivateReadConversation(t *testing.T) {
 	load := func() {
 		t.Helper()
 		a.privateHistoryAnswered(a.accountGen, a.dm.epoch, "90002", chat.gen, 0, music.HistoryPage{Items: chat.messages}, nil)
+
+		a.redraw()
 	}
 	a.markPrivateRead(chat)
 	noRequest() // Closed panels and background cached history cannot mark read.
@@ -175,6 +177,7 @@ func TestPrivateReadConversation(t *testing.T) {
 	} else {
 		a.privateReadAnswered(a.accountGen, "90002", sameMs, nil)
 	}
+	a.redraw()
 	tt.Frame()
 	noRequest()
 }

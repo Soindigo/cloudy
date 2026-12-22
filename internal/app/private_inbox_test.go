@@ -606,6 +606,8 @@ func TestPrivateInboxLifecycleAndBaseline(t *testing.T) {
 	answer := func(request privateInboxChange, contacts music.ConversationsPage, history music.HistoryPage) {
 		in.gen++
 		a.privateInboxAnswered(in, a.accountGen, in.gen, request, contacts, history, nil, now)
+
+		a.redraw()
 	}
 	user := a.dm.contacts[0].User
 	chat := a.dm.chats["90002"]

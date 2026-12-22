@@ -50,6 +50,8 @@ func TestPrivateStickerCoverRecoversAfterEviction(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.art.add(key, &artwork{bmp: bmp, used: now, size: len(data)})
+
+		a.redraw()
 	}
 	addBitmap(url)
 	if bmp, _ := a.privateStickerTabBitmap("2"); bmp == nil {
@@ -269,6 +271,8 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	awaitPage([2]string{sticker.Group, ""})
 	answerPage := func(cursor string, page music.StickerPage) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, a.dm.stickers.group, cursor, page, nil)
+
+		a.redraw()
 	}
 	answerPage("", music.StickerPage{Items: []music.Sticker{previous, broken}, Cursor: "next"})
 	tt.Frame()
@@ -439,6 +443,8 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	}
 	answer := func(group string, err error) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, group, "", page, err)
+
+		a.redraw()
 	}
 	openMessages := func() {
 		a.openPrivateMessages(&user)
@@ -618,6 +624,8 @@ func TestPrivateStickerPickerWarmsFullFirstScreen(t *testing.T) {
 	}
 	answer := func(group, cursor string, page music.StickerPage) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, group, cursor, page, nil)
+
+		a.redraw()
 	}
 	for _, group := range []string{"2", "3"} {
 		awaitPage(group, "")

@@ -75,6 +75,8 @@ func TestPrivateAvatarSurvivesPartialUsers(t *testing.T) {
 	reply := func(request privateInboxChange, contacts []music.Conversation, messages []music.PrivateMessage) {
 		in.busy = true
 		a.privateInboxAnswered(in, a.accountGen, in.gen, request, music.ConversationsPage{Items: contacts}, music.HistoryPage{Items: messages}, nil, now)
+
+		a.redraw()
 	}
 	reply(privateInboxChange{}, []music.Conversation{first, second}, nil)
 	chat.user.Name = "头像回归聊天头部"
@@ -300,6 +302,8 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 				}
 				a.art.add(key, &artwork{bmp: bmp, size: len(data), used: now})
 				now = now.Add(time.Second)
+
+				a.redraw()
 			}
 			dir := t.TempDir()
 			var keys []string
@@ -363,6 +367,7 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 			if !a.mergePrivateContacts([]music.Conversation{snapshot}, false) {
 				t.Fatal("snapshot did not exercise a real redraw")
 			}
+			a.redraw()
 			tt.Frame()
 			if n := countAvatars(); n != len(keys) || len(a.art.busy) != 0 {
 				t.Fatal("releasing CPU pixels or redrawing unchanged URLs blanked the avatars")
@@ -523,6 +528,7 @@ func TestPrivateAvatarKeepsImageOnlyForSameIdentity(t *testing.T) {
 			} else {
 				user.ID = sid(nid(user.ID) + 1)
 			}
+			a.redraw()
 			tt.Frame()
 			if got := tt.Image().RGBAAt(20, 20); got == green {
 				t.Fatal("a different user or account inherited the old avatar")

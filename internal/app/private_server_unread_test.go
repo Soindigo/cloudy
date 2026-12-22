@@ -35,6 +35,8 @@ func TestPrivateServerUnread(t *testing.T) {
 	now := time.Unix(100, 0)
 	contacts := func(err error, items ...music.Conversation) {
 		a.privateContactsAnswered(a.accountGen, a.dm.epoch, 0, music.ConversationsPage{Items: items}, err)
+
+		a.redraw()
 	}
 	open()
 	contacts(nil, first, other)

@@ -17,6 +17,8 @@ func TestNpGearKeepsTheCategory(t *testing.T) {
 	gear := func() {
 		a.openSettingsAt(a.npSettingsAt())
 		a.settingsView.fromNp = true
+
+		a.redraw()
 	}
 	gear()
 	a.keepNpGear(settingsNowPlaying)

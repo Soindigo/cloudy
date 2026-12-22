@@ -416,6 +416,7 @@ func TestPrivateMotionSmoke(t *testing.T) {
 			}
 			a.selectPrivateChat(a.dm.chats[sid(id)].user)
 		}
+		a.redraw()
 		tt.Advance(time.Second / 60)
 	}
 	t.Logf("synthetic 60-step sweep: %s (informational, not a 165Hz acceptance result)", time.Since(started))

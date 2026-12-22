@@ -87,6 +87,8 @@ func TestTrayPopupCommands(t *testing.T) {
 		if !w.destroyed {
 			t.Fatal("closed menu retained its renderer")
 		}
+
+		a.redraw()
 	}
 	// The player's buttons act and leave the menu open, for the next
 	// press (#212).
@@ -104,6 +106,8 @@ func TestTrayPopupCommands(t *testing.T) {
 		if a.trayPopup == nil || !w.visible || w.destroyed {
 			t.Fatalf("%s closed the menu", label)
 		}
+
+		a.redraw()
 	}
 	press("暂停")
 	if a.pl.Playing() {
@@ -249,6 +253,8 @@ func TestTrayPopupMiniWindowToggle(t *testing.T) {
 		if a.trayPopup != nil {
 			t.Fatal("the menu stayed open")
 		}
+
+		a.redraw()
 	}
 
 	click("迷你窗口")

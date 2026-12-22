@@ -235,7 +235,10 @@ func TestSettingsCategoryFrames(t *testing.T) {
 				save("账号-1", settingsAccount, dark, w, 700, func(a *app) { sourcesIn(a) })
 				save("账号-2", settingsAccount, dark, w, 700, func(a *app) { a.profile = nil })
 			})
-			page := func(a *app) { a.support.page, a.support.fetched = true, true }
+			page := func(a *app) {
+				a.support.page, a.support.fetched = true, true
+				a.redraw()
+			}
 			save("支持页", settingsAbout, dark, w, 1700, page)
 			save("感谢墙", settingsAbout, dark, w, 860, func(a *app) { page(a); a.support.all = true })
 		}

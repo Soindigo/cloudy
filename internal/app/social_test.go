@@ -252,6 +252,7 @@ func TestSocialFrames(t *testing.T) {
 						a.playlists[neteaseRef(30)] = pl
 						a.route, thread = route{page: pagePlaylist, ref: neteaseRef(30)}, "A_PL_0_30"
 					}
+					a.redraw()
 					a.more.social = pageSocial{out: out, at: a.route, gen: a.accountGen, cs: comments(thread)}
 					tt := ui.NewTester(a.view, float32(w), 800)
 					tt.SetDark(dark)

@@ -33,6 +33,8 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 			manual := func(page music.HistoryPage, err error) {
 				chat.err = ""
 				a.privateHistoryAnswered(a.accountGen, a.dm.epoch, user.ID, chat.gen, 0, page, err)
+
+				a.redraw()
 			}
 			manual(music.HistoryPage{Items: []music.PrivateMessage{first, middle, last}, Before: first.Time, Authoritative: true}, nil)
 			defer a.stopPrivateInbox()

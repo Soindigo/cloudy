@@ -193,6 +193,8 @@ func TestTrackVisibleEntranceGroupsAndOff(t *testing.T) {
 	list := func(id int64, name string) {
 		a.playlists[neteaseRef(id)] = new(fixtureList(music.Playlist{ID: fixtureID(id), Name: name, Tracks: tracks, TrackCount: len(tracks)}))
 		a.open(route{page: pagePlaylist, ref: neteaseRef(id)})
+
+		a.redraw()
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	list(12, "Still Playlist")
