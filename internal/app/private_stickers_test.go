@@ -292,7 +292,9 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	tt.Advance(40 * time.Millisecond)
 	title, haveTitle := tt.Find("表情分组：内置表情")
 	tile, haveTile := tt.Find("表情：合成旧图")
-	tab, haveTab := tt.Find("内置表情")
+	// By its role: the title shows the same words.
+	tabInfo, haveTab := tt.AccessByRole(ui.RoleButton, "内置表情")
+	tab := tabInfo.Bounds
 	if !haveTitle || !haveTile || !haveTab || title.Y+title.H > tile.Y || tile.Y+tile.H > tab.Y {
 		t.Fatal("the title, sticker grid and image tabs are out of order")
 	}
