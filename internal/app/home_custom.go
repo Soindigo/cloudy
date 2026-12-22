@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,9 +31,9 @@ var homeSections = []homeSection{
 
 // homeSectionOf returns the section of id.
 func homeSectionOf(id string) (homeSection, bool) {
-	for _, s := range homeSections {
-		if s.id == id {
-			return s, true
+	for _, sec := range homeSections {
+		if sec.id == id {
+			return sec, true
 		}
 	}
 	return homeSection{}, false
@@ -153,7 +154,16 @@ func (a *app) homeSummary() string {
 // homeSettings is the sections' row in the settings, whose button opens
 // the list of them under it, as the sidebar's does.
 func (a *app) homeSettings(k *settingsKit) {
-	panicStub()
+	open := func() bool { return a.homeDrawer }
+	settingsBy(k, a.homeSummary, func(k *settingsKit) {
+		k.opens("home-manage", "管理首页模块", "首页模块", a.homeSummary(), open, func() { a.homeDrawer = !a.homeDrawer })
+	})
+	if k.probe {
+		return
+	}
+	drawer(open, func() {
+		ui.Column().Style(s.Padding(0, 20, 16, 20)).Children(func() { a.homeManager(k.ink) })
+	})
 }
 
 // homeManager is the home page's sections: those shown, in their order,
@@ -162,5 +172,75 @@ func (a *app) homeSettings(k *settingsKit) {
 // a button that shows it again; and, changed, a button that puts them
 // back as they were. As the sidebar's (sideManager).
 func (a *app) homeManager(ink paneInk) {
-	panicStub()
+	set := &a.settings
+	listed := func(on bool) []string {
+		var out []string
+		for _, id := range set.homeOrder() {
+			if set.homeOn(id) == on {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	shown := func() []string { return listed(true) }
+	hidden := func() []string { return listed(false) }
+	words := func(sec homeSection) {
+		ui.Icon(sec.icon).Style(square(16), s.TextColor(ink.muted), s.NoShrink(true))
+		ui.Text(sec.label).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(ink.text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+	}
+	const rowH, rowGap = float32(44), float32(6)
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			sortCaption("显示中 · 拖动调整顺序，从上到下就是首页的顺序", ink).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0))
+			when(func() bool { return !set.homeDefault() }, func() {
+				reset := ui.ButtonBase().Key("home-reset").Style(s.Padding(4, 8), s.Radius(8), s.Margin(10, 0, 4, 0)).FocusRing(false).Label("恢复默认")
+				// A text action, in the accent as the settings' are (k.button).
+				over := hovering(reset)
+				fg := inkTo(func() s.Color {
+					if over.Get() {
+						return a.pal.accent.Mix(ink.text, 0.25)
+					}
+					return a.pal.accent
+				}, motionHover)
+				reset.OnClick(a.resetHome)
+				reset.Children(func() {
+					ui.Text("恢复默认").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(fg.Get))
+				})
+			})
+		})
+		var ids []string
+		for _, sec := range homeSections {
+			ids = append(ids, sec.id)
+		}
+		a.sortRows(sortList{
+			d: &a.homeSort, ids: ids, shown: shown, rowH: rowH, rowGap: rowGap, ink: ink, reorder: a.homeReorder,
+			label: func(id string) string { sec, _ := homeSectionOf(id); return sec.label },
+			body: func(id string) {
+				sec, _ := homeSectionOf(id)
+				words(sec)
+				by(func() bool { return len(shown()) <= 1 }, func(last bool) {
+					hide := iconButton(iconEyeOff, 16, ink.muted, "隐藏 "+sec.label).Key("hide").Disabled(last)
+					if last {
+						hide.Tooltip("至少保留一个模块").Style(s.Opacity(0.35))
+					}
+					hide.OnClick(func() { a.setHomeShown(id, false) })
+				})
+			},
+		})
+		by(func() string { return strings.Join(hidden(), " ") }, func(string) {
+			list := hidden()
+			if len(list) == 0 {
+				return
+			}
+			sortCaption("已隐藏", ink)
+			for _, id := range list {
+				sec, _ := homeSectionOf(id)
+				ui.Row().Key(id).Style(s.Height(rowH), s.Gap(10), s.Padding(6, 8, 6, 8), s.Radius(14), s.Background(ink.hover), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(14), s.Height(20), s.NoShrink(true))
+					words(sec)
+					settingButton(ink, "显示", iconPlus, false, false).Key("show").Label("显示 " + sec.label).OnClick(func() { a.setHomeShown(id, true) })
+				})
+			}
+		})
+	})
 }

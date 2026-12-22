@@ -1,9 +1,12 @@
 package app
 
 import (
+	"math"
 	"slices"
 	"strings"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -251,7 +254,16 @@ func (a *app) sideSummary() string {
 // sideSettings is the sidebar's row in the settings, whose button opens
 // the list of what it shows under it, as the calendar's does.
 func (a *app) sideSettings(k *settingsKit) {
-	panicStub()
+	open := func() bool { return a.sideDrawer }
+	settingsBy(k, a.sideSummary, func(k *settingsKit) {
+		k.opens("side-manage", "管理侧栏内容", "侧栏内容", a.sideSummary(), open, func() { a.sideDrawer = !a.sideDrawer })
+	})
+	if k.probe {
+		return
+	}
+	drawer(open, func() {
+		ui.Column().Style(s.Padding(0, 20, 16, 20)).Children(func() { a.sideManager(k.ink) })
+	})
 }
 
 // sideSort is a row of the sidebar's list being dragged to a new place.
@@ -261,13 +273,200 @@ type sideSort struct {
 	dy       float32
 }
 
+// sortList is a list of rows dragged into order, as the sidebar's and the
+// home page's: of the ids there may be, those shown() lists, in its order.
+type sortList struct {
+	d            *sideSort
+	ids          []string
+	shown        func() []string
+	rowH, rowGap float32
+	ink          paneInk
+	label        func(id string) string
+	body         func(id string) // what a row holds after its grip
+	reorder      func(shown []string)
+}
+
+// sortCaption is the words over a part of such a list.
+func sortCaption(words string, ink paneInk) ui.Element {
+	return ui.Text(words).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(ink.muted), s.Margin(10, 0, 4, 4))
+}
+
+// sortRows are the rows shown of l.
+func (a *app) sortRows(l sortList) {
+	step := l.rowH + l.rowGap
+	d := l.d
+	// Where the dragged row would go.
+	drag := func(shown []string) (from, to int) {
+		if from = slices.Index(shown, d.id); !d.dragging || from < 0 {
+			return -1, -1
+		}
+		return from, max(0, min(len(shown)-1, from+int(math.Round(float64(d.dy/step)))))
+	}
+	type place struct {
+		y, scale float32
+		dragged  bool
+	}
+	placeOf := func(id string) place {
+		shown := l.shown()
+		i := slices.Index(shown, id)
+		from, to := drag(shown)
+		switch {
+		case from < 0:
+		case i == from:
+			lo, hi := -float32(i)*step-6, float32(len(shown)-1-i)*step+6
+			return place{y: float32(i)*step + max(lo, min(hi, d.dy)), scale: 1.02, dragged: true}
+		case from < i && i <= to:
+			i--
+		case to <= i && i < from:
+			i++
+		}
+		return place{y: float32(i) * step, scale: 1}
+	}
+	glide := ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.15}}
+	row := func(id string) {
+		at := now(func() place { return placeOf(id) })
+		first := ui.Untrack(at)
+		y, scale := ui.NewAnimated(first.y, glide), ui.NewAnimated(first.scale, glide)
+		follow(at, func(p, _ place) {
+			anim := glide
+			if p.dragged {
+				anim = ui.Animation{Spring: ui.SpringOptions{Duration: 70 * time.Millisecond}}
+			}
+			y.Animate(p.y, anim)
+			scale.Animate(p.scale, anim)
+		})
+		r := ui.Row().Key(id).Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(l.rowH), s.Gap(10), s.Padding(6, 8, 6, 8), s.Radius(14), s.Align(s.Center),
+			ui.LivePose(func() s.Transform { return s.Transform{Y: y.Get(), Scale: scale.Get()} }),
+			s.ZIndex(now(func() int {
+				if at().dragged {
+					return 2
+				}
+				return 1
+			})),
+			s.Background(now(func() s.Color {
+				switch {
+				case !at().dragged:
+					return l.ink.hover
+				case a.pal.dark:
+					return s.Hex("#323238")
+				}
+				return s.Hex("#ffffff")
+			})),
+			s.Shadow(now(func() []s.BoxShadow {
+				if !at().dragged {
+					return nil
+				}
+				return []s.BoxShadow{{Y: 10, Blur: 24, Spread: -8, Color: s.RGBA(0, 0, 0, 0.35)}}
+			})),
+			s.Cursor(now(func() s.CursorShape {
+				if at().dragged {
+					return s.CursorGrabbing
+				}
+				return s.CursorGrab
+			}))).Label("拖动排序 " + l.label(id))
+		pressed, pressY := false, float32(0)
+		r.OnPointer(func(e ui.PointerEvent) {
+			switch e.Kind {
+			case ui.PointerPress:
+				pressed, pressY = e.Button == 0, e.Window.Y
+			case ui.PointerMove:
+				dy := e.Window.Y - pressY
+				if pressed && (d.dragging && d.id == id || dy > 3 || dy < -3) {
+					*d = sideSort{id: id, dragging: true, dy: dy}
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				pressed = false
+				if !d.dragging || d.id != id {
+					return
+				}
+				list := l.shown()
+				if from, to := drag(list); from >= 0 && to != from {
+					moved := slices.Delete(slices.Clone(list), from, from+1)
+					l.reorder(slices.Insert(moved, to, id))
+				}
+				d.dragging = false
+			}
+		})
+		r.Children(func() {
+			// The grip: two columns of dots.
+			ui.Box().Style(s.Width(14), s.Height(20), s.NoShrink(true)).Draw(func(p *ui.Painter, b ui.Rect) {
+				for x := range 2 {
+					for y := range 3 {
+						p.Fill(ui.Rect{X: b.X + 3 + float32(x)*6, Y: b.Y + 3 + float32(y)*6, W: 2.5, H: 2.5}, l.ink.faint, 1.25)
+					}
+				}
+			})
+			l.body(id)
+		})
+	}
+	ui.Box().Key("shown").Style(s.Height(now(func() float32 { return float32(len(l.shown()))*step - l.rowGap }))).Children(func() {
+		for _, id := range l.ids {
+			when(func() bool { return slices.Contains(l.shown(), id) }, func() { row(id) })
+		}
+	})
+}
+
 // sideManager is what the sidebar shows: the items shown, in their order,
 // each dragged by its row to a new place, the others making room, each
 // with a button that hides it (为你推荐 none), the groups a switch that
 // folds them at the start; and those hidden, each with a button that shows
 // it again, after the rest. As the calendar's (deckManager).
 func (a *app) sideManager(ink paneInk) {
-	panicStub()
+	set := &a.settings
+	listed := func(on bool) []string {
+		var out []string
+		for _, id := range set.sideOrder() {
+			if a.sideAvailable(id) && set.sideOn(id) == on {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	words := func(it sideItem) {
+		ui.Icon(it.icon).Style(square(16), s.TextColor(ink.muted), s.NoShrink(true))
+		ui.Text(it.label).Style(s.FontSize(14), s.TextColor(ink.text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+		if it.fixed {
+			ui.Text("始终显示").Style(s.FontSize(12), s.TextColor(ink.muted), s.NoShrink(true), s.Margin(0, 6, 0, 0))
+		}
+	}
+	const rowH, rowGap = float32(42), float32(4)
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		sortCaption("显示中 · 拖动调整顺序，从上到下就是侧栏的顺序", ink)
+		var ids []string
+		for _, it := range sideItems {
+			ids = append(ids, it.id)
+		}
+		a.sortRows(sortList{
+			d: &a.sideSort, ids: ids, shown: func() []string { return listed(true) }, rowH: rowH, rowGap: rowGap, ink: ink, reorder: a.sideReorder,
+			label: func(id string) string { it, _ := sideItemOf(id); return it.label },
+			body: func(id string) {
+				it, _ := sideItemOf(id)
+				words(it)
+				if it.group {
+					ui.Text("默认收起").Style(s.FontSize(12), s.TextColor(ink.muted), s.NoShrink(true))
+					settingSwitch(func() bool { return set.sideFolded(id) }, func() { a.setSideFolded(id, !set.sideFolded(id)) }).Key("fold").Label("默认收起 " + it.label)
+				}
+				if !it.fixed {
+					iconButton(iconEyeOff, 16, ink.muted, "隐藏 "+it.label).Key("hide").OnClick(func() { a.setSideShown(id, false) })
+				}
+			},
+		})
+		by(func() string { return strings.Join(listed(false), " ") }, func(string) {
+			list := listed(false)
+			if len(list) == 0 {
+				return
+			}
+			sortCaption("已隐藏", ink)
+			for _, id := range list {
+				it, _ := sideItemOf(id)
+				ui.Row().Key(id).Style(s.Height(rowH), s.Gap(10), s.Padding(6, 8, 6, 8), s.Radius(14), s.Background(ink.hover), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(14), s.Height(20), s.NoShrink(true))
+					words(it)
+					settingButton(ink, "显示", iconPlus, false, false).Key("show").Label("显示 " + it.label).OnClick(func() { a.setSideShown(id, true) })
+				})
+			}
+		})
+	})
 }
 
 var iconEyeOff = strokeIcon(`<path d="M10.7 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.3 3.5"/><path d="M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.9 0 3.6-.6 5.1-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/>`)

@@ -821,7 +821,20 @@ func (a *app) deckSummary() string {
 // deckSettings is the calendar's group in the settings: a row naming what
 // it holds, whose button opens a drawer under it to change that.
 func (a *app) deckSettings(k *settingsKit) {
-	panicStub()
+	k.group("首页", func() {
+		open := func() bool { return a.deckDrawer }
+		settingsBy(k, a.deckSummary, func(k *settingsKit) {
+			k.opens("deck-manage", "管理台历内容", "台历内容", a.deckSummary(), open, func() { a.deckDrawer = !a.deckDrawer })
+		})
+		if !k.probe {
+			drawer(open, func() {
+				ui.Column().Style(s.Padding(0, 20, 16, 20)).Children(func() { a.deckManager(k.ink) })
+			})
+		}
+		// The sections under the calendar, in the same group: a group of
+		// one row is not one (#228).
+		a.homeSettings(k)
+	})
 }
 
 // deckEditPane is what the calendar holds, in a pane that grows out of the

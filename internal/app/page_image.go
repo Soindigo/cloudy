@@ -198,5 +198,57 @@ func boxBlurRect(px, tmp [][3]float64, w, h, r int) {
 // shape, at the share the listener chose, and over the top and the foot a
 // little more of the window's color, where the bars are.
 func (a *app) imagePageBackdrop(page ui.Element) {
-	panicStub()
+	// The picture painted: the one chosen, or, none chosen, the one there
+	// was, going out.
+	painted := func() *pageImageState {
+		if a.settings.PageImage == "" {
+			return &a.pageImgOut
+		}
+		return &a.pageImg
+	}
+	want := now(func() float32 {
+		if a.settings.PageImage == "" {
+			return 0
+		}
+		return a.settings.pageImageShowOf()
+	})
+	// It comes in as it loads, and goes out as another comes.
+	fade := ui.Animation{Duration: backdropFade}
+	show := ui.NewAnimated(ui.Untrack(want), fade)
+	follow(want, func(v, _ float32) {
+		if a.motion == motionOff {
+			show.Jump(v)
+			return
+		}
+		show.Animate(v, fade)
+	})
+	ui.Effect(func() {
+		v := show.Get()
+		g := painted()
+		g.show = v
+		if g == &a.pageImgOut && g.bmp != nil && want() == 0 && (v < 0.005 || a.motion == motionOff) {
+			a.pageImgOut = pageImageState{}
+			a.redraw()
+		}
+	})
+	redrawn(page, func() {
+		show.Get()
+		want()
+		_, _ = painted().bmp, a.pal.bg
+	})
+	page.Draw(func(p *ui.Painter, r ui.Rect) {
+		g, bg := painted(), a.pal.bg
+		p.Fill(r, bg, 0)
+		bmp, w, h := g.bmp, float32(g.w), float32(g.h)
+		if bmp == nil || w <= 0 || h <= 0 {
+			return
+		}
+		p.Clip(r, 0, func() {
+			p.ImageRegion(bmp, ui.Rect{}, coverRect(r, w, h), ui.ImageOptions{Tint: white.Alpha(show.Get())})
+		})
+		// The bars over the top and the foot read on it as on the page.
+		p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: min(120, r.H/3)}, ui.LinearGradient{Angle: 180, From: bg.Alpha(0.35), To: bg.Alpha(0)}, 0)
+		foot := min(140, r.H/3)
+		p.FillGradient(ui.Rect{X: r.X, Y: r.Y + r.H - foot, W: r.W, H: foot}, ui.LinearGradient{Angle: 180, From: bg.Alpha(0), To: bg.Alpha(0.4)}, 0)
+	})
 }
