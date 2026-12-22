@@ -684,4 +684,3 @@ func cookieSignIn(text string) (*music.Account, error) {
 	defer cancel()
 	return m.ImportCookie(ctx, text)
 }
-

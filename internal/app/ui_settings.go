@@ -255,7 +255,7 @@ func (a *app) settingsNavItems(ink paneInk) {
 				button.Style(style.Margin(12, 0, 0, 0))
 			}
 		}
-		button.Style(style.Hover(style.Background(ink.hover.Alpha(.6))), style.When(selected, style.Background(ink.press)), style.TextColor(ink.text))
+		button.Style(style.When(func() bool { return !selected.Get() }, style.Hover(style.Background(ink.hover.Alpha(.6)))), style.When(selected, style.Background(ink.press)), style.TextColor(ink.text))
 		button.Children(func() {
 			if account {
 				name, sub := "未登录", "登录"+accountSourceName()+"账号"
