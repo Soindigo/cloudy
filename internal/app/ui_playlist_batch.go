@@ -488,7 +488,13 @@ func (a *app) songsBar(tracks func() []music.Track, liked bool) {
 	})
 	page := now(func() float32 { w := win.Get().Width; return w - a.sideWidth(w) })
 	compact, narrow := func() bool { return canRemove() && page() < 960 }, func() bool { return canRemove() && page() < 740 }
-	a.floatBar().Children(func() {
+	gap := func() float32 {
+		if narrow() {
+			return 4
+		}
+		return 8
+	}
+	a.floatBar().Style(s.Gap(gap)).Children(func() {
 		ui.Icon(iconCheck).Style(square(15), s.TextColor(pal.accent))
 		ui.Text(func() string { return fmt.Sprintf("已选 %d 首", chosen()) }).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(0))
 		pill := func(icon *ui.SVG, label string, bg, fg s.Color, short func() bool, do func(b ui.Element)) {

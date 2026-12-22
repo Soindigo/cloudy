@@ -142,20 +142,29 @@ func (a *app) sideReorder(shown []string) {
 // them; the search results, while there are some, after the entries before
 // the first group.
 func (a *app) sideList() {
+	by(func() string {
+		var ids []string
+		for _, id := range a.settings.sideOrder() {
+			if a.sideAvailable(id) && a.settings.sideOn(id) {
+				ids = append(ids, id)
+			}
+		}
+		return strings.Join(ids, " ")
+	}, func(shown string) { a.sideEntries(strings.Fields(shown)) })
+}
+
+// sideEntries are the entries and groups of ids, in order.
+func (a *app) sideEntries(ids []string) {
 	searched := false
 	search := func() {
-		if !searched && a.searched.query != "" && installedSource(a.searched.searchSource()) {
-			a.navItem(iconSearch, "搜索结果", a.searched)
+		if !searched {
+			when(func() bool { return a.searched.query != "" && installedSource(a.searched.searchSource()) }, func() {
+				by(func() route { return a.searched }, func(r route) { a.navItem(iconSearch, "搜索结果", r) })
+			})
 		}
 		searched = true
 	}
-	for _, id := range a.settings.sideOrder() {
-		if !a.sideAvailable(id) {
-			continue
-		}
-		if !a.settings.sideOn(id) {
-			continue
-		}
+	for _, id := range ids {
 		it, _ := sideItemOf(id)
 		if it.group {
 			search()
