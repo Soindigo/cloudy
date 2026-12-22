@@ -109,43 +109,78 @@ func (a *app) saveRecognized() {
 
 // recognizedList is the songs recognized, in the dialog.
 func (a *app) recognizedList(ink paneInk) {
-	c := ui.Current()
 	a.loadRecognized()
-	songs := a.recognized.songs
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if len(songs) == 0 {
-		ui.Column().Key("no-records").Style(s.Padding(4, 28, 4, 28), s.MinHeight(72), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("还没有识曲记录：认出来的歌会出现在这里").Style(s.FontSize(13), s.TextColor(ink.muted))
+	// The songs with their privileges, made again once they are dropped.
+	tracks := func() []music.Track {
+		songs := a.recognized.songs
+		if a.recognized.list == nil && len(songs) > 0 {
+			list := make([]music.Track, len(songs))
+			for i := range songs {
+				list[i] = songs[i].Track.Track
+			}
+			a.recognized.list = withPrivileges(list, a.privKnown)
+		}
+		return a.recognized.list
+	}
+	by(func() listID { return sliceID(tracks()) }, func(listID) {
+		songs, tracks := a.recognized.songs, tracks()
+		if len(songs) == 0 {
+			ui.Column().Style(s.Padding(4, 28, 4, 28), s.MinHeight(72), s.Justify(s.Center)).Children(func() {
+				ui.Text("还没有识曲记录：认出来的歌会出现在这里").Style(s.FontSize(13), s.TextColor(ink.muted))
+			})
+			return
+		}
+		a.recheckPlayable(tracks, true, nil)
+		ui.ScrollView().Style(s.MaxHeight(func() float32 { return max(a.winHeight()-300, 150) }), s.Padding(4, 28, 4, 28), s.Gap(8)).Children(func() {
+			for i := range tracks {
+				when := commentTime(time.UnixMilli(songs[i].At), time.Now())
+				a.recognizedRow(i, recognition.Result{Track: tracks[i]}, when, ink)
+			}
 		})
-		return
-	}
-	if a.recognized.list == nil {
-		list := make([]music.Track, len(songs))
-		for i := range songs {
-			list[i] = songs[i].Track.Track
-		}
-		a.recognized.list = withPrivileges(list, a.privKnown)
-	}
-	tracks := a.recognized.list
-	a.recheckPlayable(tracks, true, nil)
-	// TODO(mygo 1.0): .MaxHeight(max(a.winHeight()-300, 150)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.ScrollView().Key("records").Style(s.MaxHeight(max(a.winHeight()-300, 150)), s.Padding(4, 28, 4, 28), s.Gap(8)).Children(func() {
-		for i := range tracks {
-			when := commentTime(time.UnixMilli(songs[i].At), c.Now())
-			a.recognizedRow(i, recognition.Result{Track: tracks[i]}, when, ink)
-		}
 	})
 }
 
 // recognizedFooter is the foot of the dialog as it shows the songs recognized.
 func (a *app) recognizedFooter(ink paneInk) {
-	panicStub()
+	r := &a.recognized
+	when(func() bool { return len(r.songs) > 0 }, func() {
+		b := a.footText(now(func() string {
+			if r.sure {
+				return "再点一次清空"
+			}
+			return "清空记录"
+		}), now(func() s.Color {
+			if r.sure {
+				return dangerColor
+			}
+			return ink.muted
+		}), ink)
+		b.OnClick(func() {
+			if r.sure {
+				a.clearRecognized()
+			}
+			r.sure = !r.sure
+		})
+		// The pointer gone, it asks again.
+		b.OnHover(func(in bool) {
+			if !in {
+				r.sure = false
+			}
+		})
+	})
+	ui.Spacer()
+	fillButton("返回", nil, ink.hover, ink.text).OnClick(func() { r.open, r.sure = false, false })
 }
 
 // footText is a word in a dialog's foot that is pressed, with no capsule.
-func (a *app) footText(label string, color s.Color, ink paneInk) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) footText(label func() string, color func() s.Color, ink paneInk) ui.Element {
+	return ui.ButtonBase().Label(label).FocusRing(false).Style(s.Height(32), s.PaddingX(2), s.Align(s.Center), s.TextColor(color),
+		s.Hover(s.TextColor(func() s.Color {
+			if c := color(); c != ink.muted {
+				return c
+			}
+			return ink.text
+		})), turnColors).Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
+	})
 }

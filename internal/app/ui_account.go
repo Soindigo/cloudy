@@ -358,7 +358,7 @@ func (a *app) accountRow() {
 // and name, and that it opens a menu.
 func (a *app) accountRowContent(prof *music.Account) {
 	p := a.pal
-	a.accountSlot(func() { a.avatar(prof.ImageURL, 26, p.press) })
+	a.accountSlot(func() { a.avatar(just(prof.ImageURL), 26, p.press) })
 	ui.Text(prof.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 	if len(a.vip) > 0 {
 		memberTag(a.vip[0], true)

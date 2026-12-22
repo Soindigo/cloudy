@@ -31,6 +31,8 @@ func npDrawerWidth(w float32) float32 {
 // says, in a view w wide.
 func (a *app) commentDrawer(tr func() *music.Track, w func() float32) {
 	ui.Show(now(func() bool { return a.npDrawer.Get() > 0.001 }), func() {
+		// The comments go on to the next song's with it.
+		follow(func() music.TrackKey { a.commentsFor(tr()); return a.comments.track }, func(_, _ music.TrackKey) {})
 		a.drawComments(commentDrawerLook{
 			key: "comment-drawer", k: a.npDrawer.Get, opacity: just(float32(1)), out: now(a.npCommentsOut),
 			w: func() float32 { return npDrawerWidth(w()) }, top: topBar() + 4, bottom: just(float32(16)),
@@ -58,7 +60,62 @@ type commentDrawerLook struct {
 
 // drawComments is a drawer of comments at the right of a view.
 func (a *app) drawComments(l commentDrawerLook) {
-	panicStub()
+	ink := a.cmInk()
+	right := func() float32 {
+		if l.still {
+			return 16
+		}
+		return 16 - (1-l.k())*(l.w()+40)
+	}
+	drawer := ui.Column().Label("评论").Style(s.Position(s.Absolute), s.Top(l.top), s.Bottom(l.bottom), s.Width(l.w), s.Right(right),
+		s.Padding(20, 14, 0, 20), s.Radius(26), s.TextColor(ink),
+		s.Opacity(func() float32 { return clamp01(l.k()*1.6) * l.opacity() }))
+	a.paneSurfaceAt(drawer, false, l.w, sceneMenu)
+	// Going back, it takes no clicks.
+	drawer.IgnoreInput(func() bool { return !l.out() })
+	drawer.Children(func() {
+		text := func() string {
+			if n := l.count(); n > 0 {
+				return " " + count(n)
+			}
+			return ""
+		}
+		ui.Row().Label(now(func() string { return "评论" + text() })).Style(s.Gap(4), s.Align(s.Center), s.Padding(0, 6, 6, 0)).Children(func() {
+			ui.Text("评论").Style(s.FontSize(18), s.FontWeight(800), s.TextColor(ink))
+			rollCount(l.count, text, just(ink.Alpha(0.55)))
+			ui.Spacer()
+			// The best, or the latest: once there are best ones to
+			// choose, the switch fades in.
+			cs := l.cs
+			when(cs.choosable, func() {
+				views := ui.Box().Style(s.Margin(0, 6, 0, 0))
+				a.enters(views, came{fade: true}, motionFade)
+				views.Children(func() {
+					a.segmented(func() int {
+						if cs.showsNewest() {
+							return 1
+						}
+						return 0
+					}, func(i int) { cs.showNewest(i == 1) }, commentViews...)
+				})
+			})
+			iconButton(iconX, 16, ink.Alpha(0.75), "收起评论").OnClick(l.close)
+		})
+		if l.about != nil {
+			// Whose they are: a song's, from its row. Another song's
+			// comes in where the last one's was.
+			by(l.about, func(about string) {
+				if about == "" {
+					return
+				}
+				line := ui.Text(about).Style(s.FontSize(12.5), s.TextColor(ink.Alpha(0.55)), s.SingleLine(true), s.Margin(-4, 6, 6, 0))
+				a.enters(line, came{y: 4, fade: true}, motionSwap)
+			})
+		}
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.ClipY)).Children(func() {
+			a.commentsPane(l.cs)
+		})
+	})
 }
 
 // cmInk is the ink of the comments, on the drawer: a pane that takes the

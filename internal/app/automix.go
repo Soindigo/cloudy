@@ -8,6 +8,8 @@ import (
 	"sort"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/automix"
 	"github.com/nya-owo/cloudy/internal/player"
@@ -272,7 +274,6 @@ func (a *app) automixRow(k *settingsKit, on bool) {
 		case a.automixReady():
 			k.confirm("automix-model", "删除", false, a.deleteAutomix)
 		default:
-			// TODO(mygo 1.0): this handler changes a.automix.asking, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			k.button("automix-model", "下载", nil, false, false).OnClick(func() {
 				a.automix.asking = true // told what it costs first
 			})
@@ -283,5 +284,36 @@ func (a *app) automixRow(k *settingsKit, on bool) {
 // automixDownloadDialog says what the full-tier models cost before they
 // are downloaded: the size, and the memory they take while in use.
 func (a *app) automixDownloadDialog() {
-	panicStub()
+	a.dialog("automix-download", 0.35, &a.automix.asking, func(panel ui.Element) {
+		a.dialogPane(panel, 26, false)
+		ink := a.inkOn(false)
+		panel.Style(s.Width(420), s.TextColor(ink.text))
+		size := automix.DiskSize()
+		if dir, err := modelDir(); err == nil {
+			size = automix.Size(dir)
+		}
+		panel.Children(func() {
+			close := func() { a.automix.asking = false }
+			dialogHeader(ink, "下载完全体模型？", "", close)
+			// What it costs, set apart in the color of the settings' cautions.
+			ui.Column().Style(s.Padding(0, 28)).Children(func() {
+				ui.Row().Style(s.Padding(12, 14), s.Gap(10), s.Radius(14), s.Background(warnColor.Alpha(0.14))).Children(func() {
+					ui.Icon(iconWarn).Style(square(18), s.Shrink(0), s.TextColor(warnColor))
+					ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+						ui.Text("使用时会额外占用 400 MB～1 GB 内存").Style(s.FontSize(14.5), s.FontWeight(600), s.LineHeight(1.4))
+						ui.Text("每次换歌前后约两分钟，后台还会占用一部分 CPU").Style(s.FontSize(12.5), s.TextColor(ink.muted), s.LineHeight(1.4))
+					})
+				})
+			})
+			ui.Text("模型约 "+megabytes(size)+"。内存不大或常边听歌边打游戏的，建议只用普通的智能混音。下载后需打开「使用完全体」才生效。").
+				Style(s.FontSize(12.5), s.TextColor(ink.muted), s.LineHeight(1.4), s.Padding(10, 28, 0, 28))
+			dialogFooter(func() {
+				settingButton(ink, "取消", nil, false, false).AutoFocus().OnClick(close)
+				primaryButton("下载", nil).OnClick(func() {
+					a.automix.asking = false
+					a.startAutomixDownload()
+				})
+			})
+		})
+	})
 }

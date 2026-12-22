@@ -81,16 +81,53 @@ func downloadConfirmNote(d *downloadConfirm) string {
 }
 
 func (a *app) downloadConfirmDialog() {
-	panicStub()
+	d := &a.dl.confirm
+	a.dialog("download-confirm", 0.35, &d.open, func(panel ui.Element) {
+		ink := a.inkOn(false)
+		panel.Style(s.Width(420), s.TextColor(ink.text))
+		a.dialogPane(panel, 26, false)
+		panel.Children(func() {
+			n := len(d.fresh)
+			title, sub := "下载选中的歌曲", fmt.Sprintf("选中了 %d 首歌", d.chosen)
+			if d.album != "" {
+				title, sub = "下载整张专辑", fmt.Sprintf("《%s》共 %d 首歌", d.album, d.chosen)
+			}
+			switch {
+			case n == 0 && d.have == d.chosen:
+				sub += "，都已经下载过了。"
+			case n == 0:
+				sub += "，没有需要下载的歌曲。"
+			case d.have > 0:
+				sub += "，已下载的会自动剔除，只下载未下载的。"
+			default:
+				sub += "，都还没有下载。"
+			}
+			close := func() { d.open = false }
+			dialogHeader(ink, title, sub, close)
+			ui.Row().Style(s.Gap(10), s.Padding(0, 28, 0, 28)).Children(func() {
+				downloadConfirmStat(ink, "已下载", d.have, ink.muted)
+				downloadConfirmStat(ink, "未下载", d.chosen-d.have, pal.accent)
+			})
+			if note := downloadConfirmNote(d); note != "" {
+				ui.Text(note).Style(s.FontSize(12.5), s.TextColor(ink.muted), s.LineHeight(1.4), s.Padding(12, 28, 0, 28))
+			}
+			dialogFooter(func() {
+				if n == 0 {
+					primaryButton("知道了", nil).OnClick(close)
+					return
+				}
+				settingButton(ink, "取消", nil, false, false).OnClick(close)
+				primaryButton(fmt.Sprintf("下载 %d 首", n), iconDownload).OnClick(a.downloadConfirmed)
+			})
+		})
+	})
 }
 
 // downloadConfirmStat is one count of the dialog: the number large, what
 // it counts under it.
 func downloadConfirmStat(ink paneInk, label string, n int, tone s.Color) {
-	// TODO(mygo 1.0): .Background(ink.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2), s.Padding(12, 16, 12, 16), s.Radius(14), s.Background(ink.hover)).Children(func() {
 		ui.Textf("%d", n).Style(s.FontSize(24), s.FontWeight(700), s.TextColor(tone))
-		// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(ink.muted))
 	})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -92,10 +93,48 @@ func (a *app) setPodcastSpeed(v float64) {
 // speedButton is an episode's speed in Now Playing: a click goes to the
 // next of podcastSpeeds, after the last back to the first.
 func (a *app) speedButton() {
-	panicStub()
+	speed := func() float64 {
+		if v := a.settings.PodcastSpeed; v > 0 {
+			return v
+		}
+		return 1
+	}
+	ui.ButtonBase().Label("播放速度").FocusRing(false).Style(s.Height(18), s.PaddingX(7), s.Radius(999), s.Align(s.Center),
+		s.Background(white.Alpha(0.12)), s.Hover(s.Background(white.Alpha(0.2)))).Children(func() {
+		ui.Text(now(func() string { return speedLabel(speed()) })).
+			Style(s.FontSize(10.5), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.85)))
+	}).OnClick(func() {
+		cur, next := speed(), podcastSpeeds[0]
+		for i, v := range podcastSpeeds {
+			if v == cur && i+1 < len(podcastSpeeds) {
+				next = podcastSpeeds[i+1]
+			}
+		}
+		a.setPodcastSpeed(next)
+		a.say("speed", "播放速度 "+speedLabel(next))
+	})
 }
 
 // podcastSpeedRow chooses the speed of episodes in the settings.
 func (a *app) podcastSpeedRow(row func(string, string, func())) {
-	panicStub()
+	row("播客播放速度", "加快或放慢节目，声音的音调保持不变；也可以在播放页点速度切换", func() {
+		a.valueSelect(choice{
+			label: "播客播放速度",
+			at:    func() string { return speedLabel(a.settings.PodcastSpeed) },
+			options: func() []string {
+				labels := make([]string, len(podcastSpeeds))
+				for i, v := range podcastSpeeds {
+					labels[i] = speedLabel(v)
+				}
+				return labels
+			},
+			pick: func(chosen string) {
+				for _, v := range podcastSpeeds {
+					if speedLabel(v) == chosen {
+						a.setPodcastSpeed(v)
+					}
+				}
+			},
+		})
+	})
 }
