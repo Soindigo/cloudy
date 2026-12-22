@@ -135,6 +135,7 @@ func TestTrackCoverKeepsDisplayedImageAcrossPlaylistRefresh(t *testing.T) {
 		t.Fatal("background playlist refresh did not run")
 	}
 	a.playlistAnswered(a.accountGen, neteaseRef(1), refreshed, nil)
+	a.redraw()
 	tt.Frame()
 	checkColor("while replacement loads", green)
 
@@ -147,6 +148,7 @@ func TestTrackCoverKeepsDisplayedImageAcrossPlaylistRefresh(t *testing.T) {
 			t.Fatal("replacement cover image did not load")
 		}
 	}
+	a.redraw()
 	tt.Frame()
 	checkColor("after replacement loads", red)
 }
@@ -256,6 +258,7 @@ func TestCoverStackUsesCachedThumbnailWhileFullSizeLoads(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("240px cover image did not load")
 	}
+	a.redraw()
 	tt.Frame()
 	check("after 240px loads", red)
 }

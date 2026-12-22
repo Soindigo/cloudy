@@ -111,6 +111,7 @@ func TestNowPlayingGrowsFromTheBar(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()
@@ -123,6 +124,7 @@ func TestNowPlayingGrowsFromTheBar(t *testing.T) {
 		t.Errorf("at rest, it is %v of the way open", a.npK)
 	}
 	a.nowPlaying = false
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -131,6 +133,7 @@ func TestNowPlayingGrowsFromTheBar(t *testing.T) {
 	}
 	a.settings.Motion = "off"
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	if a.npK.Get() != 1 {

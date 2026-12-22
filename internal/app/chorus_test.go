@@ -260,9 +260,10 @@ func TestChorusFliesWithNowPlaying(t *testing.T) {
 	run(10, 100*time.Millisecond)
 	for _, open := range []bool{true, false} {
 		a.nowPlaying = open
+		a.redraw()
 		flew := false
 		for range 40 {
-			run(1, 16*time.Millisecond)
+			tt.Frame()
 			if a.npFlying() && a.npK.Get() > 0.1 && a.npK.Get() < 0.9 {
 				if a.npScrub.flownChoruses == 0 {
 					t.Fatalf("open=%v: at %.2f of the way the progress flies without its choruses", open, a.npK)

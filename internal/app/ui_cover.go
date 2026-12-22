@@ -153,7 +153,12 @@ func (a *app) npCoverSlot(slot *coverSlot, tr func() *music.Track, size func() f
 		cs.flung = dir
 		return ui.Point{X: -float32(dir) * coverFar * ui.Untrack(size)}
 	}
-	wrap := ui.Box().Style(fills).Label("专辑封面").IgnoreInput(func() bool { return !mine() })
+	wrap := ui.Box().Style(fills).Label(func() string {
+		if mine() {
+			return "专辑封面"
+		}
+		return ""
+	}).IgnoreInput(func() bool { return !mine() })
 	a.coverContext(wrap, tr)
 	wrap.Draggable(cs.off, ui.DraggableOptions{
 		Axis: s.Horizontal,
@@ -230,7 +235,15 @@ func (a *app) npCoverSlot(slot *coverSlot, tr func() *music.Track, size func() f
 
 	// It tilts toward the pointer, and swings as it is dragged.
 	at := ui.NewSignal(ui.Point{})
-	hovered := hovering(wrap)
+	hovered := ui.NewSignal(false)
+	wrap.OnHover(func(in bool) {
+		if in {
+			// It may come in under a pointer that rests.
+			r := wrap.LayoutBounds()
+			at.Set(subPoint(a.pointer, ui.Point{X: r.X, Y: r.Y}))
+		}
+		hovered.Set(in)
+	})
 	wrap.OnPointerMove(func(x, y float32) { at.Set(ui.Point{X: x, Y: y}) })
 	over := func() bool { return hovered.Get() && !a.npFlying() }
 	still := func() bool { return c.Preferences().ReduceMotion }

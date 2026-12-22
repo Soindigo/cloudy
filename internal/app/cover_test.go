@@ -112,8 +112,7 @@ func TestCoverSlidesWithTheSong(t *testing.T) {
 		step.play()
 		a.redraw()
 		tt.Frame()
-		tt.Advance(60 * time.Millisecond)
-		tt.Frame()
+		tt.Advance(48 * time.Millisecond)
 		if id := trackNum(a.pl.Current()); id != step.id {
 			t.Fatalf("%s: playing %d", step.name, id)
 		}
@@ -202,7 +201,6 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 	a.nowPlaying = false
 	a.redraw()
 	for i := 0; i < 6; i++ {
-		tt.Advance(motionFrame)
 		tt.Frame()
 		cur := grab(tt)
 		flying := a.npFlying()
@@ -231,7 +229,6 @@ func TestCoverTiltTransitionsOnNowPlayingToggle(t *testing.T) {
 	var tiltSteps int
 	var lastTilt ui.Point
 	for i := 0; i < 80; i++ {
-		tt.Advance(motionFrame)
 		tt.Frame()
 		cur := grab(tt)
 		flying := a.npFlying()

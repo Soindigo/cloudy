@@ -66,15 +66,17 @@ func (a *app) lyricDownloadDialog() {
 				eased := easedOn(shown, motionPane)
 				k = func() float32 { return clamp01(eased.Get()) }
 			}
-			group := ui.Column().Disabled(func() bool { return !shown() })
-			group.Children(func() {
-				content := build().Style(s.Margin(18, 0, 0, 0), s.Shrink(0))
-				group.Style(s.Shrink(0), s.Overflow(s.Clip), ui.LiveOpacity(k), s.Height(func() float32 {
-					if measured := content.Size().Get().Height; measured > 0 {
-						height = measured
-					}
-					return (height + 18) * k()
-				}))
+			ui.Show(func() bool { return shown() || k() > 0 }, func() {
+				group := ui.Column().Disabled(func() bool { return !shown() })
+				group.Children(func() {
+					content := build().Style(s.Margin(18, 0, 0, 0), s.Shrink(0))
+					group.Style(s.Shrink(0), s.Overflow(s.Clip), ui.LiveOpacity(k), s.Height(func() float32 {
+						if measured := content.Size().Get().Height; measured > 0 {
+							height = measured
+						}
+						return (height + 18) * k()
+					}))
+				})
 			})
 		}
 		panel.Children(func() {

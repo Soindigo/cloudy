@@ -115,7 +115,8 @@ func TestWallGlidesAndStops(t *testing.T) {
 	drag(tt, r, 3000, 0)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if first := find(t, tt, "歌000"); first.X < 0 || first.X > 100 {
+	// The second row's: the first song, which plays, is named over the wall too.
+	if first := find(t, tt, fmt.Sprintf("歌%03d", layWall(300, 1200, 800, 0, 0).cols)); first.X < 0 || first.X > 100 {
 		t.Errorf("the first column stopped at %v", first.X)
 	}
 }

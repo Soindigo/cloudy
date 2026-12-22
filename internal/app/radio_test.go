@@ -170,14 +170,16 @@ func TestFMCoversKeepDepartingUntilFaded(t *testing.T) {
 	}, 360, 300)
 	tt.Frame()
 	a.pl.Next()
-	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
+	a.redraw()
+	tt.Advance(48 * time.Millisecond)
 	a.pl.Next()
+	a.redraw()
 	tt.Frame()
 	if len(a.fmCoversState.leaving) != 2 {
 		t.Fatal("a quick skip dropped a cover before it faded")
 	}
 	a.pl.Prev()
+	a.redraw()
 	tt.Frame()
 	for _, item := range a.fmCoversState.leaving {
 		if item.track.ID == "2" || item.track.ID == "3" {

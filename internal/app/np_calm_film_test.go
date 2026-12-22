@@ -44,8 +44,7 @@ func calmFrames(t *testing.T, w, h int, film string) (covers, titles []ui.Rect) 
 	var shots []*image.RGBA
 	step := func(n int) {
 		for i := 0; i < n; i++ {
-			tt.Advance(32 * time.Millisecond)
-			tt.Frame()
+			tt.Advance(16 * time.Millisecond) // and a frame of 16 ms more
 			r, _ := tt.Find("专辑封面")
 			ti, _ := tt.Find("客客气气 COURTESY")
 			covers, titles = append(covers, r), append(titles, ti)
