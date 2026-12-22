@@ -125,7 +125,11 @@ func (a *app) accountMenu(row ui.Element, k func() float32) {
 					a.accountOpen, a.accountShut = false, c.Now()
 				}
 			}
-			pane.OnPressOutside(closeMenu).OverlayShortcut(0, ui.KeyEscape, closeMenu)
+			pane.OnPressOutside(closeMenu)
+			// Only while it is open: going, it leaves Escape to what is under it.
+			pane.Children(func() {
+				ui.Show(open, func() { ui.Box().Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, closeMenu) })
+			})
 			here.OnClick(func() {
 				if a.accountOpen {
 					a.accountOpen = false

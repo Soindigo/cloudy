@@ -302,8 +302,6 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 				}
 				a.art.add(key, &artwork{bmp: bmp, size: len(data), used: now})
 				now = now.Add(time.Second)
-
-				a.redraw()
 			}
 			dir := t.TempDir()
 			var keys []string
@@ -375,7 +373,6 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 			a.art.limit = len(keys) * len(data)
 			now = now.Add(time.Second)
 			for _, name := range []string{"cover-one", "cover-two", "cover-three"} {
-				a.redraw()
 				addArt(name)
 			}
 			for _, key := range keys {
@@ -486,6 +483,7 @@ func TestPrivateAvatarsKeepDisplayedImageUntilReplacementLoads(t *testing.T) {
 			if !a.mergePrivateContacts(updates, false) {
 				t.Fatal("avatar URL update was not applied")
 			}
+			a.redraw()
 			tt.Frame()
 			check(false)
 			for range count {
@@ -496,6 +494,7 @@ func TestPrivateAvatarsKeepDisplayedImageUntilReplacementLoads(t *testing.T) {
 					t.Fatal("replacement image did not load")
 				}
 			}
+			a.redraw()
 			tt.Frame()
 			check(true)
 		})
@@ -516,7 +515,7 @@ func TestPrivateAvatarKeepsImageOnlyForSameIdentity(t *testing.T) {
 			tt := ui.NewTester(func() {
 				a.liveHere()
 				ui.Row().Children(func() {
-					a.privateAvatar(just(user), 40, a.inkOn(false).hover, just(true))
+					a.privateAvatar(func() music.User { return user }, 40, a.inkOn(false).hover, just(true))
 				})
 			}, 100, 100)
 			if got := tt.Image().RGBAAt(20, 20); got != green {

@@ -357,7 +357,7 @@ func (a *app) materialParts(k *settingsKit) {
 	s := &a.settings
 	sv := &a.settingsView
 	open := func() bool { return sv.materialOpen }
-	k.opens("material-custom", "自定义材质", "自定义材质", "分别设置侧栏、主界面、播放栏和弹窗", open, func() {
+	k.opens("material-custom", just("自定义材质"), "自定义材质", "分别设置侧栏、主界面、播放栏和弹窗", open, func() {
 		sv.materialOpen = !open()
 		a.redraw()
 	})
@@ -535,11 +535,13 @@ func (a *app) settingsAppearancePage(k *settingsKit) {
 		})
 		// Only where the desktop asks for less motion, or it was turned on:
 		// elsewhere it changes nothing (PR #28).
-		if s.IgnoreSystemMotion || ui.Untrack(ui.Current().Preferences).ReduceMotion || k.searching {
-			k.row("无视系统动效设置", onSystem("", "关闭了动画效果时，仍按上面的设置播放动画"), func() {
-				k.toggle("ignore-system-motion", "无视系统动效设置", &s.IgnoreSystemMotion, false, nil)
-			})
-		}
+		settingsBy(k, func() bool { return s.IgnoreSystemMotion || ui.Current().Preferences().ReduceMotion }, func(k *settingsKit) {
+			if s.IgnoreSystemMotion || ui.Untrack(ui.Current().Preferences).ReduceMotion || k.searching {
+				k.row("无视系统动效设置", onSystem("", "关闭了动画效果时，仍按上面的设置播放动画"), func() {
+					k.toggle("ignore-system-motion", "无视系统动效设置", &s.IgnoreSystemMotion, false, nil)
+				})
+			}
+		})
 		k.row("封面旋转", "播放时播放栏里的封面像黑胶一样转动", func() {
 			k.toggle("bar-spin", "播放栏封面旋转", &s.BarSpin, false, a.leavePowerSaver)
 		})
@@ -567,7 +569,7 @@ func (a *app) settingsAppearancePage(k *settingsKit) {
 // opens is a row, label over desc, that opens what is under it, as the
 // calendar's contents: all of it a button called name, its chevron at the
 // end turning down as it opens. toggle opens or closes it.
-func (k *settingsKit) opens(key, name, label, desc string, open func() bool, toggle func()) {
+func (k *settingsKit) opens(key string, name func() string, label, desc string, open func() bool, toggle func()) {
 	o := &rowOpens{key: key, name: name, open: open, toggle: toggle}
 	k.rowOf(settingRow{label: label, desc: desc, opens: o}, func() {
 		ui.Box().Style(square(30), style.Radius(999), centered, style.Shrink(0), style.When(o.hovered, style.Background(k.ink.hover)), turnColors).Children(func() {
@@ -582,7 +584,7 @@ func (k *settingsKit) opens(key, name, label, desc string, open func() bool, tog
 func (k *settingsKit) rowOpening(o *rowOpens) ui.Element {
 	row := ui.Row()
 	if o != nil {
-		row.Role(ui.RoleDisclosure).Label(o.name).Expanded(now(o.open)).FocusRing(false).OnClick(o.toggle)
+		row.Role(ui.RoleDisclosure).Label(now(o.name)).Expanded(now(o.open)).FocusRing(false).OnClick(o.toggle)
 		o.row, o.hovered = row, hovering(row).Get
 		down := pressing(row)
 		o.lit = inkTo(func() style.Color {
@@ -596,6 +598,17 @@ func (k *settingsKit) rowOpening(o *rowOpens) ui.Element {
 		}, motionHover)
 	}
 	return row
+}
+
+// managing names a row that opens the managing of what, by what a click
+// on it does.
+func managing(open func() bool, what string) func() string {
+	return func() string {
+		if open() {
+			return "收起" + what
+		}
+		return "管理" + what
+	}
 }
 
 // rowLit paints the light of the row of o, inset from the card's edges.
@@ -825,7 +838,7 @@ func (a *app) latentSettings(k *settingsKit, on bool) {
 	}
 	t := s.Latent
 	open := func() bool { return sv.latentOpen }
-	k.opens("latent-custom", "自定义隐现", "自定义隐现", "图层、像素、流速和网格", open, func() {
+	k.opens("latent-custom", just("自定义隐现"), "自定义隐现", "图层、像素、流速和网格", open, func() {
 		sv.latentOpen = !open()
 		a.redraw()
 	})

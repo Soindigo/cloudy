@@ -177,6 +177,7 @@ func TestLyricDownloadMenuOptions(t *testing.T) {
 			a.pl.Cue([]music.Track{fixtureTrack(7, music.Track{Name: "song", Duration: 10000})})
 			a.pl.SetLyrics(lyrics.Build("[00:01]lyrics", "", ""))
 			a.nowPlaying = tc.nowPlaying
+			a.settings.NpCalm = false // its menu is clicked with no pointer in the window
 			tt := ui.NewTester(a.view, 1180, 800)
 			tt.SetScale(0.3)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})

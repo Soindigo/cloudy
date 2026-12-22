@@ -348,12 +348,13 @@ type settingRow struct {
 // rowOpens is a row that opens what is under it, all of it a button, as
 // a disclosure's row in System Settings: its chevron turns as it opens.
 type rowOpens struct {
-	key, name string // name is what it is called, as 管理台历内容
-	open      func() bool
-	toggle    func()
-	hovered   func() bool       // whether the pointer is over it
-	lit       *ui.AnimatedColor // its light under the pointer
-	row       ui.Element        // the row itself, for what it opens to grow out of
+	key     string
+	name    func() string // what it is called, as 管理台历内容
+	open    func() bool
+	toggle  func()
+	hovered func() bool       // whether the pointer is over it
+	lit     *ui.AnimatedColor // its light under the pointer
+	row     ui.Element        // the row itself, for what it opens to grow out of
 }
 
 func (k *settingsKit) match(texts ...string) bool {

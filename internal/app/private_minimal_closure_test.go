@@ -154,6 +154,7 @@ func TestPrivateClosureOffscreenAvatars(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("avatar did not start loading when scrolled into view")
 	}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(nArtFade.Duration)
 	row, ok := tt.Find("会话：" + last.Name)

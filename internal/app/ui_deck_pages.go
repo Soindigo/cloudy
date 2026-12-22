@@ -824,7 +824,7 @@ func (a *app) deckSettings(k *settingsKit) {
 	k.group("首页", func() {
 		open := func() bool { return a.deckDrawer }
 		settingsBy(k, a.deckSummary, func(k *settingsKit) {
-			k.opens("deck-manage", "管理台历内容", "台历内容", a.deckSummary(), open, func() { a.deckDrawer = !a.deckDrawer })
+			k.opens("deck-manage", managing(open, "台历内容"), "台历内容", a.deckSummary(), open, func() { a.deckDrawer = !a.deckDrawer })
 		})
 		if !k.probe {
 			drawer(open, func() {

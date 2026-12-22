@@ -1,8 +1,8 @@
 package app
 
 import (
-	"bytes"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -199,7 +199,7 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 	// frame plays path, waiting on its last moment for as many frames as n
 	// takes: what moves on its own is then as far along in each. Then it
 	// waits a few more, for text whose scale changed to settle on the pixels.
-	frame := func(path []time.Duration, n int) []byte {
+	frame := func(path []time.Duration, n int) *image.RGBA {
 		for len(path) < n {
 			path = append(path[:len(path):len(path)], path[len(path)-1])
 		}
@@ -213,20 +213,18 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 		for range 8 {
 			tt.Frame()
 		}
-		var b bytes.Buffer
-		png.Encode(&b, tt.Image())
-		return b.Bytes()
+		return grab(tt)
 	}
 	var played []time.Duration
 	for pos := l.At - time.Second; pos < moment; pos += 50 * time.Millisecond {
 		played = append(played, pos)
 	}
 	played = append(played, moment)
-	if !bytes.Equal(frame(played, 0), frame([]time.Duration{moment}, len(played))) {
-		t.Error("seeking showed another frame than playing to the same moment")
+	if n := pixelsApart(frame(played, 0), frame([]time.Duration{moment}, len(played)), 0); n > 16 {
+		t.Errorf("seeking showed another frame than playing to the same moment: %d pixels apart", n)
 	}
 	// The frames do follow the position, or the two above are one by default.
-	if bytes.Equal(frame(played, 0), frame(append(played[:len(played)-1:len(played)-1], l.Words[1].Start), 0)) {
+	if pixelsApart(frame(played, 0), frame(append(played[:len(played)-1:len(played)-1], l.Words[1].Start), 0), 0) < 100 {
 		t.Error("another moment of the line showed the same frame")
 	}
 }

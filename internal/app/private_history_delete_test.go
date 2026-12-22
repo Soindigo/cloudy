@@ -62,9 +62,18 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 			}
 			chat.arriving = map[privateMessageIdentity]*privateBubbleEntrance{privateMessageID(middle): {}}
 			a.redraw()
-			if !reply(page, nil) || chat.historyRows != nil || len(chat.arriving) != 0 || len(chat.messages) != 2 {
+			replied := reply(page, nil)
+			chat.prepareHistoryRows() // remade only if the reply let the old rows go
+			shown := 0
+			for _, row := range chat.historyRows {
+				if row.key.kind == privateHistoryMessage {
+					shown++
+				}
+			}
+			if !replied || shown != 2 || len(chat.arriving) != 0 || len(chat.messages) != 2 {
 				t.Fatal("deleting B did not invalidate rows and discard only its entrance")
 			}
+			a.redraw()
 			tt.Frame()
 			if _, visible := tt.Find(middle.Text); visible {
 				t.Fatal("B is still visible after server deletion")
@@ -86,6 +95,7 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 				t.Fatalf("tail deletion left stale serverUnreadAt=%d blocking server zero (unread=%d)", chat.serverUnreadAt, chat.unread)
 			}
 			reply(music.HistoryPage{Items: []music.PrivateMessage{}, Authoritative: true}, nil)
+			a.redraw()
 			tt.Frame()
 			if len(chat.messages) != 0 || len(chat.arriving) != 0 || !slices.ContainsFunc(chat.historyRows, func(row privateHistoryEntry) bool {
 				return row.key.kind == privateHistoryEmpty

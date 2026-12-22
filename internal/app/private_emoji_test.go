@@ -170,7 +170,9 @@ func TestPrivateSmallEmojiTabLoadsCoverOnOpen(t *testing.T) {
 	}
 	var previousTab ui.Rect
 	for i, label := range []string{"Emoji 分类", "自定义表情", "多多西西", "多多西西大表情", "一起听"} {
-		tab, ok := tt.Find(label)
+		// By its role: the title shows a group's name too.
+		info, ok := tt.AccessByRole(ui.RoleButton, label)
+		tab := info.Bounds
 		if !ok || i > 0 && tab.X < previousTab.X+previousTab.W {
 			t.Fatalf("tab %q did not follow the previous tab", label)
 		}
@@ -184,6 +186,7 @@ func TestPrivateSmallEmojiTabLoadsCoverOnOpen(t *testing.T) {
 	}
 	checkCover := func() {
 		t.Helper()
+		a.redraw()
 		tt.Frame()
 		r, ok := tt.Find("多多西西")
 		if !ok || tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != fill {

@@ -229,7 +229,9 @@ type coverOf struct {
 
 // picture is what c shows, nil while there is nothing to.
 func (a *app) picture(c coverOf) *ui.Memo[*ui.Bitmap] {
-	var held *ui.Bitmap
+	// The artwork rather than its bitmap alone: while it is held, the cache
+	// finds it again after letting it go, rather than load it anew.
+	var held *artwork
 	var of any
 	return ui.NewMemo(now(func() *ui.Bitmap {
 		url := c.url()
@@ -243,12 +245,12 @@ func (a *app) picture(c coverOf) *ui.Memo[*ui.Bitmap] {
 		if url == "" {
 			return nil
 		}
-		if b := bitmap(a.art.get(sizedImage(url, c.px()), false)); b != nil {
-			held = b
-		} else if held == nil && c.small > 0 {
-			held = bitmap(a.art.peek(sizedImage(url, c.small)))
+		if art := a.art.get(sizedImage(url, c.px()), false); bitmap(art) != nil {
+			held = art
+		} else if bitmap(held) == nil && c.small > 0 {
+			held = a.art.peek(sizedImage(url, c.small))
 		}
-		return held
+		return bitmap(held)
 	}))
 }
 

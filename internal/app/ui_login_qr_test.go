@@ -170,7 +170,9 @@ func TestQRStillWithLessMotion(t *testing.T) {
 		asked := false
 		for range 5 {
 			tt.Advance(100 * time.Millisecond)
-			asked = asked || tt.FrameRequested()
+			// A frame asked for at qrFrame a second waits on a timer.
+			next, due := tt.NextTimer()
+			asked = asked || tt.FrameRequested() || due && next <= 2*time.Second/qrFrame
 			tt.Frame()
 		}
 		if asked != (motion == motionFull) {
