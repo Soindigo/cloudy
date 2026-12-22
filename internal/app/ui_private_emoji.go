@@ -36,7 +36,14 @@ func (a *app) privateEmojiGrid(chat *privateChat, ink paneInk) {
 		glyphs, key = a.dm.emoji.classic, "classic-emoji-list"
 		small = true
 	}
-	ui.ScrollView().Key(key).Style(s.Grow(1), s.MinHeight(0), s.Gap(3)).Children(func() {
+	p := &a.dm.stickers
+	if p.emojiAt == nil {
+		p.emojiAt = map[string]*ui.ScrollState{}
+	}
+	if p.emojiAt[key] == nil {
+		p.emojiAt[key] = ui.NewScrollState()
+	}
+	ui.ScrollView().Key(key).TrackScroll(p.emojiAt[key]).Style(s.Grow(1), s.MinHeight(0), s.Gap(3)).Children(func() {
 		for row := range slices.Chunk(glyphs, 7) {
 			ui.Row().Style(s.Height(35), s.Gap(4)).Children(func() {
 				for _, glyph := range row {
