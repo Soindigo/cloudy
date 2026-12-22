@@ -136,7 +136,7 @@ func (a *app) trackRowsGrouped(tracks func() []music.Track, groups func() []albu
 	})
 	l.list.TrackScroll(a.pageScroll).Style(fills, s.Padding(func() s.Edges { return s.Pad(top+pageGap, pagePad-12, foot()+32, pagePad-12) }), s.Gap(0)).
 		ScrollbarInsets(s.Pad(top, 0, bottom, 0))
-	l.list.EstimatedRowHeight(songRowH)
+	l.list.AssumedRowHeight(songRowH)
 	l.list.KeepOffset(now(func() bool {
 		// A song dragged away must not take what shows along.
 		d := &a.songDrag
