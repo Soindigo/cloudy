@@ -83,7 +83,7 @@ func TestDeckLookFrames(t *testing.T) {
 		}
 		save("")
 		if r, ok := tt.Find("第1首"); ok {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(800 * time.Millisecond)
 			save("-hover")
 		}

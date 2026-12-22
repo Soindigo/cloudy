@@ -96,7 +96,10 @@ func TestPageImageSettings(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.settingsView.tab = settingsAppearance
-	tt := ui.NewTester(a.settingsBody, 640, 4000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 640, 4000)
 	tt.Frame()
 	if !tt.HasText("自定义背景") || !tt.HasText("未使用") {
 		t.Fatal("no row for the background")
@@ -148,7 +151,10 @@ func TestPageGallery(t *testing.T) {
 		t.Fatalf("added two: chose %q of %d", a.settings.PageImage, len(a.pageImages()))
 	}
 	a.pageGallery.open = true
-	tt := ui.NewTester(func() { a.pageGalleryPane(ui.Rect{}) }, 900, 700)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.pageGalleryPane(ui.Rect{})
+	}, 900, 700)
 	tt.Frame()
 	tt.Frame()
 	if err := tt.Click("背景：two.png"); err != nil {
@@ -163,7 +169,7 @@ func TestPageGallery(t *testing.T) {
 	if !ok {
 		t.Fatal("no card")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if err := tt.Click("删除 two.png"); err != nil {
 		t.Fatal(err)
@@ -255,7 +261,10 @@ func TestPageImageSettingsFrames(t *testing.T) {
 		a.settingsView.tab = settingsAppearance
 		withPageImage(t, a, redPicture(t, 8, 8), false)
 		a.settings.PageImageLabel = "夕阳.jpg"
-		tt := ui.NewTester(a.settingsBody, 640, 1500)
+		tt := ui.NewTester(func() {
+			a.liveHere()
+			a.settingsBody()
+		}, 640, 1500)
 		tt.SetDark(dark)
 		tt.Frame()
 		tt.Frame()
@@ -309,6 +318,7 @@ func TestPageGalleryFrames(t *testing.T) {
 		}
 		a.pageGallery.open = true
 		tt := ui.NewTester(func() {
+			a.liveHere()
 			c := ui.Current()
 			a.pal = paletteFor(c.Theme())
 			a.settingsBody()
@@ -334,7 +344,10 @@ func TestPageGalleryRowToggles(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.settingsView.tab = settingsAppearance
-	tt := ui.NewTester(a.settingsBody, 900, 1900)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 900, 1900)
 	tt.Frame()
 	r, ok := tt.Find("自定义背景")
 	if !ok {
@@ -342,10 +355,10 @@ func TestPageGalleryRowToggles(t *testing.T) {
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	click := func() {
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
 		tt.Advance(60 * time.Millisecond)
-		tt.Release(x, y)
+		tt.Release(ui.Point{X: x, Y: y})
 		for range 4 {
 			tt.Frame()
 			tt.Advance(100 * time.Millisecond)

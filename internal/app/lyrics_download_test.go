@@ -253,6 +253,7 @@ func TestLyricDownloadTranslationToggle(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:01]original", "[00:01]translation", ""))
 	a.openLyricDownload(song)
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.motion = motionOff
@@ -295,6 +296,7 @@ func TestLyricDownloadConditionalOptions(t *testing.T) {
 	song := namedSong(7, "song")
 	a.openLyricDownload(song)
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.motion = motionOff
@@ -476,6 +478,7 @@ func TestLyricDownloadDuringResize(t *testing.T) {
 	a.openLyricDownload(song)
 	a.lyricDownload.timestamps, a.lyricDownload.translations = false, false
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.motion = motionFull

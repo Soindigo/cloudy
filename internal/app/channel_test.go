@@ -177,7 +177,10 @@ func TestChannelSetting(t *testing.T) {
 	a := channelApp(t, "1.4.2")
 	a.settingsView.tab = settingsAbout
 	a.update.up = &mygo.Update{Version: "1.4.3"}
-	tt := ui.NewTester(a.settingsBody, 560, 3000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 560, 3000)
 	tt.Frame()
 	if !tt.HasText("发布渠道") {
 		t.Fatal("no channel in the settings")

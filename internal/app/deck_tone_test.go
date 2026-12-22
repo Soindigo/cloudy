@@ -175,7 +175,7 @@ func TestDeckLiteKeepsTheStrip(t *testing.T) {
 		a.style.loaded = true
 		tt := ui.NewTester(a.view, 1500, 760)
 		tt.Advance(time.Second)
-		tt.Move(5, 5)
+		tt.MoveTo(ui.Point{X: 5, Y: 5})
 		tt.Advance(time.Second)
 		r, ok := tt.Find("风格推荐")
 		if !ok {
@@ -209,7 +209,7 @@ func TestDeckTabsFitThePage(t *testing.T) {
 	withPlays(a, playAt(fixtureTrack(5, music.Track{Name: "x", Duration: 200000}), time.Now().Add(-time.Minute), 200, ""))
 	tt := ui.NewTester(a.view, 1500, 760)
 	tt.Advance(time.Second)
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Advance(time.Second)
 	first, ok := tt.Find("翻到每日推荐")
 	if !ok {

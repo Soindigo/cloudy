@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
@@ -250,7 +249,7 @@ func TestDeskScaleRange(t *testing.T) {
 	tt := ui.NewTester(a.deskView, deskW, float32(a.deskLieH()))
 	tt.Frame()
 	// The tools show with the pointer over the lyrics.
-	tt.MoveTo(ui.Rect(a.desk.bodyAt).Style(s.Align(s.Center), s.Justify(s.Center)))
+	tt.MoveTo(a.desk.bodyAt.Center())
 	tt.Advance(time.Second)
 	tt.Frame()
 	for range 12 {
