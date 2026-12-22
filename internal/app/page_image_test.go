@@ -109,6 +109,7 @@ func TestPageImageSettings(t *testing.T) {
 	}
 	withPageImage(t, a, redPicture(t, 8, 8), false)
 	a.settings.PageImageLabel = "夕阳.jpg"
+	a.redraw()
 	tt.Frame()
 	for _, s := range []string{"夕阳.jpg", "图片显示程度", "模糊图片"} {
 		if !tt.HasText(s) {
@@ -191,6 +192,7 @@ func TestPageGallery(t *testing.T) {
 	}
 	// 不使用 chooses none.
 	a.choosePageImage(one.Path)
+	a.redraw()
 	tt.Frame()
 	if err := tt.Click("背景：不使用"); err != nil {
 		t.Fatal(err)

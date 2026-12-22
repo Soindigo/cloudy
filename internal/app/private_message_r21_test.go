@@ -112,6 +112,7 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 	privateShowContents(tt)
 	tt.Advance(time.Second)
 	chat.draft = "new"
+	a.redraw()
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +133,7 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 	chat.messages = append(chat.messages, server)
 	chat.reconcileOutgoing("90001")
 	chat.historyRows = nil
+	a.redraw()
 	tt.Frame()
 	if out.confirmed == nil {
 		t.Fatal("fixture did not confirm")
@@ -139,9 +141,11 @@ func TestPrivateLocalReopenCascade(t *testing.T) {
 	a.privateSendAnswered(a.accountGen, a.dm.epoch, chat.user.ID, out.key, nil)
 	at, entrance := out.at, out.entrance.at
 	a.requestPrivateClose()
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	if a.dm.messagesIn.order[privateMessageIdentity{local: out.key}] != 1 || len(a.dm.messagesIn.order) != 2 {
@@ -190,19 +194,23 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.requestPrivateClose()
+	a.redraw()
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
 	before, _ := tt.Find("私信")
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	if after, ok := tt.Find("私信"); !ok || after.W <= before.W || chat.draft != "keep draft" || !tt.Focused("私信内容") {
 		t.Fatal("quick reversal did not grow the pane or preserve focus and draft")
 	}
 	a.requestPrivateClose()
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	if a.dm.listScroll.Y() != y {
@@ -216,15 +224,18 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 		t.Fatal("active scrolling restarted entrance")
 	}
 	a.dm.query = "contact"
+	a.redraw()
 	tt.Frame()
 	if a.dm.contactsIn.at != at || len(a.dm.contactsIn.order) != 0 {
 		t.Fatal("search restarted the entrance")
 	}
 	a.requestPrivateClose()
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.settings.Motion = "off"
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	if a.dm.listScroll.Y() == 0 || len(a.dm.contactsIn.order) != 0 || a.dm.contactsIn.pending {
 		t.Fatal("no-motion reopen changed scroll or delayed display")

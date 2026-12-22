@@ -132,6 +132,7 @@ func TestMenuRowsOfOneLabel(t *testing.T) {
 		{label: "同名", do: func() { chose = append(chose, 1) }},
 		{label: "同名", do: func() { chose = append(chose, 2) }},
 	}}, nil)
+	a.redraw()
 	settle(tt) // it panicked here, two keys one
 	r, ok := tt.Find("同名")
 	if !ok {
@@ -382,12 +383,15 @@ func TestPlaylistEditFrames(t *testing.T) {
 		tt.SetDark(dark)
 		save("playlist" + suffix)
 		a.newPlaylist(nil)
+		a.redraw()
 		save("create" + suffix)
 		a.naming.open = false
 		a.startRename(a.editable(neteaseRef(11)))
+		a.redraw()
 		save("rename" + suffix)
 		a.naming.open = false
 		a.confirmDelete(a.editable(neteaseRef(11)))
+		a.redraw()
 		save("delete" + suffix)
 		a.deleting.open = false
 	}

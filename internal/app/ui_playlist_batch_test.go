@@ -44,6 +44,7 @@ func TestPlaylistDetailsMenu(t *testing.T) {
 		t.Fatalf("batch did not start: %+v", a.batch)
 	}
 	a.cancelBatch()
+	a.redraw()
 	settle(tt)
 	// Beside the dots, with how many shared it.
 	if err := chooseItem(tt, "分享"); err != nil {
@@ -140,6 +141,7 @@ func TestPlaylistBatchRemove(t *testing.T) {
 	tt := ui.NewTester(a.view, 880, 800)
 	tt.Frame()
 	a.startBatch(accountRef(pl.ID))
+	a.redraw()
 	settle(tt)
 	click := func(label string) {
 		t.Helper()
@@ -191,6 +193,7 @@ func TestPlaylistBatchRemoveUnavailable(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	a.startBatch(accountRef(pl.ID))
+	a.redraw()
 	settle(tt)
 	if err := tt.Click("一张相片"); err != nil {
 		t.Fatal(err)
@@ -219,6 +222,7 @@ func TestPlaylistBatchShiftRange(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 	a.startBatch(accountRef(pl.ID))
+	a.redraw()
 	settle(tt)
 	click := func(mods ui.Modifiers, name string) {
 		t.Helper()
@@ -258,6 +262,7 @@ func TestPlaylistBatchShiftRange(t *testing.T) {
 	// Without an anchor, Shift-click chooses the song alone.
 	a.cancelBatch()
 	a.startBatch(accountRef(pl.ID))
+	a.redraw()
 	settle(tt)
 	click(ui.Shift, "六")
 	if got := chosen(); got != "六" {

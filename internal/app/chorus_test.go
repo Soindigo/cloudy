@@ -233,6 +233,7 @@ func TestChorusFadeFrames(t *testing.T) {
 	}
 	a.pl.SetLyrics(lines)
 	for i := range 6 {
+		a.redraw()
 		tt.Frame()
 		f, _ := os.Create(filepath.Join(dir, "fade-"+string(rune('0'+i))+".png"))
 		png.Encode(f, tt.Image())
@@ -325,6 +326,7 @@ func TestChorusNowPlayingFrames(t *testing.T) {
 			name = "np-open-"
 		}
 		for i := range 16 {
+			a.redraw()
 			tt.Frame()
 			f, _ := os.Create(filepath.Join(dir, fmt.Sprintf("%s%02d.png", name, i)))
 			png.Encode(f, tt.Image())

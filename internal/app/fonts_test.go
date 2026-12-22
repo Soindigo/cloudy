@@ -148,6 +148,7 @@ func TestFontLanguageRows(t *testing.T) {
 		}
 	}
 	a.settingsView.fontLang = langLatin
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find(followChinese); !ok {
 		t.Fatal("English's fonts do not follow Chinese")

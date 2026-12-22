@@ -57,6 +57,7 @@ func TestUnlikeKeepsPlaylistAndScroll(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.trackList.ScrollTo(40, s.Start)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -90,6 +91,7 @@ func TestUnlikeKeepsPlaylistAndScroll(t *testing.T) {
 		t.Fatalf("lost scroll/search/sort: before=%d after=%d", first, after)
 	}
 	a.likeAnswered(a.accountGen, neteaseRef(id), false, errors.New("offline"))
+	a.redraw()
 	tt.Frame()
 	if a.playlists[neteaseRef(99)] != pl || !slices.EqualFunc(original, pl.Tracks, func(x, y music.Track) bool { return x.ID == y.ID }) || a.mine[0].TrackCount != 80 {
 		t.Fatal("failed unlike did not restore just that song in its old position")

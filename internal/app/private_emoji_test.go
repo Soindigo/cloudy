@@ -80,6 +80,7 @@ func TestPrivateEmojiPickerInsertsText(t *testing.T) {
 	}
 	tooFull := strings.Repeat("a", 999)
 	chat.draft = tooFull
+	a.redraw()
 	tt.Frame()
 	chooseEmoji("❤️")
 	if chat.draft != tooFull || !a.dm.stickers.open {

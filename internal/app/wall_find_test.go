@@ -21,6 +21,7 @@ func stillWall(t *testing.T) (*app, *ui.Tester) {
 	a, tt := wallApp(t, 300, 0)
 	a.settings.Motion = "off"
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.redraw()
 	tt.Frame()
 	return a, tt
 }

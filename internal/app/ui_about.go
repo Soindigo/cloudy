@@ -239,8 +239,10 @@ func (a *app) talkGroup(k *settingsKit) {
 			card("QQ 交流群", func() {
 				ui.Text(qqGroup).Style(style.FontSize(24), style.FontWeight(600), style.LetterSpacing(0.5), style.LineHeight(1.4), style.FontFeatures("tnum"))
 			}, func() {
-				fresh := func() bool { return !f.copied.IsZero() && time.Since(f.copied) < copiedFor }
-				tick := ticking(func() time.Duration { return copiedFor - time.Since(f.copied) }, fresh)
+				// The window's clock, which a test moves.
+				c := ui.Current()
+				fresh := func() bool { return !f.copied.IsZero() && c.Now().Sub(f.copied) < copiedFor }
+				tick := ticking(func() time.Duration { return copiedFor - c.Now().Sub(f.copied) }, fresh)
 				label := now(func() string {
 					tick()
 					if fresh() {
@@ -250,7 +252,7 @@ func (a *app) talkGroup(k *settingsKit) {
 				})
 				k.button("qq-copy", label, nil, false, false).OnClick(func() {
 					if copyText(qqGroup) == nil {
-						f.copied = time.Now()
+						f.copied = c.Now()
 					}
 				})
 			})

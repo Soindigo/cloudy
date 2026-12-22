@@ -65,6 +65,7 @@ func TestTheCommentsDrawerIsThePane(t *testing.T) {
 	tt.SetDark(true)
 	for _, accent := range []string{"", "#3D7BD9", "#E0A526"} {
 		a.settings.Accent = accent
+		a.redraw()
 		tt.Advance(400 * time.Millisecond)
 		tt.Frame()
 		if c := mostOf(tt.Image(), box); !near(c, a.pal.pane) {
@@ -88,6 +89,7 @@ func TestFollowingTheCoverLeavesTheSurfaces(t *testing.T) {
 	a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{tint: warm})
 	a.settings.Accent, a.settings.AccentCover = "#3D7BD9", true
 	tt.SetDark(true)
+	a.redraw()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 

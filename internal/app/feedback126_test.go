@@ -73,6 +73,7 @@ func TestFullScreenOutsideNowPlaying(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.npFull = true // as setNpFull would, with a window
 	a.nowPlaying = false
+	a.redraw()
 	tt.Frame()
 	if !a.npFull {
 		t.Fatal("full screen left with Now Playing closed")

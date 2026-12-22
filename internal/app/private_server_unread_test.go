@@ -35,6 +35,8 @@ func TestPrivateServerUnread(t *testing.T) {
 	now := time.Unix(100, 0)
 	contacts := func(err error, items ...music.Conversation) {
 		a.privateContactsAnswered(a.accountGen, a.dm.epoch, 0, music.ConversationsPage{Items: items}, err)
+
+		a.redraw()
 	}
 	open()
 	contacts(nil, first, other)
@@ -65,6 +67,7 @@ func TestPrivateServerUnread(t *testing.T) {
 		t.Fatal("an older contact snapshot rolled back newer server unread")
 	}
 
+	a.redraw()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	open()
@@ -92,6 +95,7 @@ func TestPrivateServerUnread(t *testing.T) {
 	}
 	call := receivePrivateRequest(t, backend.requested)
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, sid(call.id), chat.gen, call.before, history, nil)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Millisecond)
 	tt.Frame()
@@ -225,6 +229,7 @@ func TestPrivateServerUnreadBoundaries(t *testing.T) {
 		fresh := privateTextMessage(100, 2000, first.User, "手机未读来信")
 		a.privateInboxAnswered(in, a.accountGen, in.gen, *in.pending, music.ConversationsPage{},
 			music.HistoryPage{Items: []music.PrivateMessage{fresh}}, nil, now.Add(privateFocusInterval))
+		a.redraw()
 		tt.Frame()
 		if chat.unread != 1 || !chat.hasNewTail {
 			t.Fatalf("missing UnreadKnown did not produce local unread/jump hint: unread=%d hasNewTail=%t", chat.unread, chat.hasNewTail)
@@ -267,6 +272,7 @@ func TestPrivateServerUnreadBoundaries(t *testing.T) {
 		msg11 := privateTextMessage(101, 1000, first.User, "同毫秒二")
 		a.privateInboxAnswered(in, a.accountGen, in.gen, privateInboxChange{id: first.User.ID, after: 1000}, music.ConversationsPage{},
 			music.HistoryPage{Items: []music.PrivateMessage{msg10, msg11}}, nil, now.Add(privateFocusInterval))
+		a.redraw()
 		tt.Frame()
 		if chat.unread != 1 || !chat.hasNewTail {
 			t.Fatalf("same-millisecond new ID was missed: unread=%d hasNewTail=%t", chat.unread, chat.hasNewTail)
@@ -414,6 +420,7 @@ func TestPrivateServerUnreadBoundaries(t *testing.T) {
 		msgB := privateTextMessage(2, 300, other, "尚未入历史的新来信B")
 		a.privateHistoryAnswered(a.accountGen, a.dm.epoch, other.ID, otherChat.gen, 0,
 			music.HistoryPage{Items: []music.PrivateMessage{msgA, msgB}, Before: 100, Authoritative: true}, nil)
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Millisecond)
 		tt.Frame()

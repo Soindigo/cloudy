@@ -50,6 +50,8 @@ func TestPrivateStickerCoverRecoversAfterEviction(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.art.add(key, &artwork{bmp: bmp, used: now, size: len(data)})
+
+		a.redraw()
 	}
 	addBitmap(url)
 	if bmp, _ := a.privateStickerTabBitmap("2"); bmp == nil {
@@ -269,6 +271,8 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	awaitPage([2]string{sticker.Group, ""})
 	answerPage := func(cursor string, page music.StickerPage) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, a.dm.stickers.group, cursor, page, nil)
+
+		a.redraw()
 	}
 	answerPage("", music.StickerPage{Items: []music.Sticker{previous, broken}, Cursor: "next"})
 	tt.Frame()
@@ -305,6 +309,7 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 		t.Fatal("scrolling failed or triggered another in-flight page")
 	}
 	a.dm.stickers.scroll.ScrollTo(a.dm.stickers.scroll.X(), 36)
+	a.redraw()
 	answerPage("tail", music.StickerPage{Cursor: "old-next"})
 	tt.Frame()
 	if cached := a.dm.stickers.pages[sticker.Group]; len(cached.Items) != 22 || cached.Cursor != "old-next" {
@@ -380,6 +385,7 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	if entry == nil || len(chat.arriving) != 2 {
 		t.Fatal("R23 did not schedule the two server rows")
 	}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	for _, label := range []string{"表情：合成海豹", "表情：合成来信"} {
@@ -437,9 +443,12 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	}
 	answer := func(group string, err error) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, group, "", page, err)
+
+		a.redraw()
 	}
 	openMessages := func() {
 		a.openPrivateMessages(&user)
+		a.redraw()
 		tt.Frame()
 		privateShowContents(tt)
 		tt.Advance(time.Second)
@@ -468,6 +477,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 		t.Fatal("opening private messages did not request the sticker directory")
 	}
 	a.privateStickerGroupsAnswered(a.accountGen, a.dm.epoch, groups, nil)
+	a.redraw()
 	awaitPage("2", "")
 	answer("2", nil)
 	awaitPage("1", "")
@@ -486,6 +496,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	cachedImage := a.art.peek(path)
 	// The visible small-emoji tab already has its own cached icon.
 	a.art.add(a.dm.emoji.urls[a.dm.emoji.small[0]], &artwork{bmp: cachedImage.bmp, used: time.Now()})
+	a.redraw()
 	openPicker()
 	expectReady("2")
 	click("自定义表情")
@@ -495,6 +506,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	click("另一个分组")
 	awaitPage("3", "")
 	a.dm.stickers.scroll.ScrollTo(a.dm.stickers.scroll.X(), 12)
+	a.redraw()
 	answer("1", nil)
 	if p := &a.dm.stickers; p.group != "3" || p.pageGroup != "2" || !p.loading || p.scroll.Y() != 12 {
 		t.Fatal("a background reply changed the selected group, grid or scroll")
@@ -509,6 +521,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	first := page
 	first.Cursor = "tail"
 	a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, "4", "", first, nil)
+	a.redraw()
 	tt.Frame()
 	click("最后一个分组")
 	awaitPage("4", "tail")
@@ -523,6 +536,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	if oldContext.Err() == nil {
 		t.Fatal("closing DM did not cancel its prefetch context")
 	}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	openMessages()
@@ -538,11 +552,13 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	if request := a.dm.stickers.pageRequests["4"]; !request.failed || request.pending {
 		t.Fatal("a failed preload was queued automatically again")
 	}
+	a.redraw()
 	tt.Frame()
 	expectReady("4")
 	click("重试加载表情")
 	awaitPage("4", "tail")
 	a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, "4", "tail", music.StickerPage{}, nil)
+	a.redraw()
 	tt.Frame()
 	expectReady("4")
 	if len(backend.groupsAsked) != 0 || len(backend.pages) != 0 || a.art.peek(path) != cachedImage || len(a.art.busy) != 0 {
@@ -608,6 +624,8 @@ func TestPrivateStickerPickerWarmsFullFirstScreen(t *testing.T) {
 	}
 	answer := func(group, cursor string, page music.StickerPage) {
 		a.privateStickerPageAnswered(a.accountGen, a.dm.epoch, group, cursor, page, nil)
+
+		a.redraw()
 	}
 	for _, group := range []string{"2", "3"} {
 		awaitPage(group, "")

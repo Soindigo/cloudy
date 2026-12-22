@@ -200,6 +200,7 @@ func TestPrivateMessagesComposerKeys(t *testing.T) {
 		t.Fatal("in-flight Enter changed the draft or sent again")
 	}
 	a.privateSendAnswered(a.accountGen, a.dm.epoch, "90002", chat.outgoing[0].key, errors.New("offline"))
+	a.redraw()
 	tt.Frame()
 	if chat.draft != "继续输入" || !chat.outgoing[0].failed {
 		t.Fatal("failure lost new input or the local failed message")
@@ -216,12 +217,14 @@ func TestPrivateMessagesComposerKeys(t *testing.T) {
 		t.Fatal("button did not send")
 	}
 	a.privateSendAnswered(a.accountGen, a.dm.epoch, "90002", chat.outgoing[1].key, nil)
+	a.redraw()
 	tt.Type("  ")
 	tt.Key(0, ui.KeyEnter)
 	if chat.draft != "  " || chat.sending || len(chat.outgoing) != 2 || !tt.Focused("私信内容") {
 		t.Fatal("blank Enter sent, inserted a newline or lost focus")
 	}
 	a.closePrivateMessages()
+	a.redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()

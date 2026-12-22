@@ -87,6 +87,8 @@ func TestTrayPopupCommands(t *testing.T) {
 		if !w.destroyed {
 			t.Fatal("closed menu retained its renderer")
 		}
+
+		a.redraw()
 	}
 	// The player's buttons act and leave the menu open, for the next
 	// press (#212).
@@ -104,6 +106,8 @@ func TestTrayPopupCommands(t *testing.T) {
 		if a.trayPopup == nil || !w.visible || w.destroyed {
 			t.Fatalf("%s closed the menu", label)
 		}
+
+		a.redraw()
 	}
 	press("暂停")
 	if a.pl.Playing() {
@@ -145,12 +149,14 @@ func TestTrayPopupCommands(t *testing.T) {
 		return nil
 	}
 	defer func() { likeSong = realLike }()
+	a.redraw()
 	press("喜欢")
 	flushTestLike(a, 7)
 	if !<-requests || !a.isLiked(a.pl.Current()) {
 		t.Fatal("tray did not like the song")
 	}
 	a.likeAnswered(a.accountGen, neteaseRef(7), true, nil)
+	a.redraw()
 	press("取消喜欢")
 	flushTestLike(a, 7)
 	if <-requests || a.isLiked(a.pl.Current()) {
@@ -160,6 +166,7 @@ func TestTrayPopupCommands(t *testing.T) {
 	a.closeTrayPopup()
 	(*windows)[len(*windows)-1].flush()
 	before := a.settings.DeskLyrics
+	a.redraw()
 	click("桌面歌词")
 	if a.settings.DeskLyrics == before {
 		t.Fatal("tray did not toggle desktop lyrics")
@@ -177,6 +184,7 @@ func TestTrayPopupCommands(t *testing.T) {
 	// changes synchronously before any decoder result is posted.
 	missing := filepath.Join(t.TempDir(), "absent.mp3")
 	a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "first", LocalPath: missing}), fixtureTrack(2, music.Track{Name: "second", LocalPath: missing})})
+	a.redraw()
 	press("下一首")
 	if a.pl.Current().ID != "2" {
 		t.Fatal("tray did not advance the queue")
@@ -245,6 +253,8 @@ func TestTrayPopupMiniWindowToggle(t *testing.T) {
 		if a.trayPopup != nil {
 			t.Fatal("the menu stayed open")
 		}
+
+		a.redraw()
 	}
 
 	click("迷你窗口")

@@ -328,6 +328,7 @@ func TestLocalPage(t *testing.T) {
 	a.lib.artDir = t.TempDir()
 	tt := ui.NewTester(a.view, 1200, 760)
 	a.open(route{page: pageLocal})
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText("还没有添加本地音乐文件夹") {
 		t.Fatal("no folder, and the page does not ask for one")
@@ -335,12 +336,14 @@ func TestLocalPage(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "歌.mp3"), b, 0o644)
 	a.addLibraryFolder(dir)
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("本地音乐") || len(a.lib.tracks) != 1 {
 		t.Fatalf("%d songs listed", len(a.lib.tracks))
 	}
 	a.plView.sort = sortArtist
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText("1 张专辑 · 1 首 · 1 分钟") {
 		t.Error("no title over the artist's songs")

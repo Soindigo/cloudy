@@ -344,10 +344,12 @@ func TestDialogComesAndGoes(t *testing.T) {
 		return n
 	}
 	a.settingsView.open = true
+	a.redraw()
 	if n := moves(); n < 6 {
 		t.Errorf("it came in over %d frames", n)
 	}
 	a.settingsView.open = false
+	a.redraw()
 	if n := moves(); n < 6 {
 		t.Errorf("it went over %d frames", n)
 	}
@@ -397,6 +399,7 @@ func TestColorsFollowTheCoverPlaying(t *testing.T) {
 	}
 	was := a.npArt
 	a.pl.Next()
+	a.redraw()
 	tt.Frame()
 	if a.npArt == was {
 		t.Error("the colors stayed the last song's")

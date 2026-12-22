@@ -341,6 +341,7 @@ func TestPrivateInboxSameMsTargetCoverage(t *testing.T) {
 		if len(chat.messages) != 2 || chat.messages[0].ID != msgOld.ID || !a.privateHasPendingTarget(user.ID) {
 			t.Fatalf("older O@200 did not merge cleanly or unblocked Read early: msgs=%d blocked=%t", len(chat.messages), a.privateHasPendingTarget(user.ID))
 		}
+		a.redraw()
 		tt.Frame()
 		select {
 		case <-backend.reads:
@@ -360,6 +361,7 @@ func TestPrivateInboxSameMsTargetCoverage(t *testing.T) {
 		if len(chat.messages) != 3 || !a.privateHasPendingTarget(user.ID) {
 			t.Fatalf("self@300 did not merge or unblocked Read early: msgs=%d blocked=%t", len(chat.messages), a.privateHasPendingTarget(user.ID))
 		}
+		a.redraw()
 		tt.Frame()
 		select {
 		case <-backend.reads:
@@ -379,6 +381,7 @@ func TestPrivateInboxSameMsTargetCoverage(t *testing.T) {
 		if in.pending != nil || len(chat.messages) != 4 || chat.messages[3].ID != msgB.ID || a.privateHasPendingTarget(user.ID) {
 			t.Fatalf("peer B@400 did not complete catch-up: pending=%+v msgs=%d", in.pending, len(chat.messages))
 		}
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Millisecond)
 		tt.Frame()

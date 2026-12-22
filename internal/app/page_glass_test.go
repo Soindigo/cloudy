@@ -38,12 +38,14 @@ func TestPageGlassKeepsCoverTillNextIsReady(t *testing.T) {
 		t.Fatal("the cover of the song playing is not shown")
 	}
 	a.pl.Next()
+	a.redraw()
 	tt.Frame()
 	if a.pageGlass.shown != first {
 		t.Fatal("the cover before left before the next was ready")
 	}
 	second := cover(s.RGB(40, 40, 200))
 	a.art.add(picture.Sized("https://example.invalid/b.jpg", 600)+"#backdrop", second)
+	a.redraw()
 	tt.Frame()
 	if a.pageGlass.shown != second || a.pageGlass.before != first {
 		t.Fatalf("the next cover does not fade over the one before: %+v", a.pageGlass)

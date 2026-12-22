@@ -39,6 +39,7 @@ func TestSettingsOverTheWindow(t *testing.T) {
 	tt := ui.NewTester(a.view, 1100, 760)
 	tt.Frame()
 	a.openSettings()
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find("设置分类：账号"); !ok {
 		t.Fatalf("the settings did not open: %q", tt.Texts())
@@ -61,6 +62,7 @@ func TestMenuStaysInTheWindow(t *testing.T) {
 	acts := [][]menuAction{{{label: "第一项", do: func() {}}, {label: "第二项", do: func() {}}}}
 	for _, y := range []float32{100, 740} {
 		a.openMenu(1090, y, y, false, acts, nil)
+		a.redraw()
 		tt.Frame()
 		r, ok := tt.Find("第二项")
 		if !ok {
@@ -70,6 +72,7 @@ func TestMenuStaysInTheWindow(t *testing.T) {
 			t.Errorf("opened at y %v, its row is at %+v", y, r)
 		}
 		a.menu.open = false
+		a.redraw()
 		tt.Frame()
 	}
 }
@@ -218,10 +221,12 @@ func TestOpenMotionFrames(t *testing.T) {
 	tt.Frame()
 	// Once, for where everything lands.
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	a.nowPlaying = false
+	a.redraw()
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -232,6 +237,7 @@ func TestOpenMotionFrames(t *testing.T) {
 			a.nowPlaying = false
 			t.Log("closing")
 		}
+		a.redraw()
 		tt.Frame()
 		img := tt.Image()
 		diff := 0
@@ -281,6 +287,7 @@ func TestRisenMenuGrowsOutOfThePointer(t *testing.T) {
 	for round := 0; round < 2; round++ { // the second opens after the first laid out
 		a.openMenu(px, py, py, false, acts, nil)
 		for i := 0; i < 12; i++ {
+			a.redraw()
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 			tall := a.menu.height(760)
@@ -293,6 +300,7 @@ func TestRisenMenuGrowsOutOfThePointer(t *testing.T) {
 			t.Errorf("round %d: the menu took %v for its height", round, h)
 		}
 		a.menu.open = false
+		a.redraw()
 		tt.Advance(time.Second)
 		tt.Frame()
 	}

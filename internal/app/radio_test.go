@@ -63,6 +63,7 @@ func TestExitHeartMode(t *testing.T) {
 
 	a.pl.AttachRadio(heartRadio, func(got func([]music.Track)) {})
 	a.nowPlaying = true
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("退出心动模式"); err != nil {
@@ -229,6 +230,7 @@ func TestFMCoverKeepsMovingWhenBackdropLoads(t *testing.T) {
 			}, 1000, 400)
 			tt.Frame()
 			a.pl.Next()
+			a.redraw()
 			tt.Frame()
 			tt.Advance(tc.arrives)
 			tt.Frame()
@@ -238,6 +240,7 @@ func TestFMCoverKeepsMovingWhenBackdropLoads(t *testing.T) {
 			}
 			second := a.art.peek(picture.Sized(tracks[1].Album.ImageURL, 600))
 			a.art.add(picture.Sized(tracks[1].Album.ImageURL, 600)+"#backdrop", &artwork{backdrop: second.bmp})
+			a.redraw()
 			tt.Frame()
 			tt.Advance(time.Millisecond)
 			tt.Frame()
@@ -339,6 +342,7 @@ func TestFMCoverFrames(t *testing.T) {
 	for i, elapsed := range []time.Duration{0, 60 * time.Millisecond, 140 * time.Millisecond, 500 * time.Millisecond} {
 		if i == 1 {
 			a.pl.Next()
+			a.redraw()
 			tt.Frame()
 		}
 		tt.Advance(elapsed)

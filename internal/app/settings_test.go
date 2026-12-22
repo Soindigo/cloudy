@@ -91,6 +91,7 @@ func TestSettingsCategoryNavigation(t *testing.T) {
 	wasAccent := a.settings.AccentCover
 	a.settings.AccentCover = !wasAccent
 	pane, _ := tt.Find("外观设置项")
+	a.redraw()
 	tt.Scroll(ui.Point{X: pane.X + 40, Y: pane.Y + pane.H/2}, 0, 320)
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -234,7 +235,10 @@ func TestSettingsCategoryFrames(t *testing.T) {
 				save("账号-1", settingsAccount, dark, w, 700, func(a *app) { sourcesIn(a) })
 				save("账号-2", settingsAccount, dark, w, 700, func(a *app) { a.profile = nil })
 			})
-			page := func(a *app) { a.support.page, a.support.fetched = true, true }
+			page := func(a *app) {
+				a.support.page, a.support.fetched = true, true
+				a.redraw()
+			}
 			save("支持页", settingsAbout, dark, w, 1700, page)
 			save("感谢墙", settingsAbout, dark, w, 860, func(a *app) { page(a); a.support.all = true })
 		}
@@ -286,6 +290,7 @@ func TestSettingsSearch(t *testing.T) {
 	search := func(q string) {
 		t.Helper()
 		a.settingsView.query = q
+		a.redraw()
 		tt.Frame()
 		tt.Frame()
 	}

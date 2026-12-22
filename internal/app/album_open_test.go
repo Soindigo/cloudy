@@ -32,6 +32,7 @@ func TestAlbumOpensAndComesBack(t *testing.T) {
 	}
 	settle()
 	a.plView.sort = sortAlbum
+	a.redraw()
 	settle()
 	if !a.albumGridShown() {
 		t.Fatal("the albums do not show as a grid")
@@ -65,6 +66,7 @@ func TestAlbumOpensAndComesBack(t *testing.T) {
 		t.Fatalf("the album opened at row %d, not its top", first)
 	}
 	a.back()
+	a.redraw()
 	settle()
 	if _, open := a.albumOpen(); open {
 		t.Fatal("back left the album open")

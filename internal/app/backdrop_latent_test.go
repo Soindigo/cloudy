@@ -262,6 +262,7 @@ func TestPreviewPinsScrolledPast(t *testing.T) {
 		tt.Frame()
 	}
 	a.placePreview(ui.Rect{Y: 120})
+	a.redraw()
 	scrollTo(80)
 	if a.previewPinned() {
 		t.Errorf("pinned before it is reached")

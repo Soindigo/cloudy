@@ -44,6 +44,7 @@ func TestLikeFromPlayerBar(t *testing.T) {
 		t.Error("asked NetEase to unlike")
 	}
 	a.likeAnswered(a.accountGen, tr.Ref(), true, nil)
+	a.redraw()
 	tt.Frame()
 	if err := tt.Click("取消喜欢"); err != nil {
 		t.Fatal(err)
@@ -240,6 +241,7 @@ func stageFrames(t *testing.T, style, path string) {
 	grid := image.NewRGBA(image.Rect(0, 0, cw*3, ch*3))
 	for i, m := range moments {
 		a.pl.Seek(m * time.Millisecond)
+		a.redraw()
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 		shot := tt.Image()

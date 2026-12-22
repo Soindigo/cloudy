@@ -39,6 +39,7 @@ func TestVolumeOpensOnHover(t *testing.T) {
 	}
 
 	a.volume = 0.37
+	a.redraw()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})

@@ -34,6 +34,7 @@ func TestTaskbarLyricsView(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.tb.live.changed()
+	a.redraw()
 	tt.Advance(time.Second)
 	if !tt.HasText("别回头") || tt.HasText("宝船") {
 		t.Errorf("after the next song it shows %q", tt.Texts())

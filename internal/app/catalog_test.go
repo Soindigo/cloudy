@@ -81,6 +81,7 @@ func TestSearchKinds(t *testing.T) {
 		t.Errorf("history %q", a.settings.SearchHistory)
 	}
 
+	a.redraw()
 	tt.Key(0, ui.KeyBack)
 	tt.Key(0, ui.KeyBack)
 	if a.route.page != pageHome {
@@ -128,6 +129,7 @@ func TestSearchPlaylists(t *testing.T) {
 		page: paged{loaded: true},
 	}
 	a.playlists[neteaseRef(42)] = new(fixtureList(music.Playlist{ID: "42", Name: "迷途人偶"})) // so its page loads nothing
+	a.redraw()
 	tt.Frame()
 	if err := tt.Click("迷途人偶"); err != nil {
 		t.Fatal(err)
@@ -214,6 +216,7 @@ func TestSearchSongSuggestionChoice(t *testing.T) {
 			a.suggestions = suggestState{query: query, items: suggestionList(music.Suggestions{
 				Tracks: []music.Track{{Source: music.NetEase, ID: "8", Name: song}},
 			})}
+			a.redraw()
 			settle(tt)
 			want := song
 			switch method {
@@ -303,6 +306,7 @@ func TestSearchArtistSuggestionChoice(t *testing.T) {
 				Tracks:  []music.Track{{Source: music.NetEase, ID: "8", Name: query}},
 				Order:   []string{"artists", "tracks"},
 			}, nil)
+			a.redraw()
 			settle(tt)
 			if method == "arrows" {
 				tt.Key(0, ui.KeyDown)
@@ -377,6 +381,7 @@ func TestSuggestionOpensPage(t *testing.T) {
 		Albums: []music.Album{{ID: "8", Name: "迷跡波", Artists: []music.Artist{{Name: "MyGO!!!!!"}}}},
 		Order:  []string{"albums"},
 	})
+	a.redraw()
 	settle(tt)
 	if err := tt.Click("专辑：迷跡波"); err != nil {
 		t.Fatal(err)
@@ -424,6 +429,7 @@ func TestArtistAlbumsAndEvents(t *testing.T) {
 	}
 	d.albums = []music.Album{{ID: "8", Name: "迷跡波"}}
 	d.albumsPage = paged{loaded: true}
+	a.redraw()
 	tt.Frame()
 	if err := tt.Click("迷跡波"); err != nil {
 		t.Fatal(err)
@@ -495,6 +501,7 @@ func TestPlayEpisode(t *testing.T) {
 		t.Fatalf("playing %+v of %d", cur, len(a.pl.Queue()))
 	}
 	a.pl.SetLyrics(nil)
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("打开正在播放"); err != nil {

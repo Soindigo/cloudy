@@ -88,6 +88,7 @@ func TestAlbumCommentsApartFromTheSong(t *testing.T) {
 	a.comments = commentState{track: neteaseKey(5), thread: "R_SO_4_5", loaded: true, total: 1, latest: []music.Comment{{ID: "9"}}}
 	a.more.social = pageSocial{out: true, at: a.route, gen: a.accountGen,
 		cs: commentState{source: music.NetEase, thread: "R_AL_3_7", loaded: true, total: 292, latest: []music.Comment{own, other}}}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -251,6 +252,7 @@ func TestSocialFrames(t *testing.T) {
 						a.playlists[neteaseRef(30)] = pl
 						a.route, thread = route{page: pagePlaylist, ref: neteaseRef(30)}, "A_PL_0_30"
 					}
+					a.redraw()
 					a.more.social = pageSocial{out: out, at: a.route, gen: a.accountGen, cs: comments(thread)}
 					tt := ui.NewTester(a.view, float32(w), 800)
 					tt.SetDark(dark)
@@ -291,6 +293,7 @@ func TestShareIsAnIcon(t *testing.T) {
 		t.Errorf("the share button is %v (found %v), want 36 × 36", r, ok)
 	}
 	n = 1200
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText(count(1200)) {
 		t.Errorf("shared 1200 times, it shows %q", tt.Texts())

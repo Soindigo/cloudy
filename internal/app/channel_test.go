@@ -194,6 +194,7 @@ func TestChannelSetting(t *testing.T) {
 	}
 	// Without the reminder too: a check the listener asks for needs it.
 	a.settings.UpdateChecks = false
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText("发布渠道") {
 		t.Error("gone with the reminder")

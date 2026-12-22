@@ -31,6 +31,7 @@ func TestPrivateClosureWaiting(t *testing.T) {
 				user = &chat.user
 			}
 			a.openPrivateMessages(user)
+			a.redraw()
 			tt.Frame()
 			tt.Advance(120 * time.Millisecond)
 			if _, ok := tt.Find("私信内容"); ok {
@@ -61,6 +62,7 @@ func TestPrivateClosureWaiting(t *testing.T) {
 					t.Fatal("waiting changed history or consumed its entrance")
 				}
 				a.privateHistoryAnswered(a.accountGen, a.dm.epoch, "90002", chat.gen, 0, music.HistoryPage{Items: []music.PrivateMessage{{ID: "1", To: music.User{System: true}, Key: "1", From: chat.user, Text: "刚到达的真实消息", EchoText: "刚到达的真实消息"}}}, nil)
+				a.redraw()
 				tt.Frame()
 				tt.Advance(35 * time.Millisecond)
 				if a.dm.messagesIn.pending || len(chat.messages) != 1 {
@@ -128,6 +130,7 @@ func TestPrivateContactEntranceFirstScreen(t *testing.T) {
 			tt := ui.NewTester(a.view, 1180, float32(height))
 			a.openPrivateMessages(nil)
 			t.Cleanup(a.closePrivateMessages)
+			a.redraw()
 			tt.Frame()
 			privateShowContents(tt)
 			viewport, _ = tt.Find("私信会话列表")

@@ -64,6 +64,7 @@ func confirmDelete(t *testing.T, tt *ui.Tester, it pageImageItem) {
 func TestPageGalleryDeleteMotion(t *testing.T) {
 	a, tt, items := galleryWith(t, "one", "two", "three")
 	a.motion = motionFull
+	a.redraw()
 	confirmDelete(t, tt, items[0])
 	tt.Frame()
 	if a.settings.PageImage != "" {
@@ -133,9 +134,11 @@ func TestPageGalleryDeleteMotion(t *testing.T) {
 func TestPageGalleryShutSettles(t *testing.T) {
 	a, tt, items := galleryWith(t, "one", "two")
 	a.motion = motionFull
+	a.redraw()
 	confirmDelete(t, tt, items[1])
 	tt.Frame()
 	a.pageGallery.open = false
+	a.redraw()
 	tt.Frame()
 	if len(a.pageImages()) != 1 || a.pageGallery.leave != nil || a.pageGallery.undo != nil {
 		t.Errorf("shut: %d kept, leave %v, undo %v", len(a.pageImages()), a.pageGallery.leave, a.pageGallery.undo)
@@ -265,6 +268,7 @@ func TestPageImageFadesOut(t *testing.T) {
 	}
 	full := redness()
 	a.choosePageImage("")
+	a.redraw()
 	tt.Advance(backdropFade / 3)
 	tt.Frame()
 	if mid := redness(); mid <= 10 || mid >= full {

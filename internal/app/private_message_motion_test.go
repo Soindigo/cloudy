@@ -158,6 +158,7 @@ func TestPrivateMotionKeepsChatState(t *testing.T) {
 	chat, other := a.dm.chats["90002"], a.dm.chats["90003"]
 	chat.more, chat.before = true, 100
 	a.selectPrivateChat(chat.user)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	tt.Advance(35 * time.Millisecond)
@@ -188,10 +189,12 @@ func TestPrivateMotionKeepsChatState(t *testing.T) {
 	chat.loading = false
 	a.loadPrivateHistory(false)
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, chat.user.ID, chat.gen, 0, music.HistoryPage{Items: chat.messages}, nil)
+	a.redraw()
 	staysInMiddle()
 	a.loadPrivateHistory(true)
 	old := privateTextMessage(101, 99, chat.user, "更早一页")
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, chat.user.ID, chat.gen, 100, music.HistoryPage{Items: []music.PrivateMessage{old}, Before: 99}, nil)
+	a.redraw()
 	staysInMiddle()
 
 	tt.Resize(1180, 780)
@@ -224,8 +227,10 @@ func TestPrivateMotionKeepsChatState(t *testing.T) {
 	tt.Advance(time.Second)
 	privateReadMessage(tt, chat, 65)
 	a.closePrivateMessages()
+	a.redraw()
 	tt.Frame()
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	tt.Advance(35 * time.Millisecond)
@@ -282,6 +287,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("synthetic send did not run")
 			}
+			a.redraw()
 			tt.Frame()
 			checkBounds()
 			// History confirmation should preserve the list image, independent of composer controls.
@@ -291,6 +297,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 			if !chat.loaded || !chat.refreshingSent || len(chat.messages) != 40 {
 				t.Fatal("Send acknowledgement discarded cached history")
 			}
+			a.redraw()
 			tt.Frame()
 			checkBounds()
 			if anchor, _ := tt.Find("合成历史 10"); anchor != beforeRequestAnchor || chat.history.AtEnd() != beforeRequestEnd {
@@ -316,6 +323,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 			} else if len(chat.messages) != 40 || !chat.refreshSent {
 				t.Fatal("failed refresh discarded old messages or forgot the pending refresh")
 			}
+			a.redraw()
 			tt.Frame()
 			checkBounds()
 			if position == "reading" || position == "scroll-during-request" {
@@ -347,6 +355,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 				}
 				a.privateHistoryAnswered(a.accountGen, a.dm.epoch, "90002", chat.gen, 0,
 					music.HistoryPage{Items: makeMessages(40, chat.user)}, nil)
+				a.redraw()
 				tt.Frame()
 			}
 			tt.Advance(35 * time.Millisecond)
@@ -356,6 +365,7 @@ func TestPrivateHistoryAndFirstPaintStability(t *testing.T) {
 			a.privateContactsAnswered(a.accountGen, a.dm.epoch, 0, music.ConversationsPage{Items: append([]music.Conversation{}, a.dm.contacts...)}, nil)
 			a.privateHistoryAnswered(a.accountGen, a.dm.epoch, "90002", chat.gen, 0,
 				music.HistoryPage{Items: chat.messages}, nil)
+			a.redraw()
 			tt.Frame()
 			if a.dm.messagesIn.at != at || a.dm.messagesIn.pending {
 				t.Fatal("later contacts/history response reset visible messages to hidden entrance")
@@ -385,6 +395,7 @@ func TestPrivateMotionSmoke(t *testing.T) {
 	a.openPrivateMessages(nil)
 	a.privateContactsAnswered(a.accountGen, a.dm.epoch, 0, music.ConversationsPage{Items: append([]music.Conversation{}, a.dm.contacts...)}, nil)
 	a.selectPrivateChat(a.dm.contacts[0].User)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	f, err := os.Create(filepath.Join(dir, "dm-row-motion-r9.png"))
@@ -405,6 +416,7 @@ func TestPrivateMotionSmoke(t *testing.T) {
 			}
 			a.selectPrivateChat(a.dm.chats[sid(id)].user)
 		}
+		a.redraw()
 		tt.Advance(time.Second / 60)
 	}
 	t.Logf("synthetic 60-step sweep: %s (informational, not a 165Hz acceptance result)", time.Since(started))

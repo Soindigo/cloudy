@@ -17,22 +17,26 @@ func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.npComments = true
 	a.comments = commentState{track: neteaseKey(2), loaded: true, total: 128}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
 	a.pl.Next()
 	a.comments = commentState{track: neteaseKey(3), loading: true}
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find("评论 128"); !ok {
 		t.Fatal("the count went as the next song's loads")
 	}
 	a.comments.loading, a.comments.loaded, a.comments.total = false, true, 96
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find("评论 96"); !ok {
 		t.Error("the count did not change once loaded")
 	}
 	a.pl.Next()
 	a.comments = commentState{track: neteaseKey(1), loaded: true}
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.Find("评论"); !ok {
@@ -90,6 +94,7 @@ func TestLikeComment(t *testing.T) {
 	cm := music.Comment{ID: "9", Text: "好听", Likes: 41}
 	a.comments = commentState{track: neteaseKey(2), source: music.NetEase, thread: "R_SO_4_2", loaded: true, total: 1, hot: []music.Comment{cm}, latest: []music.Comment{cm}}
 	a.npComments = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -164,6 +169,7 @@ func TestCommentsBestOrLatest(t *testing.T) {
 	a.comments = commentState{track: neteaseKey(2), source: music.NetEase, thread: "R_SO_4_2", loaded: true, total: 2,
 		hot: []music.Comment{best}, latest: []music.Comment{late}}
 	a.npComments = true
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.Find("精彩的一条"); !ok {
@@ -202,6 +208,7 @@ func TestCommentSelectCopy(t *testing.T) {
 	cm.Author = "听歌的人"
 	a.comments = commentState{track: neteaseKey(2), source: music.NetEase, thread: "R_SO_4_2", loaded: true, total: 1, hot: []music.Comment{cm}, latest: []music.Comment{cm}}
 	a.npComments = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
