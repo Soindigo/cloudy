@@ -78,14 +78,10 @@ func settle(tt *ui.Tester) {
 }
 
 func chooseItem(tt *ui.Tester, path ...string) error {
-	for i, label := range path {
-		// What the label before opened grows first. The first opens:
-		// it goes at once, as on Now Playing, whose controls rest.
-		if i > 0 {
-			settle(tt)
-		} else {
-			tt.Frame()
-		}
+	for _, label := range path {
+		// What the label before opened, and a menu already open, grows
+		// first: its rows take no clicks on the way.
+		settle(tt)
 		if err := tt.Click(label); err != nil {
 			return err
 		}

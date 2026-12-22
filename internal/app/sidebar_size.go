@@ -59,7 +59,7 @@ func (a *app) sidebarResizer() {
 	edge.Children(func() {
 		// A line along the edge shows what the pointer may drag.
 		ui.Show(over.Get, func() {
-			ui.Box().PassThrough(true).Style(s.Width(2), s.Grow(1), s.Radius(1), s.Background(pal.accent.Alpha(0.5)))
+			ui.Box().PassThrough(true).Style(s.Width(2), s.Grow(1), s.Radius(2/2), s.Background(pal.accent.Alpha(0.5)))
 		})
 	})
 }

@@ -65,11 +65,9 @@ func TestSplashTakesItsTime(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 780)
 	tt.Frame()
 	run := func(ms int) {
+		// A Tester's frame is 16 ms on its clock.
 		for ; ms > 0; ms -= 16 {
-			tt.Advance(16 * time.Millisecond)
-			if tt.FrameRequested() {
-				tt.Frame()
-			}
+			tt.Frame()
 		}
 	}
 	run(2300)
