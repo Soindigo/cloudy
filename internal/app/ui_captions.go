@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/speech"
 )
@@ -14,13 +16,87 @@ import (
 // Now Playing: written down on the device as it plays. Without the model,
 // it offers to download it.
 func (a *app) captionsPane(tr *music.Track, h float32) {
-	panicStub()
+	pl := a.pl
+	cs := &a.captions
+	// Until the player says the episode changed, what the app has is the
+	// last one's: none of it shows.
+	written := func() []lyrics.Line {
+		if cs.program == tr.EpisodeRef() {
+			return cs.lines
+		}
+		return nil
+	}
+	// The pane is built again as the line sung changes.
+	tick := ticking(func() time.Duration {
+		pos, lines := pl.Position(), written()
+		return lines[lyrics.Index(lines, pos)+1].At - pos + 20*time.Millisecond
+	}, func() bool {
+		return pl.Playing() && lyrics.Index(written(), pl.Position())+1 < len(written())
+	})
+	type at struct {
+		ready, on, mine, failed, done bool
+		lines                         listID
+		cur                           int
+	}
+	state := func() at {
+		tick()
+		lines, pos := written(), pl.Position()
+		k := at{ready: a.modelReady(), on: a.settings.Captions, mine: cs.program == tr.EpisodeRef(),
+			failed: cs.failed == cs.program, done: a.captionsWritten(), lines: sliceID(lines), cur: -1}
+		if len(lines) > 0 {
+			k.cur = lyrics.Index(lines, pos)
+			// A line stays lit through a pause, but not where nothing is written
+			// down yet: after a seek ahead, until the words there are.
+			if k.cur >= 0 && pos >= lines[k.cur].End && a.captionsWriting(pos) {
+				k.cur = -1
+			}
+		}
+		return k
+	}
+	by(state, func(k at) {
+		lines := written()
+		switch {
+		case !k.ready:
+			a.modelCard()
+		case !k.on:
+			a.captionsNote("字幕已关闭", "开启字幕", func() {
+				a.settings.Captions = true
+				a.settings.save()
+				a.syncCaptions()
+			})
+		case len(lines) > 0:
+			if a.lyricTrack != tr.Key() {
+				a.lyricTrack, a.lyricAt = tr.Key(), -2
+				a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
+			}
+			lag := a.lyricGlide.step(&a.lyricScroll)
+			scroll := ui.ScrollView().TrackScroll(&a.lyricScroll).Style(style.Grow(1), style.Padding(0, 8, h*0.5, 0))
+			a.timedLines(scroll, lines, pl.Position(), k.cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
+				when(func() bool { return cs.work != nil }, func() {
+					ui.Text("正在识别…").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(white.Alpha(0.35)), style.Padding(16, 12))
+				})
+			})
+		case !k.mine:
+			a.captionsNote("正在识别…", "", nil)
+		case k.failed:
+			a.captionsNote("字幕生成失败", "", nil)
+		case k.done:
+			a.captionsNote("这期节目没有识别到语音", "", nil)
+		default:
+			a.captionsNote("正在识别…", "", nil)
+		}
+	})
 }
 
 // captionsNote says how the captions are, in the middle of the pane, with
 // a button if there is something to do.
 func (a *app) captionsNote(text, button string, act func()) {
-	panicStub()
+	ui.Column().Style(style.Grow(1), centered, style.Gap(18)).Children(func() {
+		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(white.Alpha(0.4)))
+		if button != "" {
+			pillButton(nil, button, white.Alpha(0.14), white).OnClick(act)
+		}
+	})
 }
 
 // modelCard offers to download the model that writes captions, and shows
@@ -31,37 +107,36 @@ func (a *app) modelCard() {
 		ui.Text("为播客生成字幕").Style(style.FontSize(24), style.FontWeight(800), style.LetterSpacing(-0.3))
 		ui.Textf("下载语音识别模型（约 %s）后，节目会在本机边播边转写成字幕，像歌词一样随播放滚动，点一句即可跳到那里。音频不会上传。", megabytes(speech.ModelSize())).
 			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(white.Alpha(0.6)))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if m.downloading {
-			share := float32(0)
-			if m.total > 0 {
-				share = float32(m.done) / float32(m.total)
-			}
-			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(white.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
-				ui.Box().Style(style.Height(6), style.Radius(3), style.Width(style.Percent(share*100)), style.Background(white.Alpha(0.85)))
-			})
-			ui.Row().Style(style.Align(style.Center)).Children(func() {
-				ui.Textf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total)).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
-				ui.Spacer()
-				// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-				pillButton(nil, "取消", white.Alpha(0.14), white).OnClick(func() {
-					a.cancelModelDownload()
+		type at struct {
+			downloading bool
+			err         string
+		}
+		by(func() at { return at{m.downloading, m.err} }, func(k at) {
+			if k.downloading {
+				share := now(func() float32 {
+					if m.total <= 0 {
+						return 0
+					}
+					return float32(m.done) / float32(m.total)
 				})
-			})
-			return
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if m.err != "" {
-			ui.Text(m.err).Style(style.FontSize(13), style.TextColor(style.Hex("#ff8a80")))
-		}
-		label := "下载模型"
-		if m.err != "" {
-			label = "重试"
-		}
-		ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
-			// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-			pillButton(nil, label, white, style.Hex("#141416")).OnClick(func() {
-				a.startModelDownload()
+				ui.Box().Style(style.Height(6), style.Radius(3), style.Background(white.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
+					ui.Box().Style(style.Height(6), style.Radius(3), style.Width(func() style.Length { return style.Percent(share() * 100) }), style.Background(white.Alpha(0.85)))
+				})
+				ui.Row().Style(style.Align(style.Center)).Children(func() {
+					ui.Text(now(func() string { return fmt.Sprintf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total)) })).
+						Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+					ui.Spacer()
+					pillButton(nil, "取消", white.Alpha(0.14), white).OnClick(a.cancelModelDownload)
+				})
+				return
+			}
+			label := "下载模型"
+			if k.err != "" {
+				ui.Text(k.err).Style(style.FontSize(13), style.TextColor(style.Hex("#ff8a80")))
+				label = "重试"
+			}
+			ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
+				pillButton(nil, label, white, style.Hex("#141416")).OnClick(a.startModelDownload)
 			})
 		})
 	})

@@ -241,7 +241,7 @@ func (a *app) loginSourceRow(ink paneInk, s loginSource, at int, next map[string
 	a.loginRowMoved(b, s.id, at, next)
 	b.Style(style.TextColor(ink.text)).Children(func() {
 		if s.prof != nil && s.prof.ImageURL != "" {
-			a.loginAvatar(just(s.prof.ImageURL), 32, ink.press)
+			a.avatar(just(s.prof.ImageURL), 32, ink.press)
 		} else {
 			a.sourceMark(s.id, s.name, 32)
 		}

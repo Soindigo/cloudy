@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -154,56 +155,213 @@ func (a *app) fetchWhatsNew(version string) {
 // whatsNewDialog is the board: the version updated to and what it brought,
 // and beside them, the cards of what is for now.
 func (a *app) whatsNewDialog() {
-	panicStub()
+	w := &a.whatsNew
+	ink := a.inkOn(false)
+	win := ui.Current().Size()
+	a.dialog("whats-new", 0.35, &w.open, func(panel ui.Element) {
+		a.dialogPane(panel, 26, false)
+		panel.Label("更新公告").Style(style.TextColor(ink.text),
+			style.Width(func() float32 {
+				if w.cards() {
+					return min(980, win.Get().Width-64)
+				}
+				return 560
+			}),
+			style.Height(func() style.Length {
+				if w.cards() {
+					return style.Px(min(700, win.Get().Height-56))
+				}
+				return style.Auto
+			}))
+		title := "已更新到 "
+		if w.back {
+			title = "已回到稳定版 "
+		}
+		sub := "本次更新内容"
+		if previewsHere && a.updates {
+			sub = "稳定版 · " + sub
+			if a.settings.takesPreviews() {
+				sub = "预览版 · 本次更新内容"
+			}
+		}
+		panel.Children(func() {
+			close := func() { w.open = false }
+			dialogHeader(ink, title+strings.TrimPrefix(w.version, "v"), sub, close)
+			by(w.cards, func(wide bool) {
+				if !wide {
+					ui.Column().Style(style.Padding(0, 28), style.Gap(12)).Children(func() { a.boardNotes(ink, 340) })
+					return
+				}
+				ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Padding(0, 28), style.Gap(24), style.Align(style.Stretch)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.MinHeight(0), style.Gap(12)).Children(func() { a.boardNotes(ink, 0) })
+					ui.ScrollView().Style(style.Width(340), style.Shrink(0), style.MinHeight(0)).Children(func() {
+						ui.Column().Style(style.Gap(12)).Children(func() { a.boardCards(ink) })
+					})
+				})
+			})
+			// The foot: a quiet line to the support page on the left, and the
+			// buttons on the right.
+			ui.Row().Style(style.Padding(16, 28, 22, 28), style.Gap(10), style.Align(style.Center)).Children(func() {
+				a.supportLine(ink, func() {
+					w.open = false
+					a.openSupport()
+				})
+				when(func() bool { return !w.loading && w.notes == "" }, func() {
+					settingButton(ink, "在 GitHub 查看", nil, false, false).OnClick(func() {
+						mygo.Shell.OpenExternal("https://github.com/" + releaseRepo + "/releases/tag/" + releaseTag(w.version))
+					})
+				})
+				primaryButton("知道了", nil).OnClick(close)
+			})
+		})
+	})
 }
 
 // boardNotes is the board's left: the notes, in a box that scrolls, most
 // tall at most, or as tall as the board lets it when most is 0.
 func (a *app) boardNotes(ink paneInk, most float32) {
 	w := &a.whatsNew
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	switch {
-	case w.loading:
-		// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("正在获取更新内容…").Style(style.FontSize(13), style.TextColor(ink.muted))
-	case len(updateNotesLines(w.notes)) == 0:
-		// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("没能获取更新内容，可以到 GitHub 查看。").Style(style.FontSize(13), style.TextColor(ink.muted))
-	case most > 0:
-		a.notesBoxSized(w.version, w.notes, ink, most, 13)
-	default:
-		lines := updateNotesLines(w.notes)
-		if sameVersion(lines[0], w.version) {
-			lines = lines[1:]
-		}
-		// TODO(mygo 1.0): .Background(ink.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(ink.line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.ScrollView().Key("board-notes").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Padding(14, 18), style.Radius(20), style.Background(ink.hover), style.BorderWidth(0.5), style.BorderColor(ink.line)).Children(func() {
-			ui.Column().Style(style.Gap(7)).Children(func() {
-				for _, line := range lines {
-					// TODO(mygo 1.0): .TextColor(ink.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(line).Style(style.FontSize(13.5), style.TextColor(ink.text), style.LineHeight(1.6))
-				}
-			})
-		})
+	type at struct {
+		loading bool
+		notes   string
 	}
+	by(func() at { return at{w.loading, w.notes} }, func(at) {
+		switch {
+		case w.loading:
+			ui.Text("正在获取更新内容…").Style(style.FontSize(13), style.TextColor(ink.muted))
+		case len(updateNotesLines(w.notes)) == 0:
+			ui.Text("没能获取更新内容，可以到 GitHub 查看。").Style(style.FontSize(13), style.TextColor(ink.muted))
+		case most > 0:
+			a.notesBoxSized(w.version, w.notes, ink, most, 13)
+		default:
+			lines := updateNotesLines(w.notes)
+			if sameVersion(lines[0], w.version) {
+				lines = lines[1:]
+			}
+			ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Padding(14, 18), style.Radius(20), style.Background(ink.hover), style.BorderWidth(0.5), style.BorderColor(ink.line)).Children(func() {
+				ui.Column().Style(style.Gap(7)).Children(func() {
+					for _, line := range lines {
+						ui.Text(line).Style(style.FontSize(13.5), style.TextColor(ink.text), style.LineHeight(1.6))
+					}
+				})
+			})
+		}
+	})
 }
 
 // boardCard is a card of the board's right, in the accent when it asks
 // for something to be done.
-func (a *app) boardCard(key string, ink paneInk, asks bool, body func()) {
+func (a *app) boardCard(ink paneInk, asks bool, body func()) {
 	fill, edge := ink.hover, ink.line
 	if asks {
-		fill, edge = a.pal.accent.Alpha(0.1), a.pal.accent.Alpha(0.3)
+		fill, edge = pal.accent.Alpha(0.1), pal.accent.Alpha(0.3)
 	}
-	// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(edge) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Column().Key(key).Style(style.Gap(10), style.Padding(16, 18), style.Radius(20), style.Background(fill), style.BorderWidth(0.5), style.BorderColor(edge)).Children(body)
+	ui.Column().Style(style.Gap(10), style.Shrink(0), style.Padding(16, 18), style.Radius(20), style.Background(fill), style.BorderWidth(0.5), style.BorderColor(edge)).Children(body)
 }
 
 // boardCards are the board's cards, what asks for something first.
 func (a *app) boardCards(ink paneInk) {
-	panicStub()
+	w := &a.whatsNew
+	when(func() bool { return w.plugin }, func() {
+		a.boardCard(ink, true, func() {
+			ui.Box().Style(style.Height(20), style.PaddingX(8), style.Radius(999), centered, style.AlignSelf(style.Start), style.Background(pal.accent)).Children(func() {
+				ui.Text("需要你处理").Style(style.FontSize(11), style.FontWeight(700), style.TextColor(pal.onAccent))
+			})
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(square(40), style.Radius(14), centered, style.Shrink(0), style.Background(pal.accent.Alpha(0.16))).Children(func() {
+					ui.Icon(iconPuzzle).Style(square(20), style.TextColor(pal.accent))
+				})
+				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text("网易云音乐改为插件").Style(style.FontSize(15), style.FontWeight(700))
+					ui.Text("官方 · GitHub "+netEaseRepo).Style(style.FontSize(12), style.TextColor(ink.muted), style.SingleLine(true))
+				})
+			})
+			ui.Text("装上后登录、歌单、下载和听歌记录都和以前一样，不用重新登录。").Style(style.FontSize(13), style.LineHeight(1.6), style.TextColor(ink.text))
+			type at struct{ installing, installed bool }
+			by(func() at { return at{a.installingNetEase(), !a.noSource() && a.plugins.installed != nil} }, func(is at) {
+				switch {
+				case is.installing:
+					ui.Text("正在下载并验证签名…").Style(style.FontSize(13), style.TextColor(pal.accent))
+				case is.installed:
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconCheck).Style(square(15), style.TextColor(pal.accent))
+						ui.Text("已安装好").Style(style.FontSize(13), style.FontWeight(600))
+					})
+				default:
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						primaryButton("一键安装", nil).Disabled(now(func() bool { return a.plugins.busy })).OnClick(a.installNetEase)
+						settingButton(ink, "以后再说", nil, false, false).OnClick(func() { w.plugin = false })
+					})
+				}
+			})
+		})
+	})
+	if w.call {
+		a.boardCard(ink, false, func() {
+			ui.Text("一起来做多音源").Style(style.FontSize(15), style.FontWeight(700))
+			ui.Text(callForSources).Style(style.FontSize(13), style.LineHeight(1.6), style.TextColor(ink.text))
+			ui.Row().Style(style.Gap(10), style.Wrap(true)).Children(func() {
+				settingButton(ink, "插件开发文档", nil, false, false).OnClick(func() {
+					mygo.Shell.OpenExternal(pluginDocsURL)
+				})
+				settingButton(ink, "网易云插件源码", nil, false, false).OnClick(func() {
+					mygo.Shell.OpenExternal("https://github.com/" + netEaseRepo)
+				})
+			})
+		})
+	}
+	if w.group {
+		a.boardCard(ink, false, func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text("Cloudy 交流群").Style(style.FontSize(15), style.FontWeight(700))
+					ui.Text(qqGroup).Selectable().Style(style.FontSize(22), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(pal.accent), style.SelectionColor(pal.accent.Alpha(0.32)))
+					ui.Text("聊使用、问题和新功能，以后在「设置 › 关于」里也能找到").Style(style.FontSize(12), style.LineHeight(1.5), style.TextColor(ink.muted))
+				})
+				by(func() bool { return !w.copied.IsZero() && time.Since(w.copied) < copiedFor }, func(copied bool) {
+					label := "复制群号"
+					if copied {
+						label = "已复制"
+					}
+					settingButton(ink, label, iconCopy, false, false).OnClick(func() {
+						if copyText(qqGroup) == nil {
+							w.copied = time.Now()
+							time.AfterFunc(copiedFor, func() { a.post(func() {}) })
+						}
+					})
+				})
+			})
+		})
+	}
+	tip := func(text, button string, then func()) {
+		a.boardCard(ink, false, func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
+				ui.Icon(iconSparkles).Style(square(16), style.Shrink(0), style.TextColor(pal.accent))
+				ui.Text(text).Style(style.FontSize(13), style.LineHeight(1.6), style.TextColor(ink.text), style.Shrink(1), style.MinWidth(0))
+			})
+			if then != nil {
+				settingButton(ink, button, nil, false, false).Style(style.AlignSelf(style.Start)).OnClick(func() {
+					w.open = false
+					then()
+				})
+			}
+		})
+	}
+	if w.cover {
+		tip("侧栏和主界面的封面色背景已默认开启，开启时不再使用所选的主题色。不需要的话，可以在「设置 → 外观 → 材质」里关闭。",
+			"去设置", func() { a.openSettingsAt(settingsAppearance) })
+	}
+	if w.try {
+		tip("液态玻璃更新了：会随背景调整浓淡、边缘折射。菜单、对话框和设置默认还是毛玻璃，想试试可以在「设置 → 外观 → 自定义材质」里改成液态玻璃。",
+			"去设置", func() { a.openSettingsAt(settingsAppearance) })
+		by(func() bool { return a.pl.Current() != nil }, func(playing bool) {
+			var analysis func()
+			if playing {
+				analysis = func() { a.nowPlaying, a.npPane = true, paneAnalysis }
+			}
+			tip("播放页新增「分析」：打开播放页，点上方的「分析」，可以看立体声频谱、频谱瀑布、响度、速度（BPM）等。", "打开分析页", analysis)
+		})
+	}
 }
 
 // callForSources asks, on the board and in 关于, for help with sources.

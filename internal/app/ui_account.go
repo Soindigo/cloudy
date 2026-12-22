@@ -462,7 +462,7 @@ func (a *app) accountRow() {
 // and name, and that it opens a menu.
 func (a *app) accountRowContent(prof *music.Account) {
 	p := pal
-	a.accountSlot(func() { a.loginAvatar(func() string { return prof.ImageURL }, 26, p.press) })
+	a.accountSlot(func() { a.avatar(func() string { return prof.ImageURL }, 26, p.press) })
 	ui.Text(prof.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 	by(func() listID { return sliceID(a.vip) }, func(listID) {
 		if len(a.vip) > 0 {
@@ -685,10 +685,3 @@ func cookieSignIn(text string) (*music.Account, error) {
 	return m.ImportCookie(ctx, text)
 }
 
-// loginAvatar bridges the old avatar signature until the comments port lands.
-func (a *app) loginAvatar(url func() string, size float32, empty s.Color) ui.Element {
-	box := ui.Box().Style(square(size), s.Radius(size/2), s.Shrink(0))
-	pic := a.picture(coverOf{url: url, px: just(max(114, int(size*3)))})
-	in := nArtIn(func() bool { return pic.Get() != nil })
-	return box.Style(s.When(func() bool { return in.Get() < 1 }, s.Background(empty))).Children(func() { artImage(pic.Get, size/2, in) })
-}

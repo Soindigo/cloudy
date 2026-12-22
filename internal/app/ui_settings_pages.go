@@ -93,7 +93,7 @@ func settingSwitch(on any, then ...func()) ui.Element {
 	sw.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := p.Theme()
 		off := style.RGBA(120, 120, 128, pick2(t.Dark, float32(.42), .3))
-		p.Fill(r, off.Mix(t.Accent, clamp01(pos.Get())), 13)
+		p.Fill(r, off.Mix(t.AccentPressed, clamp01(pos.Get())), 13)
 		knob := switchKnob(r, 2, pos.Get(), switchStretch*max(0, held.Get()))
 		p.Shadow(knob, knob.H/2, 0, 1.5, 4, 0, style.RGBA(0, 0, 0, .28))
 		p.Fill(knob, white, knob.H/2)

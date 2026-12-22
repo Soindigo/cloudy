@@ -96,7 +96,37 @@ type accentPick struct {
 // accentDialog picks a color of the listener's own: a color well as AppKit's,
 // whose color the app takes at once, and keeps when the well closes.
 func (a *app) accentDialog() {
-	panicStub()
+	d := &a.settingsView.accentDraft
+	// Kept as the well closes, however it closed.
+	follow(func() bool { return d.open }, func(open, _ bool) {
+		if !open && d.dirty {
+			d.dirty = false
+			a.settings.save()
+		}
+	})
+	a.dialog("accent", 0.35, &d.open, func(panel ui.Element) {
+		a.pane(panel, 20, false)
+		panel.Style(s.Width(312), s.Padding(20), s.Gap(14), s.TextColor(pal.text))
+		color := ui.NewSignal(d.color)
+		ui.Watch(color.Get, func(is, _ s.Color) {
+			is.A = 255
+			if is == d.color {
+				return
+			}
+			d.color = is
+			a.settings.Accent, a.settings.AccentCover = hexOf(is), false
+			d.dirty = true
+			a.redraw()
+		})
+		panel.Children(func() {
+			ui.Text("自定义主题色").Style(s.FontSize(17), s.FontWeight(700))
+			ui.ColorPicker(color)
+			ui.Text("浅色和深色各自取合适的深浅，不会照搬这个颜色。").Style(s.FontSize(11.5), s.TextColor(pal.muted), s.LineHeight(1.4))
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				pillButton(nil, "完成", pal.accent, pal.onAccent).OnClick(func() { d.open = false })
+			})
+		})
+	})
 }
 
 // oklchOf returns the lightness, from 0 to 1, chroma and hue of c, in

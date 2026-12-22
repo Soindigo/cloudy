@@ -261,7 +261,7 @@ func (a *app) settingsNavItems(ink paneInk) {
 				name, sub := "未登录", "登录"+accountSourceName()+"账号"
 				if a.profile != nil {
 					name, sub = a.profile.Name, accountSourceName()+"账号"
-					a.settingsAvatar(func() string {
+					a.avatar(func() string {
 						if a.profile == nil {
 							return ""
 						}
@@ -1276,11 +1276,6 @@ func (a *app) qualityFor(source string) string {
 		return ""
 	}
 	return qs[len(qs)/2].ID
-}
-
-// settingsAvatar bridges the old comments signature until that page lands.
-func (a *app) settingsAvatar(url func() string, size float32, empty style.Color) ui.Element {
-	return a.coverBox(coverOf{url: url, px: just(96)}, size, size/2).Style(style.Background(empty))
 }
 
 // The two callers in ui_plugins and channel still use their old signatures.

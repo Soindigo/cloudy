@@ -20,6 +20,7 @@ const sidebarWidth = 232
 // A dressing is what the theme of the window is made of.
 type dressing struct {
 	light, dark palette
+	quiet       s.Color
 	font        string
 }
 
@@ -31,13 +32,17 @@ func (a *app) dress() {
 	a.settings.opaque = a.sysOpaque && !a.settings.IgnoreSystemTransparency
 	a.motion = a.motionLevel()
 	a.followCover()
-	d := dressing{light: a.paletteOf(false), dark: a.paletteOf(true), font: a.fontFamily()}
+	d := dressing{light: a.paletteOf(false), dark: a.paletteOf(true), quiet: a.quietAccent(), font: a.fontFamily()}
 	c := a.wc
 	if d != a.dressed {
 		a.dressed = d
 		theme := func(t *ui.Theme, p palette) *ui.Theme {
 			t = p.themed(t)
 			t.Font = d.font
+			// The settings' switches: the app has no other use for it.
+			if t.AccentPressed = p.accent; d.quiet != (s.Color{}) {
+				t.AccentPressed = d.quiet
+			}
 			return t
 		}
 		c.SetThemes(theme(ui.LightTheme(), d.light), theme(ui.DarkTheme(), d.dark))
@@ -67,12 +72,13 @@ func (a *app) paletteOf(dark bool) palette {
 }
 
 // quietAccent is the color of the settings' switches: that of what plays, a
-// little quieter, not to outshine the rest of the pane.
+// little quieter, not to outshine the rest of the pane; the zero color where
+// that has none, for the app's own accent.
 func (a *app) quietAccent() s.Color {
 	if accent, ok := a.coverAccent(); ok {
 		return accent.Mix(s.RGB(128, 128, 128), 0.22)
 	}
-	return a.pal.accent
+	return s.Color{}
 }
 
 // view is the main window. It runs once: what it shows follows the app's

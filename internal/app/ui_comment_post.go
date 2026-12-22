@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -36,11 +37,9 @@ var (
 // commentLimit is how long a comment NetEase takes, in characters.
 const commentLimit = 140
 
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // commentDraft is the comment being written, in the thread it is kept with.
 type commentDraft struct {
 	text    string
-	box     ui.Element
 	sending bool
 	// armed is the comment of the listener's a first click on 删除 asked
 	// about, until when a second deletes it.
@@ -56,7 +55,61 @@ func commentable(tr *music.Track) bool {
 // commentComposer is the field to write a comment in, over the comments,
 // with its button to send it. Signed out, it asks the listener to sign in.
 func (a *app) commentComposer(cs *commentState) {
-	panicStub()
+	ink := a.cmInk()
+	d := &cs.draft
+	when(func() bool { return cs.source == accountSource() }, func() {
+		ui.Row().Style(s.Margin(4, 8, 6, 12), s.Padding(4, 4, 4, 16), s.Gap(8), s.Radius(999), s.Align(s.Center), s.Shrink(0),
+			s.Background(ink.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(ink.Alpha(0.1))).Children(func() {
+			by(func() bool { return a.profile == nil }, func(out bool) {
+				if out {
+					ui.ButtonBase().Label("登录后发表评论").FocusRing(false).Style(s.Grow(1), s.Height(32), s.Align(s.Center)).Children(func() {
+						ui.Text(now(func() string { return "登录后发表评论，评论会同步到" + sourceName(cs.source) })).
+							Style(s.FontSize(13), s.TextColor(ink.Alpha(0.5)))
+					}).OnClick(a.openLogin)
+					return
+				}
+				n := now(func() int { return utf8.RuneCountInString(d.text) })
+				ready := now(func() bool { return n() > 0 && n() <= commentLimit && !d.sending })
+				send := func() {
+					if ready() {
+						a.sendComment(cs)
+					}
+				}
+				in := ui.TextInputBase(a.typed(func() *string { return &d.text })).
+					Placeholder("说点什么，评论会同步到" + sourceName(cs.source))
+				in.OnSubmit(send)
+				in.Label("发表评论").Style(s.Grow(1), s.MinWidth(0), s.FontSize(13.5), s.TextColor(ink))
+				ui.Show(func() bool { return n() > 0 }, func() {
+					ui.Text(func() string { return fmt.Sprintf("%d/%d", n(), commentLimit) }).Style(s.FontSize(11), s.FontFeatures("tnum"),
+						s.TextColor(func() s.Color {
+							if n() > commentLimit {
+								return pal.accent
+							}
+							return ink.Alpha(0.4)
+						}))
+				})
+				ui.ButtonBase().Label("发送").FocusRing(false).Style(s.Height(32), s.PaddingX(16), s.Radius(999), s.Align(s.Center),
+					s.Background(func() s.Color {
+						if ready() {
+							return pal.accent
+						}
+						return ink.Alpha(0.1)
+					}), turnColors).Children(func() {
+					ui.Text(now(func() string {
+						if d.sending {
+							return "发送中…"
+						}
+						return "发送"
+					})).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(func() s.Color {
+						if ready() {
+							return white // on the accent
+						}
+						return ink.Alpha(0.55)
+					}))
+				}).OnClick(send)
+			})
+		})
+	})
 }
 
 // sendComment posts the draft, and puts it first among the latest once
@@ -98,7 +151,9 @@ func (a *app) sendComment(cs *commentState) {
 			cs.total++
 			// It shows first of the latest, which come to it.
 			cs.showNewest(true)
-			cs.scrollNew.ScrollTo(0, 0, motionPage)
+			if cs.scrollNew != nil {
+				cs.scrollNew.ScrollTo(0, 0, motionPage)
+			}
 		})
 	}()
 }
@@ -114,7 +169,34 @@ func commentFailure(err error) string {
 // commentDelete is the button on a comment of the listener's own that
 // deletes it: a first click asks, a second within a few seconds deletes.
 func (a *app) commentDelete(cs *commentState, cm *music.Comment) {
-	panicStub()
+	ink := a.cmInk()
+	id, author := cm.ID, cm.AuthorID
+	d := &cs.draft
+	when(func() bool {
+		return a.profile != nil && cs.source == accountSource() && author == a.profile.ID && id != ""
+	}, func() {
+		asked := func() bool { return d.armed == id && time.Now().Before(d.armedTill) }
+		tick := ticking(func() time.Duration { return time.Until(d.armedTill) }, asked)
+		armed := now(func() bool { tick(); return asked() })
+		label := func() string {
+			if armed() {
+				return "确认删除"
+			}
+			return "删除"
+		}
+		ui.ButtonBase().Label(func() string { return label() + "评论" }).FocusRing(false).Style(s.Padding(3, 6), s.Margin(-3, 0), s.Radius(999),
+			s.TextColor(ink.Alpha(0.42)), s.Hover(s.TextColor(ink.Alpha(0.8))),
+			s.When(armed, s.TextColor(pal.accent), s.Hover(s.TextColor(pal.accent)))).Children(func() {
+			ui.Text(label).Style(s.FontSize(12))
+		}).OnClick(func() {
+			if asked() {
+				d.armed = ""
+				a.removeComment(cs, id)
+			} else {
+				d.armed, d.armedTill = id, time.Now().Add(4*time.Second)
+			}
+		})
+	})
 }
 
 // removeComment deletes the listener's comment id, from the list at once,
