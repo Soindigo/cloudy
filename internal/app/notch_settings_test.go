@@ -17,7 +17,10 @@ func TestNotchSettingsTurnItOff(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.settingsView.tab = settingsSystem
-	tt := ui.NewTester(a.settingsBody, 640, 3000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 640, 3000)
 	tt.Frame()
 	if tt.HasText("显示刘海播放器") {
 		t.Fatal("notch rows without a notch player")
@@ -123,6 +126,6 @@ func clickSwitch(tt *ui.Tester, label string) error {
 	if !ok {
 		return fmt.Errorf("no row %q", label)
 	}
-	tt.ClickAt(570, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: 570, Y: r.Y + r.H/2})
 	return nil
 }
