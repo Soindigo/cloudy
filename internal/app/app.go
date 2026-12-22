@@ -426,8 +426,8 @@ func (a *app) redraw() {
 	if a.trayPopup != nil {
 		a.trayLive.changed()
 	}
+	a.live.changed()
 	if a.win != nil {
-		a.live.changed()
 		a.settle()
 	}
 	if a.notch != nil {
