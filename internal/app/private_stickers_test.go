@@ -314,6 +314,7 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	}
 	a.dm.stickers.scroll.ScrollTo(a.dm.stickers.scroll.X(), 36)
 	a.redraw()
+	tt.Frame() // the grid takes the offset as it is laid out
 	answerPage("tail", music.StickerPage{Cursor: "old-next"})
 	tt.Frame()
 	if cached := a.dm.stickers.pages[sticker.Group]; len(cached.Items) != 22 || cached.Cursor != "old-next" {
