@@ -249,12 +249,24 @@ func TestPreviewPinsScrolledPast(t *testing.T) {
 	a := newTestApp()
 	v := &a.settingsView
 	v.tab = settingsNowPlaying
+	v.scroll[settingsNowPlaying] = *ui.NewScrollState()
+	page := &v.scroll[settingsNowPlaying]
+	tt := ui.NewTester(func() {
+		ui.ScrollView().TrackScroll(page).Style(style.Height(100)).Children(func() {
+			ui.Box().Style(style.Height(1000), style.Shrink(0))
+		})
+	}, 200, 100)
+	scrollTo := func(y float32) {
+		page.ScrollTo(0, y)
+		tt.Frame()
+		tt.Frame()
+	}
 	a.placePreview(ui.Rect{Y: 120})
-	v.scroll[settingsNowPlaying].Y = 80
+	scrollTo(80)
 	if a.previewPinned() {
 		t.Errorf("pinned before it is reached")
 	}
-	v.scroll[settingsNowPlaying].Y = 240
+	scrollTo(240)
 	if !a.previewPinned() {
 		t.Errorf("not pinned scrolled past")
 	}

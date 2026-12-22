@@ -196,28 +196,23 @@ func TestBeatsLetDropsFall(t *testing.T) {
 		}
 		return n
 	}
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	step(30)
+	step(0.2, 30)
 	if fallen() != 0 {
 		t.Fatalf("%d drops in a steady second", fallen())
 	}
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	step(3)
+	step(0.7, 3)
 	if fallen() != 1 {
 		t.Fatalf("%d drops on a beat", fallen())
 	}
 	if d := b.drops[0]; d.hard < 0.6 || d.y < 0 || d.y > 1 || d.x < 0.06 || d.x > 0.94 {
 		t.Errorf("drop %+v", d)
 	}
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	step(20)
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	step(3)
+	step(0.2, 20)
+	step(0.75, 3)
 	if fallen() != 2 {
 		t.Fatalf("%d drops after a second beat", fallen())
 	}
-	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	step(90)
+	step(0.75, 90)
 	if fallen() != 3 {
 		t.Fatalf("%d drops: none fell of itself in still water", fallen())
 	}

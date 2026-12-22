@@ -19,7 +19,7 @@ func newTestApp() *app {
 		playlists: map[music.Ref]*music.Playlist{}, loadingPl: map[music.Ref]bool{}, plErr: map[music.Ref]string{},
 		artists: map[music.Ref]*artistData{}, albums: map[music.Ref]*albumData{}, users: map[music.Ref]*userData{},
 		podcasts: map[music.Ref]*podcastData{}, podcastTab: &podcastTab{}, searches: map[route]*searchData{},
-		lyricAt: -1, queueAt: -1, splashed: true,
+		queueAt: -1, splashed: true,
 		pageScroll: ui.NewScrollState(), navScroll: ui.NewScrollState(),
 		// The F11 bubble showed long ago, not to count in what tests see.
 		fullHintAt: time.Unix(1, 0),
