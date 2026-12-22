@@ -255,7 +255,7 @@ func (a *app) settingsNavItems(ink paneInk) {
 				button.Style(style.Margin(12, 0, 0, 0))
 			}
 		}
-		button.Style(style.When(func() bool { return !selected.Get() }, style.Hover(style.Background(ink.hover.Alpha(.6)))), style.When(selected, style.Background(ink.press)), style.TextColor(ink.text))
+		button.Style(style.When(func() bool { return !selected() }, style.Hover(style.Background(ink.hover.Alpha(.6)))), style.When(selected, style.Background(ink.press)), style.TextColor(ink.text))
 		button.Children(func() {
 			if account {
 				name, sub := "未登录", "登录"+accountSourceName()+"账号"
@@ -986,7 +986,7 @@ func (a *app) themeRows(k *settingsKit) {
 			return [4]string{fmt.Sprint(a.pal.dark, s.AccentCover), s.Accent, a.sysAccent, func() string { _, _, url := a.sampleSong(); return url }()}
 		}, func([4]string) {
 			dark := a.pal.dark
-			base := paletteFor(ui.Current().Theme())
+			base := paletteFor(ui.Untrack(ui.Current().Theme))
 			cover := s.AccentCover
 			ui.Row().Style(style.Wrap(true)).Style(style.Gap(2)).Style(style.Justify(style.End)).Style(style.Align(style.Center)).Children(func() {
 				for _, ac := range accentColors {

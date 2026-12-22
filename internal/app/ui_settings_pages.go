@@ -526,7 +526,7 @@ func (a *app) settingsAppearancePage(k *settingsKit) {
 		})
 		// Only where the desktop asks for less motion, or it was turned on:
 		// elsewhere it changes nothing (PR #28).
-		if s.IgnoreSystemMotion || ui.Current().Preferences().ReduceMotion || k.searching {
+		if s.IgnoreSystemMotion || ui.Untrack(ui.Current().Preferences).ReduceMotion || k.searching {
 			k.row("无视系统动效设置", onSystem("", "关闭了动画效果时，仍按上面的设置播放动画"), func() {
 				k.toggle("ignore-system-motion", "无视系统动效设置", &s.IgnoreSystemMotion, false, nil)
 			})
@@ -640,9 +640,9 @@ func (a *app) nowPlayingPreview(pinned bool) {
 	s := &a.settings
 	pv := &a.settingsView.preview
 	by(func() previewBackdrop {
-		return previewBackdrop{style: s.FogStyle, tint: s.tintOf(s.FogStyle, a.thumbTint()), fog: s.Fog, moving: !ui.Current().Preferences().ReduceMotion, tune: s.latentTune()}
+		return previewBackdrop{style: s.FogStyle, tint: s.tintOf(s.FogStyle, a.thumbTint()), fog: s.Fog, moving: !ui.Untrack(ui.Current().Preferences).ReduceMotion, tune: s.latentTune()}
 	}, func(previewBackdrop) {
-		still := ui.Current().Preferences().ReduceMotion
+		still := ui.Untrack(ui.Current().Preferences).ReduceMotion
 		cover := a.thumbTint()
 		id := s.FogStyle
 		scene := backdropSceneOf(id)
