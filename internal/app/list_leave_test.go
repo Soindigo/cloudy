@@ -80,8 +80,8 @@ func TestQueueRowLeaves(t *testing.T) {
 	if n := len(a.pl.Queue()); n != 5 {
 		t.Fatalf("%d songs left, want 5", n)
 	}
-	if !tt.HasText("第 3 首") {
-		t.Fatal("its row does not leave")
+	if g, ok := tt.Find("第 3 首"); !ok || abs(g.Y-r.Y) > 4 {
+		t.Fatalf("its row does not leave from where it was, %v: %v (%v)", r.Y, g.Y, ok)
 	}
 	next, _ := tt.Find("第 4 首")
 	if next.Y <= r.Y+1 {
@@ -154,8 +154,8 @@ func TestPlaylistSongLeaves(t *testing.T) {
 	next, _ := tt.Find("歌 1")
 	a.removeFrom(neteaseRef(10), &pl.Tracks[1])
 	tt.Frame()
-	if !tt.HasText("宝船") {
-		t.Fatal("its row does not leave")
+	if g, ok := tt.Find("宝船"); !ok || abs(g.Y-was.Y) > 4 {
+		t.Fatalf("its row does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
 	}
 	if now, _ := tt.Find("歌 1"); now.Y <= was.Y+1 {
 		t.Errorf("the next song is at %v at once; it was at %v, the one gone at %v", now.Y, next.Y, was.Y)
@@ -240,13 +240,14 @@ func TestDeletedCommentLeaves(t *testing.T) {
 	was, _ := tt.Find("我的")
 	tt.Click("删除评论")
 	tt.Frame()
+	was, _ = tt.Find("我的") // as it is asked about
 	if err := tt.Click("确认删除评论"); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, asked, "the delete")
 	tt.Frame()
-	if !tt.HasText("我的") {
-		t.Fatal("the comment does not leave")
+	if g, ok := tt.Find("我的"); !ok || abs(g.Y-was.Y) > 4 {
+		t.Fatalf("the comment does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
 	}
 	for range 10 {
 		tt.Advance(40 * time.Millisecond)

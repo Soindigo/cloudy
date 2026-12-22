@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -44,7 +45,9 @@ func TestGrowPane(t *testing.T) {
 			a.liveHere()
 			a.growing("t", func() bool { return on }, growOpen, func(g *grown) {
 				ui.Overlay(func() {
-					shape = a.growPane(g, growSpec{full: func() ui.Rect { return full }, radius: 20}, func(ui.Element) {})
+					shape = a.growPane(g, growSpec{full: func() ui.Rect { return full }, radius: 20}, func(body ui.Element) {
+						ui.Box().Style(style.Width(style.Fill), style.Height(full.H), style.Shrink(0), style.Background(style.RGB(255, 0, 0)))
+					})
 				})
 			})
 		}, 1200, 800)
@@ -61,6 +64,17 @@ func TestGrowPane(t *testing.T) {
 	tt.Advance(time.Second)
 	if r := shape.Bounds(); abs(r.X-full.X) > 1 || abs(r.W-full.W) > 1 || abs(r.H-full.H) > 1 {
 		t.Errorf("open it is %v, not at %v", r, full)
+	}
+	// Open, its corners are rounded by 20: 5 in from the corner is outside
+	// them, 10 in is inside.
+	img := tt.Image()
+	red := func(in float32) bool {
+		k := float32(img.Bounds().Dx()) / 1200
+		p := img.RGBAAt(int((full.X+in)*k), int((full.Y+in)*k))
+		return p.R > 220 && p.G < 40
+	}
+	if red(5) || !red(10) {
+		t.Errorf("open, its corners are not rounded by 20: %v at 5 in, %v at 10", red(5), red(10))
 	}
 	_, shape = open(motionFull, ui.Rect{})
 	if r := shape.Bounds(); abs(r.W-full.W*0.86) > 3 || abs(r.X+r.W/2-(full.X+full.W/2)) > 2 {
@@ -371,7 +385,7 @@ func TestSettingsRowOpensAsAWhole(t *testing.T) {
 
 // A highlight rises into a lens as it goes to another option, and is down
 // again once there: no lens over a highlight at rest.
-func TestSelectLensLandsWithTheHighlight(t *testing.T) {
+func TestLensLandsWithTheHighlight(t *testing.T) {
 	var target *ui.Signal[float32]
 	var lift func() float32
 	tt := ui.NewTester(func() {
@@ -394,6 +408,41 @@ func TestSelectLensLandsWithTheHighlight(t *testing.T) {
 	tt.Advance(time.Second)
 	if lift() > 0.01 {
 		t.Error("landed, the highlight is still a lens")
+	}
+}
+
+// In the select itself, the highlight landed on another option is no lens:
+// the row under it shows as before. Held there, it rises into one, larger
+// than its row, which shows over the row under.
+func TestSelectLensLandsWithTheHighlight(t *testing.T) {
+	chosen := "标准"
+	_, tt := selectApp(&chosen, style.Padding(10))
+	tt.Frame()
+	if err := tt.Click("音质"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	row, _ := tt.Find("较高")
+	// under is the top of the row below, past where a highlight reaches.
+	under := func() (out []byte) {
+		img := tt.Image()
+		k := float32(img.Bounds().Dx()) / 400
+		for y := int((row.Y + row.H + 2) * k); y < int((row.Y+row.H+4)*k); y++ {
+			p := img.RGBAAt(int((row.X+row.W/2)*k), y)
+			out = append(out, p.R, p.G, p.B)
+		}
+		return out
+	}
+	rest := under()
+	tt.MoveTo(row.Center())
+	settle(tt)
+	if !bytes.Equal(under(), rest) {
+		t.Error("landed, the highlight is still a lens")
+	}
+	tt.Press(row.Center(), 0)
+	settle(tt)
+	if bytes.Equal(under(), rest) {
+		t.Error("held, the highlight is no lens")
 	}
 }
 
