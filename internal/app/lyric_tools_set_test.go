@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -31,7 +31,7 @@ func TestLyricToolsFollowTheLyrics(t *testing.T) {
 			a.pl.Cue([]music.Track{tr})
 			a.pl.SetLyrics(tc.lines)
 			var got lyricToolSet
-			tt := ui.NewTester(func(c *ui.Context) { got = a.lyricsPane(c, &tr, 600) }, 600, 600)
+			tt := ui.NewTester(func() { got = a.lyricsPane(&tr, 600) }, 600, 600)
 			settle(tt)
 			if got != tc.want {
 				t.Fatalf("tools %v, want %v", got, tc.want)
@@ -49,8 +49,8 @@ func TestLyricToolsOfPlainLyrics(t *testing.T) {
 		set  lyricToolSet
 		time bool
 	}{{lyricToolsPlain, false}, {lyricToolsAll, true}} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.lyricTools(c, neteaseRef(1), ui.Rect{X: 20, Y: 60, W: 430, H: 32}, tc.set)
+		tt := ui.NewTester(func() {
+			a.lyricTools(neteaseRef(1), ui.Rect{X: 20, Y: 60, W: 430, H: 32}, tc.set)
 		}, 470, 160)
 		tt.Frame()
 		if _, ok := tt.Find("歌词字号增大"); !ok {

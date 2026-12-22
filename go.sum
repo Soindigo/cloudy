@@ -41,6 +41,8 @@ github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 h1:h8O1byDZ1uk6RUXMhj1
 github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985/go.mod h1:uiPmbdUbdt1NkGApKl7htQjZ8S7XaGUAVulJUJ9v6q4=
 github.com/nya-owo/mygo v0.7.5-0.20261222103357-efb86922977e h1:gyowZUXec6sMNVTSO1qOGcIgoLrRO0sMwl9URL4JlS4=
 github.com/nya-owo/mygo v0.7.5-0.20261222103357-efb86922977e/go.mod h1:Ix43RZN0SpQ1RvK34nomLe0t/cbZ68/qaPB0TQ0tirA=
+github.com/nya-owo/mygo v0.7.5-0.20261222120510-c909d9a40cbc h1:Vfq2n3ntd0oX3Ey6kaF+vfUxhQgqzMYtPF0t9ZaViiQ=
+github.com/nya-owo/mygo v0.7.5-0.20261222120510-c909d9a40cbc/go.mod h1:Ix43RZN0SpQ1RvK34nomLe0t/cbZ68/qaPB0TQ0tirA=
 github.com/pion/opus v0.1.0 h1:GgK/a3DNDrffKjUFsK39rZKqfv7bQ2S2eqRKt0BnqAE=
 github.com/pion/opus v0.1.0/go.mod h1:t5Xog2n682JnawoykACE6nKVmupFvmJvkpM7x6bTv6g=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=

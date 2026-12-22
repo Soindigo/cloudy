@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 )
@@ -24,18 +25,19 @@ func TestLyricGlowNotCutByThePane(t *testing.T) {
 		a := &app{settings: settings{GlowLevel: 1}, glowColor: white, sweepPosFixed: 2500 * time.Millisecond}
 		st := linesStyle{size: 75, weight: 800, lineHeight: 1.25}
 		var at ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(20, 24, 60))
-			ui.Column(c).Absolute().Left(100).Top(60).Width(500).Height(250).Children(func() {
-				scroll := ui.Scroll(c.Key("lyrics")).Grow(1)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(20, 24, 60)))
+			ui.Column().Style(style.Position(style.Absolute), style.Left(100), style.Top(60), style.Width(500), style.Height(250)).Children(func() {
+				scroll := ui.ScrollView().Key("lyrics").Style(style.Grow(1))
 				if room {
 					keepGlowRoom(scroll, &st, 0)
 				}
 				scroll.Children(func() {
-					row := ui.ButtonBase(c.Key("line")).Column().AlignItems(ui.Start).Padding(10, 12)
+					row := ui.ButtonBase().Key("line").Style(style.Direction(style.Vertical), style.Align(style.Start), style.Padding(10, 12))
 					at = row.LayoutBounds()
 					row.Children(func() {
-						ui.Box(c).Width(320).Height(94).Children(func() { a.lineGlow(c, line, st) })
+						ui.Box().Style(style.Width(320), style.Height(94)).Children(func() { a.lineGlow(line, st) })
 					})
 				})
 			})
@@ -53,11 +55,13 @@ func TestLyricGlowNotCutByThePane(t *testing.T) {
 	}
 	// Across the line's left edge, where the pane began, and its top.
 	x, y := int(at.X), int(at.Y+at.H/2)
-	if s := step(image.Pt(x-1, y), image.Pt(x, y)); s > 2 {
+	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	if s := step(image.Pt(x, y)); s > 2 {
 		t.Errorf("the glow steps by %d across the pane's left edge", s)
 	}
 	x, y = int(at.X+60), int(at.Y)
-	if s := step(image.Pt(x, y-1), image.Pt(x, y)); s > 2 {
+	// TODO(mygo 1.0): step reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	if s := step(image.Pt(x, y)); s > 2 {
 		t.Errorf("the glow steps by %d across the pane's top", s)
 	}
 }

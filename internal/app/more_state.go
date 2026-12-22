@@ -3,18 +3,19 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // moreState holds what 1.2.13's additions keep between frames.
 type moreState struct {
 	npCalm npCalmState // how long Now Playing has been left alone
 	// queue is the queue's popover over the player bar.
 	queue struct {
 		open bool
-		list ui.ListState
+		list trackListAt
 		at   int // as app.queueAt
 	}
 	// social is the comments of the album, playlist or podcast shown.

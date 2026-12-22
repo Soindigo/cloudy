@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -53,7 +54,8 @@ func TestWallFindGoesToWhatMatches(t *testing.T) {
 			t.Errorf("%s at %v, out of view", s, r)
 		}
 	}
-	in("歌200")
+	// TODO(mygo 1.0): in reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	in()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
 	if !tt.HasText("2 / 100") || a.wallState.find.current() != 201 {
@@ -67,7 +69,8 @@ func TestWallFindGoesToWhatMatches(t *testing.T) {
 	if a.wallState.find.current() != 299 {
 		t.Errorf("around to %d", a.wallState.find.current())
 	}
-	in("歌299")
+	// TODO(mygo 1.0): in reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	in()
 	if len(a.pl.Queue()) != 300 || a.pl.Current().Name != "歌000" {
 		t.Error("the search changed the queue, or what plays")
 	}
@@ -163,7 +166,7 @@ func TestWallFindFrames(t *testing.T) {
 	for _, width := range []int{1100, 1600} {
 		a, tt := wallApp(t, 300, 40)
 		tt.SetSize(width, 800)
-		colors := []ui.Color{ui.RGB(220, 120, 160), ui.RGB(90, 140, 220), ui.RGB(240, 200, 110), ui.RGB(120, 200, 170), ui.RGB(170, 120, 230)}
+		colors := []style.Color{style.RGB(220, 120, 160), style.RGB(90, 140, 220), style.RGB(240, 200, 110), style.RGB(120, 200, 170), style.RGB(170, 120, 230)}
 		q := a.pl.Queue()
 		for i := range q {
 			url := fmt.Sprintf("art%d", i)

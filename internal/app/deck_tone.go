@@ -4,7 +4,8 @@ import (
 	"image"
 	"math"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The home page's calendar takes its ground from the page around it, not
@@ -21,7 +22,7 @@ import (
 // app can tell it: the window's color, with the listener's picture, or the
 // cover playing, as they are painted over it near the top of the page. Under
 // the clear glass the desktop shows through, which the app does not see.
-func (a *app) pageTone() ui.Color {
+func (a *app) pageTone() s.Color {
 	base := a.pal.bg
 	switch {
 	case a.pageImageOn():
@@ -61,7 +62,7 @@ func (a *app) pageTone() ui.Color {
 // way to the cover's, and its chroma, held low: lighter than a dark page,
 // darker than a light one. A page with no hue of its own (white, black,
 // gray) lends none: the shades take the cover's, faintly.
-func deckColors(art *artwork, tone ui.Color) (deep, rich, glow ui.Color) {
+func deckColors(art *artwork, tone s.Color) (deep, rich, glow s.Color) {
 	cc, ch := 0.0, 0.0
 	if art != nil && !art.failed {
 		_, cc, ch = oklchOf(art.tint)
@@ -83,9 +84,9 @@ func deckColors(art *artwork, tone ui.Color) (deep, rich, glow ui.Color) {
 		}
 		h, c = mixHue(bh, ch, turn), min(max(bc*0.6+0.035, 0.035), 0.1)
 	}
-	deep = ui.Oklch(float32(l), float32(c), float32(h))
-	rich = ui.Oklch(float32(l+0.1), float32(c*1.15), float32(math.Mod(h+8, 360)))
-	glow = ui.Oklch(0.78, float32(min(cc*1.1, 0.16)), float32(ch))
+	deep = s.Oklch(float32(l), float32(c), float32(h))
+	rich = s.Oklch(float32(l+0.1), float32(c*1.15), float32(math.Mod(h+8, 360)))
+	glow = s.Oklch(0.78, float32(min(cc*1.1, 0.16)), float32(ch))
 	return deep, rich, glow
 }
 
@@ -101,10 +102,10 @@ func mixHue(a, b, t float64) float64 {
 
 // meanColor is img's color on the whole, as clear as it is on the whole:
 // the mean of a grid of its pixels, which are premultiplied.
-func meanColor(img image.Image) ui.Color {
+func meanColor(img image.Image) s.Color {
 	b := img.Bounds()
 	if b.Empty() {
-		return ui.Transparent
+		return s.Transparent
 	}
 	var r, g, bl, al, n uint64
 	for y := range 32 {
@@ -114,10 +115,10 @@ func meanColor(img image.Image) ui.Color {
 		}
 	}
 	if al == 0 {
-		return ui.Transparent
+		return s.Transparent
 	}
 	un := func(v uint64) uint8 { return uint8(min(255, v*255/al)) }
-	return ui.RGBA(un(r), un(g), un(bl), float32(al)/float32(0xffff*n))
+	return s.RGBA(un(r), un(g), un(bl), float32(al)/float32(0xffff*n))
 }
 
 // The calendar at rest and spread (deckSpread 0 to 1): how far each page
@@ -138,26 +139,11 @@ const (
 // fanned down for it: as far in full motion, springing open as a pane a
 // hover opens does; in lite motion they stay fanned, as far as the strip's
 // words need, and only the colors fade; at once with motion off.
-func (a *app) deckSpread(c *ui.Context, deck ui.Element) (spread, fan float32) {
-	d := &a.deck
-	open := deck.Hovered() || d.pulling || d.flipping || d.targeting || d.editing || d.nudging || d.stripHover
-	to := b2f(open)
-	switch a.motionLevel(c) {
-	case motionOff:
-		spread = deck.Jump("spread", to)
-		fan = spread
-	case motionLite:
-		spread, fan = deck.AnimateTo("spread", to, motionFade), 1
-	default:
-		anim := growQuick
-		if !open {
-			anim = growClose
-		}
-		spread = deck.AnimateTo("spread", to, anim)
-		fan = spread
-	}
-	d.spread = clamp01(spread)
-	return d.spread, max(fan, 0)
+func (a *app) deckSpread(deck ui.Element) (spread, fan float32) {
+	panicStub()
+	var r0 float32
+	var r1 float32
+	return r0, r1
 }
 
 // deckPaperAt is how much of the page's color lies over a page depth pages
@@ -174,16 +160,15 @@ func deckPaperAt(depth, spread float32) float32 {
 // deckCardShadow gives a page of the calendar its shadow, lifted as far as
 // lift by the pointer over it: faint at rest, full as the calendar spreads.
 func (a *app) deckCardShadow(card ui.Element, lift float32) {
-	k := max(a.deck.spread, lift)
-	shade := a.pal.cardShade
-	card.Shadow(0, lerp(3, 14+8*lift, k), lerp(10, 34+12*lift, k), lerp(-4, -14, k), shade.Alpha(lerp(0.45, 1, k)))
+	panicStub()
 }
 
 // deckPaper lays the page's color over a page under the front one, alpha
 // of it, so that it shows as an edge of paper in the page's own color.
-func deckPaper(c *ui.Context, tone ui.Color, alpha float32) {
+func deckPaper(tone s.Color, alpha float32) {
 	if alpha <= 0.003 {
 		return
 	}
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(dailyRadius).PassThrough().Background(tone.Alpha(min(alpha, 0.95)))
+	// TODO(mygo 1.0): .Background(tone.Alpha(min(alpha, 0.95))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(dailyRadius), s.Background(tone.Alpha(min(alpha, 0.95)))).PassThrough(true)
 }

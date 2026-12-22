@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // The notch player, turned on from its greeting, is turned off in the
@@ -80,9 +80,10 @@ func TestNotchSettingsFrames(t *testing.T) {
 			a.notch = &notch{a: a}
 			a.settingsView.open = true
 			a.settingsView.tab = settingsSystem
-			view := func(c *ui.Context) {
+			view := func() {
+				c := ui.Current()
 				a.pal = paletteFor(c.Theme())
-				a.settingsPanel(c)
+				a.settingsPanel()
 			}
 			tt := ui.NewTester(view, 900, 1000)
 			tt.SetDark(dark)

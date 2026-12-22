@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -75,10 +75,11 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	settings := newTestApp()
 	settings.settings = a.settings
 	settings.settingsView.open = true
-	st := ui.NewTester(func(c *ui.Context) {
+	st := ui.NewTester(func() {
+		c := ui.Current()
 		settings.pal = paletteFor(c.Theme())
-		settings.motion = settings.motionLevel(c)
-		settings.settingsPanel(c)
+		settings.motion = settings.motionLevel()
+		settings.settingsPanel()
 	}, 1180, 780)
 	st.Frame()
 	st.Advance(time.Second)

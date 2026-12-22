@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -39,7 +39,7 @@ func TestPrivateStickerIdleRepaint(t *testing.T) {
 		})
 	}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1180, 780)
 	tt.Frame()
 	privateShowContents(tt)
 	if err := tt.Click("音源表情"); err != nil {

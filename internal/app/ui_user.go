@@ -2,9 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-
-	"github.com/egoist/mygo/legacy/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -184,85 +181,10 @@ func publicPlaylists(lists []music.Playlist, uid string) []music.Playlist {
 	return out
 }
 
-func (a *app) userPage(c *ui.Context) {
-	p := a.pal
-	r := a.route
-	d := a.users[r.ref]
-	if d == nil {
-		return
-	}
-	if d.user == nil {
-		if d.loading == 0 {
-			a.centered(c, d.err, func() { a.load(r) })
-			return
-		}
-		s := a.pageShimmer(c)
-		a.scrollPage(c, func() {
-			a.playlistHeaderSkeleton(c, s)
-			a.playlistCardsSkeleton(c, s, a.columns(c, 168), 168, false)
-		})
-		return
-	}
-	u := d.user
-	own := a.ownPage(r.ref)
-	a.scrollPage(c, func() {
-		ui.Row(c).Gap(28).AlignItems(ui.End).Children(func() {
-			ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-				a.coverFill(c, u.ImageURL, 600, artistPhotoSize/2)
-			})
-			info := ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8)
-			a.loadedIn(info, 0)
-			info.Children(func() {
-				ui.Text(c, "用户").FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, u.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				ui.Text(c, fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followers))).FontSize(13).TextColor(p.muted)
-				if a.profile != nil && !own && r.ref.Source == accountSource() && accountExtensions().Messages != nil {
-					if b := pillButton(c.Key("private-message"), iconComment, "发私信", p.hover, p.text); b.Clicked() {
-						a.growFrom("private-messages", b, 14)
-						a.messageUser(*u)
-					}
-				}
-				if u.Signature != "" {
-					ui.Text(c, u.Signature).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-				}
-			})
-		})
-		if own {
-			a.minePage(c, d)
-			return
-		}
-		a.section(c, "创建的歌单")
-		switch {
-		case d.loading > 0:
-			a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 168), 168, false)
-		case len(d.playlists) == 0:
-			a.empty(c, "暂无公开歌单")
-		default:
-			ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
-				for i := range d.playlists {
-					a.listCard(c.Key(d.playlists[i].ID), music.Ref{Source: r.ref.Source, ID: d.playlists[i].ID}, &d.playlists[i])
-				}
-			})
-		}
-	})
+func (a *app) userPage() {
+	panicStub()
 }
 
-func (a *app) userTile(c *ui.Context, ref music.Ref, name, image, signature string) {
-	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(name)
-	if row.Hovered() {
-		row.Background(p.hover)
-	}
-	row.Children(func() {
-		a.cover(c, image, 120, 48, 24)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, name).FontSize(14).FontWeight(600).SingleLine()
-			if signature != "" {
-				ui.Text(c, signature).FontSize(12.5).TextColor(p.muted).SingleLine()
-			}
-		})
-	})
-	if row.Clicked() {
-		a.open(route{page: pageUser, ref: ref})
-	}
+func (a *app) userTile(ref music.Ref, name, image, signature string) {
+	panicStub()
 }

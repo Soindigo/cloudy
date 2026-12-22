@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -39,9 +39,9 @@ func TestStageIntensityMenu(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{fixtureSong(7)})
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() { a.stageStyleButton(c) })
-		a.menuOverlay(c)
+	tt := ui.NewTester(func() {
+		ui.Row().Children(func() { a.stageStyleButton() })
+		a.menuOverlay()
 	}, 960, 640)
 	levels := []struct{ label, id string }{{"平静", "calm"}, {"混乱", "chaotic"}, {"标准", ""}}
 	wantChecked := "标准"

@@ -3,12 +3,10 @@ package app
 import (
 	"context"
 	"errors"
-	"math"
 	"sort"
-	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -26,6 +24,7 @@ func newPrivateMessageBackend() music.Messages {
 	return group
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type privateChat struct {
 	user                           music.User
 	messages                       []music.PrivateMessage
@@ -35,7 +34,7 @@ type privateChat struct {
 	admittingHistory               bool
 	before                         int64
 	gen                            int
-	history                        ui.ListState
+	history                        trackListAt
 	historyRows                    []privateHistoryEntry
 	historyCount                   int
 	bottom                         bool
@@ -53,6 +52,8 @@ type privateChat struct {
 	read                           privateReadState
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // privateMessagesState is memory-only and is discarded at every account change.
 type privateMessagesState struct {
 	open, loaded, loading, more bool
@@ -67,7 +68,7 @@ type privateMessagesState struct {
 	play                        *privatePlayRequest
 	contactsIn, messagesIn      privateRowEntrance
 	listScroll                  ui.ScrollState
-	searchBox, composer         ui.Handle
+	searchBox, composer         ui.Element
 	stickers                    privateStickerPicker
 	client                      privateMessageBackend
 	ctx                         context.Context
@@ -347,151 +348,9 @@ func (a *app) updatePrivateHistory(id string, before int64, page music.HistoryPa
 }
 
 func (a *app) applyPrivateHistory(id string, before int64, page music.HistoryPage, incremental bool, after int64, fromAuto bool) bool {
-	chat := a.dm.chats[id]
-	initial := !chat.loaded
-	known := make(map[privateMessageIdentity]bool, len(chat.messages))
-	for _, msg := range chat.messages {
-		known[privateMessageID(msg)] = true
-	}
-	selfID := ""
-	if a.profile != nil {
-		selfID = a.profile.ID
-	}
-	oldCount := len(chat.messages)
-	var oldTail music.PrivateMessage
-	if oldCount > 0 {
-		oldTail = chat.messages[oldCount-1]
-	}
-	if before == 0 && page.Authoritative {
-		pageTail := privateMessagesTailTime(page.Items)
-		lagging := (fromAuto && (pageTail < chat.contactAt || (chat.gapUntil > 0 && pageTail < oldTail.Time))) ||
-			(!fromAuto && chat.contactAt > oldTail.Time && pageTail < chat.contactAt)
-		if lagging {
-			page.Authoritative = false
-			page.Exhausted = false
-		}
-	}
-	wasUnread := chat.unread
-	authoritative := before == 0 && page.Authoritative && (!page.More || page.Before > 0)
-	var gapTarget int64
-	if before == 0 && page.Before > 0 {
-		incomplete := page.More || (!authoritative && !page.Exhausted)
-		if incomplete {
-			if oldCount > 0 && oldTail.Time > 0 && page.Before > oldTail.Time {
-				gapTarget = oldTail.Time
-			} else if oldCount == 0 && after > 0 && page.Before > after && page.More {
-				gapTarget = after
-			}
-		}
-	}
-	nextGapUntil := chat.gapUntil
-	if gapTarget > 0 {
-		if nextGapUntil == 0 || gapTarget < nextGapUntil {
-			nextGapUntil = gapTarget
-		}
-	} else if nextGapUntil > 0 {
-		if before == 0 {
-			if authoritative && !page.More || page.Before > 0 && page.Before <= nextGapUntil {
-				nextGapUntil = 0
-			}
-		} else {
-			progressed := page.Before > 0 && page.Before < before
-			if progressed && (page.Before <= nextGapUntil || page.Exhausted) {
-				nextGapUntil = 0
-			}
-		}
-	}
-	reading := a.privateReading(id) && chat.history.AtEnd() && nextGapUntil == 0
-	if after >= 0 {
-		after = max(after, chat.serverUnreadAt)
-	}
-	newUnread := 0
-	newTailIncoming := false
-	live := incremental && before == 0 && !initial && a.dm.open && a.dm.selected == id
-	var arrivals []privateMessageIdentity
-	for _, msg := range page.Items {
-		key := privateMessageID(msg)
-		if known[key] {
-			continue
-		}
-		known[key] = true
-		if live {
-			arrivals = append(arrivals, key)
-		}
-		isPeerIncoming := msg.From.ID != "" && msg.From.ID != selfID
-		if before == 0 && isPeerIncoming {
-			atOrAfterTail := oldCount == 0 || msg.Time >= oldTail.Time
-			if live && !reading && atOrAfterTail {
-				newTailIncoming = true
-			}
-			if after >= 0 && !reading {
-				sameMsUncounted := oldCount > 0 && msg.Time == after && msg.Time >= oldTail.Time && wasUnread == 0
-				if msg.Time > after || sameMsUncounted {
-					newUnread++
-				}
-			}
-		}
-	}
-	removed, tailRemoved := chat.mergePrivateMessages(page, authoritative)
-	changed := initial || removed || oldCount != len(chat.messages)
-	if before == 0 {
-		if tailRemoved {
-			a.refreshPrivateDeletedPreview(chat, oldTail)
-		}
-		changed = chat.reconcileOutgoing(selfID) || changed
-		if initial {
-			chat.bottom = true
-		}
-	}
-	chat.loaded = true
-	gap := before == 0 && gapTarget > 0 && oldCount > 0
-	if before > 0 {
-		progressed := page.Before > 0 && page.Before < before
-		if progressed {
-			more := page.More || nextGapUntil > 0
-			changed = changed || chat.more != more || chat.before != page.Before
-			chat.more = more
-			chat.before = page.Before
-		} else if nextGapUntil == 0 {
-			changed = changed || chat.more
-			chat.more = false
-		}
-	} else if initial || oldCount == 0 || gap || authoritative && !page.More {
-		more := (page.More || gap) && page.Before > 0
-		changed = changed || chat.more != more
-		chat.more = more
-		chat.before = page.Before
-	}
-	changed = changed || chat.gapUntil != nextGapUntil
-	chat.gapUntil = nextGapUntil
-	if changed {
-		chat.historyRows = nil
-	}
-	if len(arrivals) > 0 {
-		var aliases map[privateMessageIdentity]*privateOutgoing
-		if len(chat.outgoing) > 0 {
-			aliases = chat.outgoingAliases()
-		}
-		for _, key := range arrivals {
-			if aliases[key] == nil {
-				if chat.arriving == nil {
-					chat.arriving = make(map[privateMessageIdentity]*privateBubbleEntrance)
-				}
-				chat.arriving[key] = &privateBubbleEntrance{}
-			}
-		}
-	}
-	if newTailIncoming && !chat.hasNewTail {
-		chat.hasNewTail = true
-		changed = true
-	}
-	if newUnread > 0 {
-		chat.unread += min(newUnread, math.MaxInt-chat.unread)
-		chat.unreadEstimated = true
-		a.notifyPrivateIncoming(id)
-		changed = true
-	}
-	return changed
+	panicStub()
+	var r0 bool
+	return r0
 }
 
 func (chat *privateChat) mergePrivateMessages(page music.HistoryPage, authoritative bool) (removed, tailRemoved bool) {
@@ -571,24 +430,7 @@ func (a *app) refreshPrivateDeletedPreview(chat *privateChat, oldTail music.Priv
 }
 
 func (a *app) sendPrivateMessage(at time.Time) {
-	d := &a.dm
-	chat := d.chats[d.selected]
-	if a.profile == nil || !d.open || d.client == nil || chat == nil || chat.sending || strings.TrimSpace(chat.draft) == "" || len([]rune(chat.draft)) > 1000 {
-		return
-	}
-	chat.sending = true
-	d.messagesIn = privateRowEntrance{}
-	account, epoch, id, text, client, ctx := a.accountGen, d.epoch, d.selected, chat.draft, d.client, d.ctx
-	out := chat.addOutgoing(text, at, a.profile.ID)
-	if !chat.bottom && !chat.history.AtEnd() {
-		out.entrance.done = true
-	}
-	chat.activeOutgoing = out
-	chat.draft = ""
-	go func() {
-		err := client.Send(ctx, id, music.Outgoing{Kind: "text", Text: text})
-		a.post(func() { a.privateSendAnswered(account, epoch, id, out.key, err) })
-	}()
+	panicStub()
 }
 
 func (a *app) privateSendAnswered(account, epoch int, id string, key uint64, err error) {

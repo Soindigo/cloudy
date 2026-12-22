@@ -1,6 +1,8 @@
 package app
 
-import "github.com/nya-owo/cloudy/internal/music"
+import (
+	"github.com/nya-owo/cloudy/internal/music"
+)
 
 // Three API pages cover all full rows at the smallest tile size without
 // traversing the pack.
@@ -119,15 +121,7 @@ func (p *privateStickerPicker) firstGroup() string {
 }
 
 func (a *app) selectPrivateStickerGroup(id string) {
-	p := &a.dm.stickers
-	p.group, p.err, p.scroll.Y = id, "", 0
-	p.loading = p.pageRequests[id].pending
-	if page, ok := p.pages[id]; ok {
-		p.page, p.pageGroup = page, id
-		a.preloadNextPrivateStickerPage()
-		return
-	}
-	a.requestPrivateStickerPage(id, "")
+	panicStub()
 }
 
 func (a *app) loadPrivateStickerPage() {
@@ -166,45 +160,7 @@ func (a *app) requestPrivateStickerPage(group, cursor string) {
 }
 
 func (a *app) privateStickerPageAnswered(account, epoch int, group, cursor string, page music.StickerPage, err error) {
-	if !a.privateRequestCurrent(account, epoch) {
-		return
-	}
-	p := &a.dm.stickers
-	request := p.pageRequests[group]
-	request.pending, request.failed = false, err != nil
-	if err == nil {
-		request.pages++
-		warm := 0
-		if group == p.stickerWarmGroup() && request.pages <= privateStickerWarmPages {
-			warm = 10
-		} else if cursor == "" && !privateFavoriteStickerGroup(group) {
-			warm = 1
-		}
-		for _, sticker := range page.Items[:min(warm, len(page.Items))] {
-			a.privateStickerArtwork(sticker, false)
-		}
-		if cursor != "" {
-			page.Items = append(p.pages[group].Items, page.Items...)
-		}
-		p.cachePage(group, page)
-	}
-	p.pageRequests[group] = request
-	defer a.preloadNextPrivateStickerPage()
-	if p.group != group {
-		return
-	}
-	p.loading = false
-	if err != nil {
-		if cursor == "" {
-			p.page, p.pageGroup = music.StickerPage{}, ""
-		}
-		p.err = err.Error()
-		return
-	}
-	p.page, p.pageGroup = page, group
-	if cursor == "" {
-		p.scroll.Y = 0
-	}
+	panicStub()
 }
 
 func (p *privateStickerPicker) cachePage(group string, page music.StickerPage) {

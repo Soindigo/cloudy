@@ -1,14 +1,13 @@
 package app
 
 import (
-	"fmt"
 	"log"
 	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -208,34 +207,8 @@ func (a *app) sleepNow() {
 }
 
 // sleepRow lets the listener choose when the music stops, and says when.
-func (a *app) sleepRow(c *ui.Context, row func(string, string, func())) {
-	desc := "到时间后暂停播放，声音会慢慢淡出；重新打开软件后需要再设置"
-	if a.sleep.minutes == sleepAfterSong {
-		desc = "当前这首播完后暂停播放"
-	}
-	if !a.sleep.at.IsZero() {
-		left := time.Until(a.sleep.at)
-		desc = "还有 " + longTime(left.Round(time.Minute)) + "后暂停播放"
-		// Asks for the settings to say so again.
-		c.After(30 * time.Second)
-	}
-	row("定时关闭", desc, func() {
-		labels := make([]string, len(sleepChoices))
-		chosen := sleepChoices[0].label
-		for i, s := range sleepChoices {
-			labels[i] = s.label
-			if s.minutes == a.sleep.minutes {
-				chosen = s.label
-			}
-		}
-		if a.valueSelect(c.Key("sleep"), "定时关闭", &chosen, labels) {
-			for _, s := range sleepChoices {
-				if s.label == chosen {
-					a.setSleep(s.minutes)
-				}
-			}
-		}
-	})
+func (a *app) sleepRow(row func(string, string, func())) {
+	panicStub()
 }
 
 // lyricShift is how far the lyrics of a song are moved on from what plays,
@@ -267,109 +240,8 @@ func (a *app) lyricScale() float32 {
 // it, as the tabs are: two capsules in a hairline, their words as faint as
 // the tabs' until the pointer is on them, and a value set brighter than one
 // left as it was. set says which of them the lyrics showing have use for.
-func (a *app) lyricTools(c *ui.Context, id music.Ref, at ui.Rect, set lyricToolSet) {
-	if !a.settings.keeps(id) {
-		return
-	}
-	s := &a.settings
-	shift := s.LyricShift[id]
-	move := func(by int) {
-		if s.LyricShift == nil {
-			s.LyricShift = savedMap[int]{}
-		}
-		if shift += by; shift == 0 {
-			delete(s.LyricShift, id)
-		} else {
-			s.LyricShift[id] = shift
-		}
-	}
-	size := func(by float64) {
-		s.LyricScale = math.Max(0.7, math.Min(float64(a.lyricScale())+by, 1.6))
-	}
-	scale := int(math.Round(float64(a.lyricScale()) * 100))
-	// What the wheel set is kept once it rests, not at each notch.
-	if !a.lyricWheelAt.IsZero() {
-		if left := lyricWheelRest - time.Since(a.lyricWheelAt); left > 0 {
-			c.After(left + 20*time.Millisecond)
-		} else {
-			a.lyricWheelAt, a.lyricWheel = time.Time{}, 0
-			a.settings.save()
-		}
-	}
-	// Hidden till the pointer comes over them: most of the time no one
-	// needs them, and they are in the way of the cover's calm.
-	bar := ui.Row(c.Key("lyric-tools")).Absolute().Left(at.X).Top(at.Y-8).Width(at.W).Padding(8, 0, 8, 0).
-		Justify(ui.Center).Gap(10).AlignItems(ui.Center).Label("歌词调整")
-	reveal(bar, bar.Hovered()).Children(func() {
-		group := func(key string, chips func()) {
-			ui.Row(c.Key(key)).Height(32).Padding(2).Radius(999).AlignItems(ui.Center).
-				Background(white.Alpha(0.04)).Children(chips)
-		}
-		fade := ui.Animation{Duration: 120 * time.Millisecond}
-		// Every button keeps its width, whatever it says: one that changed
-		// would move the ones beside it from under the pointer, between two
-		// clicks.
-		chip := func(key, says string, wide float32, set bool, do func(), label func(fg ui.Color) ui.Element) ui.Element {
-			b := ui.ButtonBase(c.Key(key)).Size(wide, 26).Radius(999).Center().FocusRing(false).Label(says)
-			bg, fg := ui.Transparent, white.Alpha(0.55)
-			if set {
-				fg = white.Alpha(0.85)
-			}
-			if b.Hovered() {
-				bg, fg = white.Alpha(0.1), white
-			}
-			b.Background(b.AnimateColor("bg", bg, fade))
-			fg = b.AnimateColor("fg", fg, fade)
-			b.Children(func() { label(fg).FontWeight(600).SingleLine() })
-			if b.Clicked() {
-				a.pressedFrom(b, 13)
-				do()
-				a.changed()
-			}
-			return b
-		}
-		word := func(text string, size float32) func(ui.Color) ui.Element {
-			return func(fg ui.Color) ui.Element { return ui.Text(c, text).FontSize(size).TextColor(fg) }
-		}
-		number := func(text string) func(ui.Color) ui.Element {
-			return func(fg ui.Color) ui.Element {
-				return ui.Text(c, text).FontSize(12).FontFeatures("tnum").TextColor(fg)
-			}
-		}
-		// The size, between a small A and a large one.
-		if set >= lyricToolsPlain {
-			group("size", func() {
-				chip("smaller", "歌词字号减小", 30, false, func() { size(-0.1) }, word("A", 11))
-				value := chip("scale", "恢复歌词字号", 48, scale != 100, func() { s.LyricScale = 1 }, number(fmt.Sprintf("%d%%", scale)))
-				a.lyricWheelOn(value, "滚动滚轮微调字号，点击恢复 100%", func(n int) { size(float64(n) / 100) })
-				chip("larger", "歌词字号增大", 30, false, func() { size(0.1) }, word("A", 16))
-			})
-		}
-		// How early or late they run, and what shows under each line (1.4.0):
-		// of lyrics with times.
-		if set >= lyricToolsAll {
-			group("time", func() {
-				chip("earlier", "歌词提前 0.1 秒", 44, false, func() { move(100) }, word("提前", 13))
-				precision := 1
-				if shift%100 != 0 {
-					precision = 2
-				}
-				value := chip("reset", "恢复歌词时间", 52, shift != 0, func() { move(-shift) }, number(fmt.Sprintf("%+.*fs", precision, float64(shift)/1000)))
-				a.lyricWheelOn(value, "滚动滚轮微调歌词时间，点击复位", func(n int) { move(n * 10) })
-				chip("later", "歌词延后 0.1 秒", 44, false, func() { move(-100) }, word("延后", 13))
-			})
-			// What shows under each line: the one or the other (1.4.0).
-			group("under", func() {
-				at := a.lyricUnder()
-				for i, l := range lyricUnderLabels {
-					b := chip("under-"+l, "原文下方显示"+l, 44, i == at, func() { a.setLyricUnder(i) }, word(l, 13))
-					if i == at {
-						b.Background(white.Alpha(0.14))
-					}
-				}
-			})
-		}
-	})
+func (a *app) lyricTools(id music.Ref, at ui.Rect, set lyricToolSet) {
+	panicStub()
 }
 
 // lyricWheelRest is how long the wheel rests before what it set is kept.
@@ -378,20 +250,7 @@ const lyricWheelRest = 600 * time.Millisecond
 // lyricWheelOn makes the wheel over b adjust a value in fine steps: one a
 // notch, up for more, a touchpad's finer deltas adding up to one.
 func (a *app) lyricWheelOn(b ui.Element, hint string, step func(int)) {
-	b.Tooltip(hint)
-	b.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll {
-			return false
-		}
-		a.lyricWheel -= ev.DY / 100
-		if n := int(a.lyricWheel); n != 0 {
-			a.lyricWheel -= float32(n)
-			step(n)
-		}
-		a.lyricWheelAt = time.Now()
-		a.redraw()
-		return true
-	})
+	panicStub()
 }
 
 // lyricToolSet is which of the lyrics' tools the lyrics showing have use
@@ -418,12 +277,8 @@ const seekStep = 5 * time.Second
 // caller leaves them out then), a menu, a dialog, the settings, the volume
 // open, and a row of choices, as a segmented control, which takes them
 // before the window does.
-func (a *app) seekKeys(c *ui.Context) {
-	if a.pl.Current() == nil || a.menu.open || a.dialogsUp > 0 || a.volumeOpen {
-		return
-	}
-	c.OnShortcut(0, ui.KeyLeft, func() { a.seekBy(-seekStep) })
-	c.OnShortcut(0, ui.KeyRight, func() { a.seekBy(seekStep) })
+func (a *app) seekKeys() {
+	panicStub()
 }
 
 // seekBy moves playback by d, within the song: back before its start is

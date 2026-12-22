@@ -1,12 +1,11 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
-	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	mygostyle "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -127,23 +126,27 @@ func (a *app) styleCardShown() bool {
 
 // recommendedGrid is the day's playlists picked for the listener, two rows
 // of them.
-func (a *app) recommendedGrid(c *ui.Context) {
-	cols := a.columns(c, 168)
+func (a *app) recommendedGrid() {
+	cols := a.columns(168)
 	// 私人雷达 shows in the radars' section, under this one.
 	recs := slices.DeleteFunc(slices.Clone(a.recPlaylists), func(pl music.Playlist) bool { return isRadar(pl.ID) })
 	// Two rows of them, and all NetEase picked unfolded: 20 a day, the
 	// radars among them.
 	open := a.recOpen
-	ui.Row(c.Key("daily-head")).AlignItems(ui.Center).Gap(10).Margin(34, 0, 14, 0).Children(func() {
-		ui.Text(c, "今日为你推荐").FontSize(19).FontWeight(700).LetterSpacing(-0.3)
-		ui.Box(c).Grow(1)
-		if len(recs) > cols*2 && a.foldButton(c, open, len(recs)) {
+	ui.Row().Key("daily-head").Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(10), mygostyle.Margin(34, 0, 14, 0)).Children(func() {
+		ui.Text("今日为你推荐").Style(mygostyle.FontSize(19), mygostyle.FontWeight(700), mygostyle.LetterSpacing(-0.3))
+		ui.Box().Style(mygostyle.Grow(1))
+		if len(recs) > cols*2 && a.foldButton(open, len(recs)) {
 			a.recOpen = !open
 		}
 	})
-	grid := func(c *ui.Context) ui.Element { return ui.Grid(c).Columns(cols).GapX(20).GapY(28) }
-	a.foldGrid(c, "daily", open, len(recs), cols*2, 28, grid, func(c *ui.Context, i int) {
-		a.playlistCard(c.Key(recs[i].ID), &recs[i])
+	grid := func() ui.Element {
+		// TODO(mygo 1.0): .Columns(cols) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		return ui.Box().Style(mygostyle.Columns(mygostyle.Repeat(cols, mygostyle.Fr(1))), mygostyle.GapX(20), mygostyle.GapY(28))
+	}
+	a.foldGrid("daily", open, len(recs), cols*2, 28, grid, func(i int) {
+		// TODO(mygo 1.0): playlistCard no longer takes a context: give the key to the element it makes with .Key
+		a.playlistCard(&recs[i])
 	})
 }
 
@@ -160,133 +163,17 @@ const (
 // their first three covers, fanned, spreading under the pointer. The rest
 // of it opens their page. Lying under another page (back), it keeps still
 // and takes no pointer.
-func (a *app) styleCard(c *ui.Context, back bool) {
-	s := &a.style
-	songs := s.songs.Tracks
-	cover := styleCover(songs)
-	w, _ := c.Size()
-	inner := w - a.sideWidth(w) - 2*pagePad
-	still := c.Preferences().ReduceMotion
-	art := a.art.get(sizedImage(cover, 600), true)
-	card := ui.ButtonBase(c.Key("style")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label("风格推荐").TextColor(white)
-	hovered := card.Hovered() && !back
-	a.deckGrip(card, deckStyle)
-	deep, rich, glow := deckColors(art, a.pageTone())
-	fade := ui.Animation{Duration: 600 * time.Millisecond}
-	deep, rich, glow = card.AnimateColor("deep", deep, fade), card.AnimateColor("rich", rich, fade), card.AnimateColor("glow", glow, fade)
-	card.Background(deep)
-	lift := card.AnimateTo("lift", b2f(hovered), ui.Snappy)
-	if a.deckFlat(deckStyle) {
-		a.deckCardShadow(card, lift)
-	}
-	sweep := float32(0)
-	if hovered && !still {
-		sweep = card.AnimateTo("sweep", 1, ui.Animation{Duration: 1100 * time.Millisecond, Ease: ui.EaseInOut})
-	} else {
-		card.Jump("sweep", 0)
-	}
-	blurred := backdrop(art)
-	ours := a.queueIs(songs)
-	playing := ours && a.pl.Playing()
-	showFan, showSongs := inner >= 620, inner >= 1040
-
-	var artAt ui.Rect
-	card.Draw(func(p *ui.Painter, r ui.Rect) {
-		// The glow is behind the covers.
-		cx := r.X + r.W - dailyPadX - 12 - deckSmallCover/2
-		if showFan {
-			cx = r.X + r.W - dailyPadX - styleFanWidth/2
-		}
-		drawStyleBackdrop(p, r, blurred, deep, rich, glow, true, cx, r.Y+r.H/2, lift, sweep)
-	})
-	card.Children(func() {
-		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, dailyPadX).Gap(28).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(white.Alpha(0.66)).Children(func() {
-					ui.Icon(c, iconWand).Size(13, 13)
-					ui.Textf(c, "风格推荐 · 今日 %d 首", len(songs)).FontSize(12).FontWeight(600).LetterSpacing(0.3).MaxLines(1)
-				})
-				title := styleNames(s.songs.Picked)
-				if title == "" {
-					title = "按你选的风格挑选"
-				}
-				ui.Text(c, title).FontSize(32).FontWeight(800).LetterSpacing(-0.8).LineHeight(1.15).MaxLines(1)
-				ui.Text(c, dailyArtists(songs)).FontSize(13).TextColor(white.Alpha(0.8)).MaxLines(1)
-				ui.Row(c).Gap(10).Margin(12, 0, 0, 0).Children(func() {
-					a.dailyPlayButton(c.Key("play"), songs, ours, playing)
-					if pillButton(c.Key("change"), iconWand, "换风格", white.Alpha(0.16), white).Clicked() {
-						a.openStylePicker()
-					}
-				})
-			})
-			if showSongs {
-				a.dailyPicks(c, songs, ours)
-			}
-			switch {
-			case showFan:
-				artAt = a.styleFanned(c, songs, hovered && !still, func() { a.playList(songs, false) })
-			case inner >= deckSmallMin:
-				a.deckCoverArt(c, "small", cover, iconWand, hovered && !still, deckSmallCover)
-			}
-		})
-	})
-	if a.deckClicked(card.Clicked()) {
-		a.flyFrom(c, cover, artAt, 14)
-		a.open(route{page: pageStyle})
-	}
+func (a *app) styleCard(back bool) {
+	panicStub()
 }
 
 // styleFanned is the style songs' first three covers, the first in front,
 // the next two behind it at either side; fanned, they spread and the first
 // shows a button that plays. It returns where the first is.
-func (a *app) styleFanned(c *ui.Context, songs []music.Track, fanned bool, play func()) ui.Rect {
-	spring := ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.3}}
-	var front ui.Rect
-	ui.Box(c.Key("fan")).Size(styleFanWidth, styleFan).Shrink(0).Children(func() {
-		// The covers behind, then the first.
-		for _, i := range []int{2, 1, 0} {
-			if i >= len(songs) {
-				continue
-			}
-			side := float32(0)
-			switch i {
-			case 1:
-				side = -1
-			case 2:
-				side = 1
-			}
-			size := float32(styleFan)
-			if i > 0 {
-				size -= 22
-			}
-			pose := ui.Pose{X: 44 * side, Rotate: 7 * side, Y: 4}
-			if fanned {
-				pose = ui.Pose{X: 64 * side, Rotate: 12 * side, Y: 8}
-			}
-			if i == 0 {
-				pose = ui.Pose{}
-				if fanned {
-					pose = ui.Pose{Y: -4, Scale: 1.03}
-				}
-			}
-			cov := ui.Box(c.Key(i)).Absolute().Left((styleFanWidth-size)/2).Top((styleFan-size)/2).Size(size, size).Radius(14).
-				Shadow(0, 10, 22, -6, ui.RGBA(0, 0, 0, 0.45))
-			if i > 0 {
-				cov.Opacity(0.88)
-			}
-			cov.AnimatePose(pose, spring)
-			if i == 0 {
-				front = cov.Bounds()
-			}
-			cov.Children(func() {
-				a.coverFill(c, songs[i].Album.ImageURL, 240, 14)
-				if i == 0 {
-					a.coverPlayButton(c, fanned, play)
-				}
-			})
-		}
-	})
-	return front
+func (a *app) styleFanned(songs []music.Track, fanned bool, play func()) ui.Rect {
+	panicStub()
+	var r0 ui.Rect
+	return r0
 }
 
 // drawStyleBackdrop paints the style card in r, as the daily card is
@@ -294,7 +181,7 @@ func (a *app) styleFanned(c *ui.Context, songs []music.Track, fanned bool, play 
 // through it, deeper at the right, where its songs are, and a glow behind
 // the cover, if glows, whose middle is at cx, cy, brighter and wider as lit
 // goes to 1; and, as sweep goes from 0 to 1, a sheen crossing it.
-func drawStyleBackdrop(p *ui.Painter, r ui.Rect, blurred *ui.Bitmap, deep, rich, glow ui.Color, glows bool, cx, cy, lit, sweep float32) {
+func drawStyleBackdrop(p *ui.Painter, r ui.Rect, blurred *ui.Bitmap, deep, rich, glow mygostyle.Color, glows bool, cx, cy, lit, sweep float32) {
 	const angle = 90
 	p.Clip(r, dailyRadius, func() {
 		p.FillGradient(r, ui.LinearGradient{Angle: angle + 10, Oklab: true, Stops: []ui.GradientStop{
@@ -321,66 +208,13 @@ func drawStyleBackdrop(p *ui.Painter, r ui.Rect, blurred *ui.Bitmap, deep, rich,
 			}}, 0)
 		}
 	})
-	p.Stroke(r, white.Alpha(0.1+0.1*lit), dailyRadius, 1)
+	p.Border(r, white.Alpha(0.1+0.1*lit), 1, dailyRadius)
 }
 
 // stylePage is the day's songs in the styles picked, with a button that
 // changes those.
-func (a *app) stylePage(c *ui.Context) {
-	s := &a.style
-	if a.profile == nil {
-		a.centered(c, "登录后才能使用风格推荐", nil)
-		return
-	}
-	loading := !s.loaded
-	if loading && !s.loading {
-		err := s.err
-		if err == "" {
-			err = "暂时没有风格推荐"
-		}
-		a.centered(c, err, a.loadStyle)
-		return
-	}
-	songs := s.songs.Tracks
-	sh := a.pageShimmer(c)
-	header := func(c *ui.Context) {
-		p := a.pal
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.headCover(c, styleCover(songs))
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, "风格推荐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
-				if loading {
-					sh.text(c, 13, 1.3).Width(240)
-					return
-				}
-				a.loadedIn(ui.Text(c, fmt.Sprintf("%d 首 · 按你选的风格挑选，每天更新", len(songs))).FontSize(13).TextColor(p.muted), 1)
-				buttons := ui.Row(c).Gap(10).Margin(8, 0, 0, 0)
-				a.loadedIn(buttons, 2)
-				buttons.Children(func() {
-					if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
-						a.playList(songs, false)
-					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
-						a.playList(songs, true)
-					}
-					label := styleNames(s.songs.Picked)
-					if label == "" {
-						label = "选择风格"
-					}
-					if pillButton(c.Key("styles"), iconWand, label, p.hover.Over(p.bg), p.text).Label("选择风格：" + label).Clicked() {
-						a.openStylePicker()
-					}
-					a.batchEntry(c)
-				})
-			})
-		})
-	}
-	if loading {
-		a.trackSkeleton(c, sh, true, header)
-		return
-	}
-	a.trackRows(c, songs, true, header)
+func (a *app) stylePage() {
+	panicStub()
 }
 
 // openStylePicker opens the dialog on the styles picked, loading what can
@@ -474,96 +308,8 @@ func (a *app) saveStyles() {
 
 // stylePickerDialog picks the styles of the style songs: a tab for each
 // category, its tags under it.
-func (a *app) stylePickerDialog(c *ui.Context) {
-	s := &a.style
-	p := a.pal
-	a.dialog(c, "style-picker", 0.35, &s.open, func(panel ui.Element) {
-		a.dialogPane(panel, 26, false)
-		ink := a.inkOn(false)
-		panel.Width(560).TextColor(ink.text)
-		dialogHeader(c, ink, "选择风格", "同一类里可以多选，和"+accountSourceName()+"官方客户端同步", func() { s.open = false })
-		ui.Column(c).Padding(0, 28).Gap(16).MinHeight(250).Children(func() {
-			switch {
-			case s.catsLoading:
-				ui.Text(c, "正在加载…").FontSize(13).TextColor(ink.muted)
-				return
-			case s.catsErr != "":
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, s.catsErr).FontSize(13).TextColor(ink.muted)
-					if settingButton(c.Key("retry"), ink, "重试", nil, false, false).Clicked() {
-						a.openStylePicker()
-					}
-				})
-				return
-			}
-			ui.Row(c.Key("tabs")).Gap(6).Children(func() {
-				for _, cat := range s.cats {
-					on := cat.ID == s.tab
-					b := ui.ButtonBase(c.Key(cat.ID)).Height(32).PaddingX(14).Radius(999).Center().
-						FocusRing(false).Label("风格分类：" + cat.Name).Selected(on)
-					bg, fg := ui.Transparent, ink.muted
-					switch {
-					case on:
-						bg, fg = ink.hover, ink.text
-					case b.Hovered():
-						fg = ink.text
-					}
-					b.Background(b.AnimateColor("bg", bg, motionHover))
-					b.Children(func() {
-						label := cat.Name
-						if n := a.pickedIn(cat.ID); n > 0 {
-							label = fmt.Sprintf("%s %d", cat.Name, n)
-						}
-						ui.Text(c, label).FontSize(14).FontWeight(650).TextColor(fg).SingleLine()
-					})
-					if b.Clicked() {
-						s.tab = cat.ID
-					}
-				}
-			})
-			for _, cat := range s.cats {
-				if cat.ID != s.tab {
-					continue
-				}
-				ui.Grid(c.Key(fmt.Sprint("tags-", cat.ID))).Columns(5).Gap(10).Children(func() {
-					for _, t := range cat.Tags {
-						on := s.cat == cat.ID && slices.Contains(s.picked, t.ID)
-						b := ui.ButtonBase(c.Key(t.ID)).Height(34).Radius(999).Center().FocusRing(false).
-							Label("风格：" + t.Name).Selected(on)
-						bg, fg := ink.hover, ink.text
-						switch {
-						case on:
-							bg, fg = p.accent, p.onAccent
-						case b.Hovered():
-							bg = ink.hover.Mix(ink.text, 0.08)
-						}
-						b.Background(b.AnimateColor("bg", bg, motionHover))
-						b.Children(func() {
-							ui.Text(c, t.Name).FontSize(13).FontWeight(600).TextColor(fg).SingleLine()
-						})
-						if b.Clicked() {
-							a.pickStyle(cat.ID, t.ID)
-						}
-					}
-				})
-			}
-			if s.saveErr != "" {
-				ui.Text(c, s.saveErr).FontSize(12.5).TextColor(dangerColor)
-			}
-		})
-		dialogFooter(c, func() {
-			if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).Clicked() {
-				s.open = false
-			}
-			label := "确认"
-			if s.saving {
-				label = "正在保存…"
-			}
-			if primaryButton(c.Key("ok"), label, nil, p, len(s.picked) == 0 || s.saving || len(s.cats) == 0).Clicked() {
-				a.saveStyles()
-			}
-		})
-	})
+func (a *app) stylePickerDialog() {
+	panicStub()
 }
 
 // pickedIn says how many tags of category cat are picked.

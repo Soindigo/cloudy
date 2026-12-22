@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -64,7 +65,7 @@ func TestPrivateReadConversation(t *testing.T) {
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.Frame()
 	noRequest() // Local loaded cache is insufficient while latest History loads.
-	chat.history.ScrollTo(0, ui.Start)
+	chat.history.ScrollTo(0, s.Start)
 	tt.Frame()
 	load()
 	tt.Frame()

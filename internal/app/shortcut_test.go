@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"errors"
 	"fmt"
 	"image/png"
@@ -10,8 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // A recorded key is written the way the system's shortcut registry reads it.

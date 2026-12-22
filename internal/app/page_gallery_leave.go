@@ -6,7 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Deleting a picture of the gallery: the card burns from the 删除 pressed
@@ -243,32 +244,18 @@ func pageBurnFrom(dotW float32) ui.Point {
 // coming back in as a material arriving, a little small and soft first,
 // or, in Lite, a little smaller as it fades.
 func (a *app) pageLeaveCard(card ui.Element, look pageLeaveLook) {
-	l := a.pageGallery.leave
-	switch {
-	case a.motion == motionLite || a.motion == motionFull && l != nil && !l.back && !l.burn:
-		k := 1 - 0.04*look.card
-		card.Scale(k, k).Opacity(1 - look.card)
-	case look.burning && l != nil:
-		if look.card >= 1 {
-			card.Opacity(0) // burnt
-			return
-		}
-		card.Effect(burnEffect(look.burn, pageBurnFrom(l.dotW), pageCardW, pageCardH, 14, a.pal.dark))
-	case look.card > 0.001:
-		k := 1 - 0.06*look.card
-		card.Scale(k, k).Opacity(1 - look.card).Blur(6 * look.card)
-	}
+	panicStub()
 }
 
 // pageBurnSparks draws the sparks and flakes off a card burning, over it,
 // and over the cards about it.
-func (a *app) pageBurnSparks(c *ui.Context, look pageLeaveLook) {
+func (a *app) pageBurnSparks(look pageLeaveLook) {
 	l := a.pageGallery.leave
 	if l == nil || !look.burning {
 		return
 	}
 	from, t, dark := pageBurnFrom(l.dotW), look.burn, a.pal.dark
-	ui.Box(c.Key("burn-sparks")).Absolute().Left(0).Top(0).Size(pageCardW, pageCardH).PassThrough().
+	ui.Box().Key("burn-sparks").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(pageCardW), style.Height(pageCardH)).PassThrough(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			p.AnimationFrame()
 			drawBurnParticles(p, r, t, from, dark)

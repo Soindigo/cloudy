@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -168,10 +168,11 @@ func TestTrackCoverKeepsImageOnlyForSameIdentity(t *testing.T) {
 			a.art.add("loaded-cover", &artwork{bmp: ui.NewBitmap(solidImage(green)), used: time.Now(), size: 1})
 			a.art.add("waiting-cover", &artwork{failed: true, retryAt: time.Now().Add(time.Hour)})
 			tr := music.Track{Source: "netease", ID: "42", Album: music.Album{ImageURL: "loaded-cover"}}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				a.pal = paletteFor(c.Theme())
-				ui.Row(c).Children(func() {
-					a.trackCover(c, &tr, 96, 38, 8)
+				ui.Row().Children(func() {
+					a.trackCover(&tr, 96, 38, 8)
 				})
 			}, 100, 100)
 			if got := tt.Image().RGBAAt(19, 19); got != green {

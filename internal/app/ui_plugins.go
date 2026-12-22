@@ -1,18 +1,16 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/plugin"
@@ -58,40 +56,14 @@ var pluginServiceNames = map[string]string{
 
 // pluginRow opens the settings of one installed plugin.
 func (a *app) pluginRow(k *settingsKit, p installedPlugin) {
-	id := p.Info.ID
-	name := p.Info.Name
-	if name == "" {
-		name = id
-	}
-	r := settingRow{label: name, desc: pluginSummary(p)}
-	if p.Info.Official {
-		r.badge = "官方"
-	}
-	switch {
-	case sourceStateOf(id) != stateOn: // its switch says so
-	case !p.Active:
-		r.desc, r.warn = "已安装，未启用", true
-		if id == music.NetEase && !p.Info.Official {
-			r.desc = "已安装，未启用：网易云只能由官方插件提供"
-		}
-	}
-	r.opens = &rowOpens{key: "plugin-" + id, name: name, toggle: func() { a.showPlugin(id) }}
-	k.rowOf(r, func() {
-		if p.Update != nil {
-			ui.Text(k.c, "有新版本 "+p.Update.Version).FontSize(13).TextColor(k.ink.muted)
-		}
-		// How it runs is switched here, the most changed of what it has;
-		// its page opens from the rest of the row.
-		if plug := a.plugins.installed[id]; plug != nil {
-			a.sourceStatePick(k, plug, "source-state-list-"+id)
-		}
-	})
+	panicStub()
 }
 
 // showPlugin opens the plugins' page with plugin id chosen.
 func (a *app) showPlugin(id string) {
 	a.settingsView.tab = settingsPlugins
 	a.settingsView.query = ""
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	a.settingsView.scroll[settingsPlugins] = ui.ScrollState{}
 	a.choosePlugin(id)
 }
@@ -143,85 +115,12 @@ func (a *app) pluginSettingsOn(k *settingsKit, page settingsCategory) {
 // pluginSettingGroup shows those of p's settings keep picks, as a group
 // called title. Each value goes back through the plugin, which may refuse it.
 func (a *app) pluginSettingGroup(k *settingsKit, p *plugin.Plugin, title string, keep func(plugin.Setting) bool) {
-	var settings []plugin.Setting
-	for _, st := range p.Manifest().Settings {
-		if keep(st) {
-			settings = append(settings, st)
-		}
-	}
-	if len(settings) == 0 {
-		return
-	}
-	id := p.Info().ID
-	set := func(key, value string) {
-		if err := a.setPluginSetting(id, key, value); err != nil {
-			a.say("plugin", pluginError(err))
-		}
-	}
-	k.group(title, func() {
-		for _, st := range settings {
-			value := p.Setting(st.Key)
-			key := "plugin-setting-" + id + "-" + st.Key
-			k.row(st.Label, st.Help, func() {
-				if st.Link != "" && k.button(key+"-link", "去获取", nil, false, false).Clicked() {
-					openURL(st.Link)
-				}
-				switch st.Type {
-				case "boolean":
-					on := value == "true"
-					k.toggle(key, st.Label, &on, false, func() { set(st.Key, strconv.FormatBool(on)) })
-				case "select":
-					labels := make([]string, len(st.Options))
-					chosen := "未设置"
-					for i, o := range st.Options {
-						labels[i] = o.Label
-						if o.Value == value {
-							chosen = o.Label
-						}
-					}
-					k.choose(key, st.Label, chosen, labels, func(i int) { set(st.Key, st.Options[i].Value) })
-				case "action":
-					a.pluginAction(k, key, p, st)
-				case "file":
-					a.pluginFileSetting(k, key, p, st, value, set)
-				default: // text, password, and types this Cloudy doesn't know
-					a.pluginTextSetting(k, key, st, value, set)
-				}
-			})
-		}
-	})
+	panicStub()
 }
 
 // pluginAction is a button of the plugin's own, which says what came of it.
 func (a *app) pluginAction(k *settingsKit, key string, p *plugin.Plugin, st plugin.Setting) {
-	label := st.Button
-	if label == "" {
-		label = "执行"
-	}
-	busy := a.pluginUI.acting[key]
-	if busy {
-		label = "正在处理…"
-	}
-	if !k.button(key, label, nil, busy || !p.Can("action"), false).Clicked() {
-		return
-	}
-	if a.pluginUI.acting == nil {
-		a.pluginUI.acting = map[string]bool{}
-	}
-	a.pluginUI.acting[key] = true
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), pluginActionTime)
-		defer cancel()
-		said, err := p.Act(ctx, st.Key)
-		a.post(func() {
-			delete(a.pluginUI.acting, key)
-			if err != nil {
-				a.say("plugin", pluginError(err))
-			} else if said != "" {
-				a.say("plugin", clampText(said, 200))
-			}
-		})
-	}()
+	panicStub()
 }
 
 // pluginActionTime is how long an action may take, as a speed test does.
@@ -240,9 +139,9 @@ func (a *app) pluginFileSetting(k *settingsKit, key string, p *plugin.Plugin, st
 		}
 	}
 	if value == "" {
-		if k.button(key, "选择文件…", nil, !p.Can("setSetting"), false).Clicked() {
+		k.button(key, "选择文件…", nil, !p.Can("setSetting"), false).OnClick(func() {
 			pick()
-		}
+		})
 		return
 	}
 	k.menu(key, st.Label, value, []string{"选择其他文件…", "移除"}, func(i int) {
@@ -276,30 +175,7 @@ var chooseSettingFile = func(parent *mygo.Window, st plugin.Setting) (string, er
 // pluginTextSetting is typed into a draft and written on Enter or on
 // leaving the field, so the plugin isn't asked about every keystroke.
 func (a *app) pluginTextSetting(k *settingsKit, key string, st plugin.Setting, value string, set func(key, value string)) {
-	v := &a.pluginUI
-	draft, typing := v.drafts[key]
-	if !typing {
-		draft = value
-	}
-	box := ui.Row(k.c.Key(key)).Width(220).Height(32).Padding(0, 10).Radius(8).AlignItems(ui.Center).Background(k.ink.press)
-	box.Children(func() {
-		in := ui.TextInputBase(k.c.Key("in"), &draft).Grow(1).MinWidth(0).FontSize(13).TextColor(k.ink.text).Label(st.Label)
-		if st.Type == "password" {
-			in.Password()
-		}
-		switch {
-		case in.Submitted() || typing && !in.Focused():
-			delete(v.drafts, key)
-			if draft != value {
-				set(st.Key, draft)
-			}
-		case in.Focused():
-			if v.drafts == nil {
-				v.drafts = map[string]string{}
-			}
-			v.drafts[key] = draft
-		}
-	})
+	panicStub()
 }
 
 // pluginSummary is what a plugin's row says as the pointer rests on its
@@ -371,7 +247,7 @@ func pluginError(err error) string {
 
 // pluginDialogs are the plugins' dialogs over the app: adding one and the
 // question before installing it, and the word on what went wrong.
-func (a *app) pluginDialogs(c *ui.Context) {
+func (a *app) pluginDialogs() {
 	v, m := &a.pluginUI, &a.plugins
 	if m.err != nil && m.err != v.said && !m.busy {
 		v.said = m.err
@@ -391,51 +267,16 @@ func (a *app) pluginDialogs(c *ui.Context) {
 	if v.confirm && m.pending != v.shown {
 		v.confirm = false // answered, or taken away
 	}
-	a.pluginRemoveDialog(c)
-	a.pluginAddDialog(c)
-	a.pluginInstallDialog(c)
-	a.netEaseOfferDialog(c)
+	a.pluginRemoveDialog()
+	a.pluginAddDialog()
+	a.pluginInstallDialog()
+	a.netEaseOfferDialog()
 }
 
 // pluginAddDialog asks where the plugin is: a GitHub repository, or a zip
 // or folder on this machine.
-func (a *app) pluginAddDialog(c *ui.Context) {
-	v, m := &a.pluginUI, &a.plugins
-	a.dialog(c, "plugin-add", 0.25, &v.adding, func(panel ui.Element) {
-		ink := a.inkOn(false)
-		panel.Width(440).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			dialogHeader(c, ink, "添加插件", "", func() { v.adding = false })
-			busy := m.busy && v.asked
-			ui.Column(c).Padding(0, 28, 0, 28).Gap(6).Children(func() {
-				in := ui.TextInput(c.Key("repo"), &v.repo).Placeholder("owner/name 或 GitHub 链接").Label("GitHub 仓库").
-					FontSize(13).AutoFocus().Disabled(busy)
-				if in.Submitted() {
-					a.addPluginRepo()
-				}
-				if v.asked && !m.busy && m.err != nil {
-					ui.Text(c, pluginError(m.err)).FontSize(12).TextColor(dangerColor).LineHeight(1.4)
-				}
-			})
-			dialogFooter(c, func() {
-				if settingButton(c.Key("zip"), ink, "选择 zip", nil, busy, false).Clicked() {
-					a.addPluginFrom(false)
-				}
-				if settingButton(c.Key("folder"), ink, "选择文件夹", nil, busy, false).Clicked() {
-					a.addPluginFrom(true)
-				}
-				ui.Box(c).Grow(1)
-				label := "获取"
-				if busy {
-					label = "正在获取…"
-				}
-				if primaryButton(c.Key("fetch"), label, nil, a.pal, busy || strings.TrimSpace(v.repo) == "").Clicked() {
-					a.addPluginRepo()
-				}
-			})
-		})
-	})
+func (a *app) pluginAddDialog() {
+	panicStub()
 }
 
 func (a *app) addPluginRepo() {
@@ -477,58 +318,8 @@ func (a *app) addPluginFrom(folder bool) {
 
 // pluginInstallDialog says what the plugin downloaded is, where from, what
 // it may reach, and installs it only when asked to.
-func (a *app) pluginInstallDialog(c *ui.Context) {
-	v, m := &a.pluginUI, &a.plugins
-	p := v.shown
-	if p == nil {
-		return
-	}
-	open := v.confirm
-	a.dialog(c, "plugin-install", 0.35, &open, func(panel ui.Element) {
-		ink := a.inkOn(false)
-		panel.Width(460).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			name := p.Manifest.Name
-			if name == "" {
-				name = p.Manifest.ID
-			}
-			title := "安装插件"
-			if m.installed[p.Manifest.ID] != nil {
-				title = "更新插件"
-			}
-			dialogHeader(c, ink, title, name+" "+pluginVersion(p), func() { a.answerPlugin(p, false) })
-			ui.Column(c).Padding(0, 28, 0, 28).Gap(8).Children(func() {
-				for _, f := range pluginFacts(p) {
-					ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-						ui.Text(c, f[0]).FontSize(13).TextColor(ink.muted).Width(64).Shrink(0)
-						ui.Text(c, f[1]).FontSize(13).LineHeight(1.45).Grow(1).Shrink(1).MinWidth(0)
-					})
-				}
-				if !p.Official {
-					ui.Row(c).Gap(6).AlignItems(ui.Start).Margin(6, 0, 0, 0).Children(func() {
-						ui.Icon(c, iconWarn).Size(13, 13).Shrink(0).TextColor(warnColor).Margin(2, 0, 0, 0)
-						ui.Text(c, "它没有 Cloudy 的官方签名。只安装你信任的来源。").FontSize(12.5).TextColor(warnColor).LineHeight(1.4).Shrink(1).MinWidth(0)
-					})
-				}
-			})
-			dialogFooter(c, func() {
-				if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).Clicked() {
-					a.answerPlugin(p, false)
-				}
-				label := "安装"
-				if title == "更新插件" {
-					label = "更新"
-				}
-				if primaryButton(c.Key("install"), label, nil, a.pal, m.busy).Clicked() {
-					a.answerPlugin(p, true)
-				}
-			})
-		})
-	})
-	if v.confirm && !open { // the backdrop or Esc dismissed it
-		a.answerPlugin(p, false)
-	}
+func (a *app) pluginInstallDialog() {
+	panicStub()
 }
 
 func (a *app) answerPlugin(p *plugin.Pending, accept bool) {
@@ -581,34 +372,6 @@ func pluginFacts(p *plugin.Pending) [][2]string {
 	return facts
 }
 
-func (a *app) pluginRemoveDialog(c *ui.Context) {
-	v := &a.pluginUI
-	a.dialog(c, "plugin-remove", 0.25, &v.removing, func(panel ui.Element) {
-		p := v.removeTarget
-		ink := a.inkOn(false)
-		a.dialogPane(panel.Width(440).TextColor(ink.text), 26, false)
-		panel.Children(func() {
-			dialogHeader(c, ink, "卸载"+p.Info().Name, "默认保留登录和插件数据，重新安装后照常使用。勾选后，登录和这个插件存在本机的数据一起删掉。", func() { v.removing = false })
-			ui.CheckboxBase(c.Key("clear-login"), &v.clearLogin).Label("同时清除登录").PaddingX(28).Height(48).Gap(10).AlignItems(ui.Center).Children(func() {
-				a.batchCheck(c, v.clearLogin)
-				ui.Text(c, "同时清除登录").FontSize(14)
-			})
-			dialogFooter(c, func() {
-				if ui.Button(c.Key("cancel"), "取消").Clicked() {
-					v.removing = false
-				}
-				if dangerButton(c.Key("remove"), "卸载", nil, a.plugins.busy).Clicked() {
-					v.removing = false
-					id := p.Info().ID
-					if a.plugins.installed[id] != p {
-						a.say("plugin", "插件已变更，请重新选择")
-						return
-					}
-					if err := a.removePlugin(id, v.clearLogin); err != nil {
-						a.say("plugin", pluginError(err))
-					}
-				}
-			})
-		})
-	})
+func (a *app) pluginRemoveDialog() {
+	panicStub()
 }

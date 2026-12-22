@@ -6,7 +6,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/player"
 )
@@ -74,13 +75,13 @@ func TestLatentFlowsAtAnyFrameRate(t *testing.T) {
 // the band's front is a bright color of the cover's own, or a light gray
 // for a gray cover.
 func TestLatentColors(t *testing.T) {
-	covers := [][]ui.Color{
+	covers := [][]style.Color{
 		nil,
-		{ui.RGB(200, 200, 190), ui.RGB(40, 160, 170), ui.RGB(140, 30, 30)},
-		{ui.RGB(120, 120, 120), ui.RGB(60, 60, 60)},
+		{style.RGB(200, 200, 190), style.RGB(40, 160, 170), style.RGB(140, 30, 30)},
+		{style.RGB(120, 120, 120), style.RGB(60, 60, 60)},
 	}
 	for i, pal := range covers {
-		bg, _, front, mesh := latentColors(ui.RGB(40, 90, 220), pal)
+		bg, _, front, mesh := latentColors(style.RGB(40, 90, 220), pal)
 		if l := luminance(bg); l > 0.08 {
 			t.Errorf("cover %d: ground luminance %.3f", i, l)
 		}
@@ -94,7 +95,7 @@ func TestLatentColors(t *testing.T) {
 		}
 	}
 	// The vivid teal of the second cover lights the band, not its pale ground.
-	_, _, front, _ := latentColors(ui.RGB(40, 90, 220), covers[1])
+	_, _, front, _ := latentColors(style.RGB(40, 90, 220), covers[1])
 	if h, s, _ := hsv(float64(front.R)/255, float64(front.G)/255, float64(front.B)/255); h < 160 || h > 200 || s < 0.5 {
 		t.Errorf("front %v: hue %.0f saturation %.2f, not the cover's teal", front, h, s)
 	}
@@ -107,9 +108,9 @@ func TestLatentGrainWholePixels(t *testing.T) {
 	const w, h = 240, 120
 	in := latentPicture(6.4, 0, defaultLatentTune())
 	in.scale = 1.5
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-			drawLatent(p, r, ui.RGB(40, 160, 170), in)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+			drawLatent(p, r, style.RGB(40, 160, 170), in)
 		})
 	}, w, h)
 	tt.Frame()
@@ -219,9 +220,9 @@ func TestLatentLayers(t *testing.T) {
 		tune := defaultLatentTune()
 		tune.Layers = layers
 		in := latentPicture(6.4, 0.3, tune)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-				drawLatent(p, r, ui.RGB(40, 160, 170), in)
+		tt := ui.NewTester(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+				drawLatent(p, r, style.RGB(40, 160, 170), in)
 			})
 		}, w, h)
 		tt.Frame()

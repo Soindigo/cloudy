@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -93,114 +93,32 @@ func privateRowProgress(elapsed, duration time.Duration) float32 {
 	return 1 - t*t*t
 }
 
-func (in *privateRowEntrance) progress(c *ui.Context, key privateMessageIdentity, mode int) float32 {
-	if len(in.order) == 0 {
-		return 1
-	}
-	intervals := time.Duration(len(in.order) - 1)
-	step := min(rowStep, 360*time.Millisecond/max(1, intervals))
-	if mode == motionOff || c.Now().Sub(in.at) >= rowTime+intervals*step {
-		in.order = nil
-		return 1
-	}
-	i, ok := in.order[key]
-	if !ok {
-		return 1
-	}
-	elapsed := c.Now().Sub(in.at) - time.Duration(i)*step
-	if elapsed < rowTime {
-		c.AnimationFrame()
-	}
-	return privateRowProgress(elapsed, rowTime)
+func (in *privateRowEntrance) progress(key privateMessageIdentity, mode int) float32 {
+	panicStub()
+	var r0 float32
+	return r0
 }
 
-func (a *app) preparePrivateContactsIn(c *ui.Context, query string, keys []privateMessageIdentity, laidOut bool) {
-	d, in := &a.dm, &a.dm.contactsIn
-	if !in.pending {
-		if in.query != query {
-			in.order = nil
-		}
-		return
-	}
-	if !d.loaded && len(d.contacts) == 0 {
-		return
-	}
-	if a.motion == motionOff {
-		in.pending, in.query, in.order = false, query, nil
-		return
-	}
-	if !laidOut {
-		c.AnimationFrame()
-		return
-	}
-	in.query = query
-	in.start(keys, c.Now())
+func (a *app) preparePrivateContactsIn(query string, keys []privateMessageIdentity, laidOut bool) {
+	panicStub()
 }
 
-func (a *app) preparePrivateMessagesIn(c *ui.Context, chat *privateChat, historyReady bool) {
-	in := &a.dm.messagesIn
-	if !in.pending || !a.dm.open {
-		return
-	}
-	if a.motion == motionOff {
-		in.pending = false
-		return
-	}
-	if len(chat.messages) == 0 && len(chat.outgoing) == 0 {
-		in.pending = !chat.loaded || chat.loading
-		return
-	}
-	// Visible is the committed viewport. Let the explicit tail jump and
-	// any new row data lay out before taking the one-time entrance batch.
-	first, last := chat.history.Visible()
-	if chat.bottom || !historyReady {
-		in.at = c.Now()
-	}
-	if !c.Now().After(in.at) {
-		c.After(time.Millisecond) // Same-frame rebuilds can still see the old viewport.
-		return
-	}
-	last = min(last, len(chat.historyRows)-1)
-	if last < first {
-		return
-	}
-	if !chat.history.AtEnd() {
-		in.pending = false
-		return
-	}
-	var keys []privateMessageIdentity
-	for _, entry := range chat.historyRows[first : last+1] {
-		if entry.key.kind == privateHistoryMessage {
-			keys = append(keys, entry.key.message)
-		} else if entry.outgoing != nil && entry.outgoing.entrance.done {
-			keys = append(keys, privateMessageIdentity{local: entry.outgoing.key})
-		}
-	}
-	at := c.Now().Add(80 * time.Millisecond)
-	if afterContacts := a.dm.contactsIn.at.Add(rowStep + 80*time.Millisecond); at.Before(afterContacts) {
-		at = afterContacts
-	}
-	in.start(keys, at)
+func (a *app) preparePrivateMessagesIn(chat *privateChat, historyReady bool) {
+	panicStub()
 }
 
 func (a *app) privateEntranceStyle(e ui.Element, shown, rise float32) {
-	if shown >= 1 {
-		return
-	}
-	if a.motion == motionFull {
-		e.Translate(0, rise*(1-shown))
-	}
-	e.Opacity(shown)
+	panicStub()
 }
 
-func (a *app) privateMessageMotion(c *ui.Context, e ui.Element, chat *privateChat, msg music.PrivateMessage) {
+func (a *app) privateMessageMotion(e ui.Element, chat *privateChat, msg music.PrivateMessage) {
 	key := privateMessageID(msg)
 	if in := chat.arriving[key]; in != nil {
-		a.privateBubbleMotion(c, e, in, &chat.history)
+		a.privateBubbleMotion(e, in, &chat.history)
 		if in.done {
 			delete(chat.arriving, key)
 		}
 		return
 	}
-	a.privateEntranceStyle(e, a.dm.messagesIn.progress(c, key, a.motion), 8)
+	a.privateEntranceStyle(e, a.dm.messagesIn.progress(key, a.motion), 8)
 }

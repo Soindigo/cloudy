@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // Water scenes reuse their uniform buffers, and a departed leaf leaves no stale position.
@@ -31,7 +31,7 @@ func TestWaterBackdropReusesUniformBuffers(t *testing.T) {
 // The static preview reuses its canvas across unrelated frames and redraws on a changed selection.
 func TestStaticBackdropPreviewRefreshesOnSelection(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(func(c *ui.Context) { a.nowPlayingPreview(c, false) }, 360, 240)
+	tt := ui.NewTester(func() { a.nowPlayingPreview(false) }, 360, 240)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	p := &a.settingsView.preview

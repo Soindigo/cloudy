@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -125,7 +125,7 @@ func TestPrivateContactEntranceFirstScreen(t *testing.T) {
 				a.dm.contacts = append(a.dm.contacts, music.Conversation{User: music.User{ID: sid(int64(90002 + i)), Name: fmt.Sprintf("首屏联系人%02d", i+1)}, Summary: "合成会话"})
 			}
 			var viewport ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) { a.view(c); viewport = a.dm.listScroll.Bounds(c) }, 1180, height)
+			tt := ui.NewTester(func() { a.view(); viewport = a.dm.listScroll.Bounds() }, 1180, height)
 			a.openPrivateMessages(nil)
 			t.Cleanup(a.closePrivateMessages)
 			tt.Frame()

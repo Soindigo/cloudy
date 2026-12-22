@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/shader"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 // themeReveal is light turning dark, or dark light, as a round of the new
@@ -62,28 +62,8 @@ func (a *app) revealChange(from ui.Rect, apply func()) {
 
 // revealFrame keeps the reveal going as the view builds: its start once
 // the theme changed, and its end. It sets the root's effect.
-func (a *app) revealFrame(c *ui.Context) {
-	r := a.reveal
-	if r == nil {
-		return
-	}
-	now := c.Now()
-	switch {
-	case r.done:
-		a.reveal, r.old = nil, nil
-		return
-	case !r.applied.IsZero() && r.start.IsZero():
-		if r.other || c.Theme().Dark != r.dark {
-			r.start = now
-		} else if now.Sub(r.applied) > 150*time.Millisecond {
-			// The theme stayed as it was, though the source said otherwise:
-			// nothing to reveal.
-			a.reveal, r.old = nil, nil
-			return
-		}
-	}
-	c.Root().Effect(r)
-	c.AnimationFrame()
+func (a *app) revealFrame() {
+	panicStub()
 }
 
 func (r *themeReveal) EffectMargin() ui.Point { return ui.Point{} }

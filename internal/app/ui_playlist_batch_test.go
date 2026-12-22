@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/download"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -545,7 +545,7 @@ func TestMixedSourceBatch(t *testing.T) {
 	a.settings = defaultSettings()
 	songs := []music.Track{{Source: "netease", ID: "42"}, {Source: "other", ID: "42"}}
 	a.batch = batchSelection{on: true, selected: map[music.TrackKey]bool{songs[0].Key(): true, songs[1].Key(): true}}
-	tt := ui.NewTester(func(c *ui.Context) { a.songsBar(c, songs, false, 1) }, 1200, 800)
+	tt := ui.NewTester(func() { a.songsBar(songs, false, 1) }, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("喜欢"); err == nil {
 		t.Fatal("mixed selection offered a partial like")

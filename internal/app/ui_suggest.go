@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -115,104 +116,17 @@ func suggestionList(res music.Suggestions) []suggestion {
 // searchButton is the magnifier of the search field, which searches as Enter
 // does. Tab passes it by, for Enter is there in the field already; and with
 // nothing to search for it is the plain icon of the field.
-func searchButton(c *ui.Context, color ui.Color, on bool) ui.Element {
-	b := ui.Row(c).Size(24, 28).Shrink(0).Margin(0, -5, 0, 0).Center().Radius(999).
-		Role(ui.RoleButton).Label("提交搜索").TextColor(color).KeepFocus()
-	bg, pose := ui.Transparent, ui.Pose{}
-	if on && b.Hovered() {
-		bg = ui.RGBA(128, 128, 128, 0.14)
-	}
-	if on && b.Pressed() {
-		pose.Scale = 0.88
-	}
-	b.Background(b.AnimateColor("bg", bg, motionHover)).AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconSearch).Size(14, 14) })
-	return b
+func searchButton(color style.Color, on bool) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // searchField is the search field atop the sidebar, which suggests what
 // its query may be after as it is typed, and, empty, lists the searches
 // before.
-func (a *app) searchField(c *ui.Context) {
-	p := a.pal
-	field := ui.Row(c).Height(34).Padding(0, 12, 0, 7).Gap(7).Radius(17).AlignItems(ui.Center).Margin(0, 0, 14, 0)
-	if c.Focused(a.searchBox) {
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
-	} else {
-		field.Background(p.hover).Border(1, p.hairline)
-	}
-	field.Children(func() {
-		submit := searchButton(c.Key("submit"), p.muted, strings.TrimSpace(a.query) != "")
-		cb := ui.ComboboxBase(c.Key("search"), &a.query)
-		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索歌曲、歌手、播客").FontSize(13).Label("搜索")
-		q := strings.TrimSpace(a.query)
-		// With something typed, an ✕ takes it all away; the field keeps
-		// the focus it had.
-		if a.query != "" {
-			iconButton(c.Key("clear-query"), iconX, 14, p.muted, "清除").Size(24, 28).KeepFocus().OnClick(func() {
-				a.query = ""
-			})
-		}
-		a.songRecognitionButton(c, field)
-		s := &a.suggestions
-		if in.Focused() && cb.Open() && q != "" {
-			a.suggest(q)
-		}
-		// Empty, it lists the searches before, if any.
-		if q == "" && len(a.settings.SearchHistory) == 0 {
-			cb.SetOpen(false)
-		}
-		// It grows down out of the field's foot, as Spotlight's, from a
-		// sliver under it as wide as it: over the field, it hid what is
-		// typed. It goes back into it as rows built where it was, as it
-		// last showed (growGhost): the combobox builds it no more.
-		open := cb.Open()
-		grown := a.growK(c, "suggest", open, growOpen)
-		from := field.Bounds()
-		from.Y, from.H = from.Y+from.H+8, 10
-		cb.Popup(func(panel ui.Element) {
-			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Width(360).Margin(8, 0, 0, 0)
-			shown := suggestShown{q: q}
-			if q == "" {
-				panel.Label("搜索历史")
-				shown.history = a.settings.SearchHistory
-			} else {
-				panel.Label("搜索建议")
-				if s.query == q {
-					shown.items = s.items
-				}
-			}
-			a.suggestShown = shown
-			a.growInside(c, panel, "suggest", grown, true, from, 8, 20, 360, 0, a.suggestList(c, shown, func(key, label string) ui.Element {
-				row := cb.Item(key).Label(label)
-				if row.Highlighted() {
-					row.Background(p.hover)
-				}
-				return row
-			}, func() {
-				iconButton(c.Key("clear"), iconTrash, 14, p.muted, "清空搜索历史").KeepFocus().OnClick(a.clearSearchHistory)
-			}))
-		})
-		if !open {
-			a.growGhost(c, "suggest", grown, from, 8, 20, 360, 0, a.suggestList(c, a.suggestShown, func(key, _ string) ui.Element {
-				return ui.Row(c.Key(key))
-			}, func() {
-				ui.Box(c).Size(30, 30)
-			}))
-		}
-		// Enter on an option closes the combobox before Chosen reports it.
-		// Keep the suggestions until the choice has been resolved.
-		if key, ok := cb.Chosen(); ok {
-			a.choose(key, q)
-		} else if q != "" && (in.Submitted() || submit.Clicked()) {
-			cb.SetOpen(false)
-			a.search(q)
-		}
-		if s.query != "" && (!in.Focused() || !cb.Open() || q == "") {
-			a.dismissSuggestions()
-		}
-	})
+func (a *app) searchField() {
+	panicStub()
 }
 
 // choose goes where the option chosen in the search field's popup goes.
@@ -253,44 +167,8 @@ type suggestShown struct {
 // suggestList fills the search field's popup with what shown holds, each
 // option a row option makes, which the popup's items are, and clear the
 // button clearing the searches before.
-func (a *app) suggestList(c *ui.Context, shown suggestShown, option func(key, label string) ui.Element, clear func()) func(body ui.Element) {
-	p := a.pal
-	return func(body ui.Element) {
-		body.Padding(6)
-		body.Children(func() {
-			row := func(key, label string) ui.Element {
-				return option(key, label).MinHeight(36).Padding(6, 10).Gap(10).Radius(14).AlignItems(ui.Center)
-			}
-			if shown.q == "" {
-				ui.Row(c).Padding(2, 4, 2, 10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "搜索历史").FontSize(12).TextColor(p.muted).Grow(1)
-					clear()
-				})
-				for _, h := range shown.history {
-					row("history:"+h, h).Children(func() {
-						ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
-						ui.Text(c, h).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
-					})
-				}
-				return
-			}
-			// The query first, which Enter searches as typed.
-			q := shown.q
-			row("query", "搜索“"+q+"”").Children(func() {
-				ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
-				ui.Text(c, "搜索“"+q+"”").FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
-			})
-			for _, sg := range shown.items {
-				row(sg.key, sg.kind+"："+sg.name).Children(func() {
-					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, sg.name).FontSize(13).SingleLine()
-						if sg.detail != "" {
-							ui.Text(c, sg.detail).FontSize(11.5).TextColor(p.muted).SingleLine()
-						}
-					})
-					ui.Text(c, sg.kind).FontSize(11.5).TextColor(p.faint)
-				})
-			}
-		})
-	}
+func (a *app) suggestList(shown suggestShown, option func(key, label string) ui.Element, clear func()) func(body ui.Element) {
+	panicStub()
+	var r0 func(body ui.Element)
+	return r0
 }

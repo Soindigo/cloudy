@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -101,9 +101,9 @@ func TestSidebarPlaylistDragScrolls(t *testing.T) {
 	a.settings.SidebarAll = true
 	a.motion = motionOff
 	var viewport ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		viewport = a.navScroll.Bounds(c)
+	tt := ui.NewTester(func() {
+		a.view()
+		viewport = a.navScroll.Bounds()
 	}, 1100, 760)
 	tt.Frame()
 	handle, ok := tt.Find("拖动排序 歌单 2")

@@ -4,7 +4,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -90,21 +90,11 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 // quietShown returns how far a hot comment has come in on el, the
 // lyrics, from 0 to 1, keeping it to show as it goes, and whether one
 // shows now.
-func (a *app) quietShown(c *ui.Context, el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
-	pl := a.pl
-	cm, next := a.quietComment(tr, lines, loaded, pl.Position())
-	if pl.Playing() && next > 0 {
-		c.After(next + 20*time.Millisecond)
-	}
-	to := float32(0)
-	if cm != nil {
-		to = 1
-	}
-	dim := el.AnimateTo("quiet", to, ui.Animation{Duration: 600 * time.Millisecond})
-	if cm != nil {
-		a.quiet.cm = cm
-	}
-	return dim, cm != nil
+func (a *app) quietShown(el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
+	panicStub()
+	var r0 float32
+	var r1 bool
+	return r0, r1
 }
 
 // quietFaded is how much of the lyrics shows under a hot comment.
@@ -113,70 +103,25 @@ const quietFaded = 0.06
 // quietUnder fades e, the lyrics, under a hot comment as far in as dim,
 // and hides it once the comment is all in.
 func quietUnder(e ui.Element, dim float32) ui.Element {
-	if dim > 0.98 {
-		e.Invisible()
-	} else if dim > 0.01 {
-		e.Opacity(1 - (1-quietFaded)*dim)
-	}
-	return e
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // quietCard shows the hot comment kept, top down the pane, as far in as
 // dim.
-func (a *app) quietCard(c *ui.Context, dim, top float32) {
-	a.hotCard(c, dim, 22, func(card ui.Element) { card.Absolute().Top(top).Left(0).Right(24) })
+func (a *app) quietCard(dim, top float32) {
+	panicStub()
 }
 
 // stageQuiet shows the hot comment kept in the middle of the stage, w
 // wide, its lines sung at f, as far in as dim.
-func (a *app) stageQuiet(c *ui.Context, dim, f, w float32) {
-	if dim <= 0.01 || a.quiet.cm == nil {
-		return
-	}
-	ui.Column(c.Key("quiet-stage")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-		a.hotCard(c, dim, min(34, max(24, f*0.55)), func(card ui.Element) { card.Width(min(760, w*0.6)) })
-	})
+func (a *app) stageQuiet(dim, f, w float32) {
+	panicStub()
 }
 
 // hotCard shows the hot comment kept, its words at size, as far in as dim;
 // place puts it where it goes.
-func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) {
-	cm := a.quiet.cm
-	if dim <= 0.01 || cm == nil {
-		return
-	}
-	card := ui.ButtonBase(c.Key("quiet")).Column().AlignItems(ui.Start).
-		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label("查看评论")
-	place(card)
-	// Each comment rises in on its own as it takes the last one's place.
-	seen := ui.Local(card, "seen", func() string { return "" })
-	if *seen != cm.ID {
-		*seen = cm.ID
-		card.Jump("in", 0)
-	}
-	in := card.AnimateTo("in", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}})
-	card.Opacity(min(dim, max(0, in))).Translate(0, (1-in)*16)
-	if card.Hovered() {
-		card.Background(white.Alpha(0.06))
-	}
-	card.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(white.Alpha(0.5)).Children(func() {
-			ui.Icon(c, iconComment).Size(14, 14)
-			ui.Text(c, "热评").FontSize(12.5).FontWeight(700).LetterSpacing(0.6)
-		})
-		ui.Text(c, cm.Text).FontSize(size).FontWeight(600).LineHeight(1.5).TextColor(white.Alpha(0.92)).MaxLines(6)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.avatar(c, cm.AvatarURL, 22, white.Alpha(0.1))
-			ui.Text(c, cm.Author).FontSize(13).TextColor(white.Alpha(0.6)).SingleLine().Shrink(1).MinWidth(0)
-			if cm.Likes > 0 {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 0, 6).TextColor(white.Alpha(0.45)).Children(func() {
-					ui.Icon(c, iconThumb).Size(13, 13)
-					ui.Text(c, count(cm.Likes)).FontSize(12).FontFeatures("tnum")
-				})
-			}
-		})
-	})
-	if card.Clicked() {
-		a.openNpComments()
-	}
+func (a *app) hotCard(dim, size float32, place func(ui.Element)) {
+	panicStub()
 }

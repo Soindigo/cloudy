@@ -3,7 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -79,59 +80,17 @@ func downloadConfirmNote(d *downloadConfirm) string {
 	return ""
 }
 
-func (a *app) downloadConfirmDialog(c *ui.Context) {
-	d := &a.dl.confirm
-	a.dialog(c, "download-confirm", 0.35, &d.open, func(panel ui.Element) {
-		ink := a.inkOn(false)
-		panel.Width(420).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			n := len(d.fresh)
-			title, sub := "下载选中的歌曲", fmt.Sprintf("选中了 %d 首歌", d.chosen)
-			if d.album != "" {
-				title, sub = "下载整张专辑", fmt.Sprintf("《%s》共 %d 首歌", d.album, d.chosen)
-			}
-			switch {
-			case n == 0 && d.have == d.chosen:
-				sub += "，都已经下载过了。"
-			case n == 0:
-				sub += "，没有需要下载的歌曲。"
-			case d.have > 0:
-				sub += "，已下载的会自动剔除，只下载未下载的。"
-			default:
-				sub += "，都还没有下载。"
-			}
-			dialogHeader(c, ink, title, sub, func() { d.open = false })
-			ui.Row(c).Gap(10).Padding(0, 28, 0, 28).Children(func() {
-				downloadConfirmStat(c.Key("have"), ink, "已下载", d.have, ink.muted)
-				downloadConfirmStat(c.Key("fresh"), ink, "未下载", d.chosen-d.have, a.pal.accent)
-			})
-			if note := downloadConfirmNote(d); note != "" {
-				ui.Text(c, note).FontSize(12.5).TextColor(ink.muted).LineHeight(1.4).Padding(12, 28, 0, 28)
-			}
-			dialogFooter(c, func() {
-				if n == 0 {
-					if primaryButton(c.Key("ok"), "知道了", nil, a.pal, false).Clicked() {
-						d.open = false
-					}
-					return
-				}
-				if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).Clicked() {
-					d.open = false
-				}
-				if primaryButton(c.Key("download"), fmt.Sprintf("下载 %d 首", n), iconDownload, a.pal, false).Clicked() {
-					a.downloadConfirmed()
-				}
-			})
-		})
-	})
+func (a *app) downloadConfirmDialog() {
+	panicStub()
 }
 
 // downloadConfirmStat is one count of the dialog: the number large, what
 // it counts under it.
-func downloadConfirmStat(c *ui.Context, ink paneInk, label string, n int, tone ui.Color) {
-	ui.Column(c).Grow(1).Basis(0).Gap(2).Padding(12, 16, 12, 16).Radius(14).Background(ink.hover).Children(func() {
-		ui.Textf(c, "%d", n).FontSize(24).FontWeight(700).TextColor(tone)
-		ui.Text(c, label).FontSize(12.5).TextColor(ink.muted)
+func downloadConfirmStat(ink paneInk, label string, n int, tone s.Color) {
+	// TODO(mygo 1.0): .Background(ink.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2), s.Padding(12, 16, 12, 16), s.Radius(14), s.Background(ink.hover)).Children(func() {
+		ui.Textf("%d", n).Style(s.FontSize(24), s.FontWeight(700), s.TextColor(tone))
+		// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(ink.muted))
 	})
 }

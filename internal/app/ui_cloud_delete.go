@@ -3,8 +3,6 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
-
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -97,41 +95,8 @@ func (a *app) cloudDeleteConfirmed() {
 	a.redraw()
 }
 
-func (a *app) cloudDeleteDialog(c *ui.Context) {
-	d := &a.cloud.deletion
-	a.dialog(c, "cloud-delete", 0.35, &d.open, func(panel ui.Element) {
-		ink := a.inkOn(false)
-		panel.Width(420).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			body := fmt.Sprintf("确定从音乐云盘删除选中的 %d 首吗？", len(d.tracks))
-			if len(d.tracks) == 1 {
-				body = fmt.Sprintf("确定从音乐云盘删除“%s”吗？", d.tracks[0].Name)
-			}
-			body += "云盘里的文件会被永久删除，无法恢复"
-			if d.size > 0 {
-				body += "，共 " + cloudBytes(d.size)
-			}
-			body += "。"
-			dialogHeader(c, ink, "从云盘删除", body, func() {
-				if !d.busy {
-					d.open = false
-				}
-			})
-			dialogFooter(c, func() {
-				if settingButton(c.Key("cancel"), ink, "取消", nil, d.busy, false).Clicked() && !d.busy {
-					d.open = false
-				}
-				label := "删除"
-				if d.busy {
-					label = "正在删除…"
-				}
-				if dangerButton(c.Key("delete"), label, iconTrash, d.busy).Clicked() {
-					a.cloudDeleteConfirmed()
-				}
-			})
-		})
-	})
+func (a *app) cloudDeleteDialog() {
+	panicStub()
 }
 
 // cloudBytes says a size as the drive's usage does.

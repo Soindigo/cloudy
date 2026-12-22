@@ -2,9 +2,10 @@ package app
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/legacy/ui"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/audio"
 )

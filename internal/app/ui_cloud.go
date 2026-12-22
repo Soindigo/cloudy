@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -90,64 +88,12 @@ func cloudUsage(d *music.CloudDrive) string {
 
 // cloudPage lists the songs the listener uploaded to their cloud drive,
 // which play whole whatever their rights: those taken down, or for VIPs.
-func (a *app) cloudPage(c *ui.Context) {
-	s := &a.cloud
-	if a.profile == nil {
-		a.centered(c, "登录后可以播放上传到"+accountSourceName()+"云盘的歌曲", nil)
-		return
-	}
-	a.loadCloud(false)
-	switch {
-	case s.err != "":
-		a.centered(c, s.err, func() { a.loadCloud(true) })
-		return
-	case s.drive == nil:
-		a.centered(c, "正在读取音乐云盘…", nil)
-		return
-	}
-	tracks := s.drive.Tracks
-	header := a.cloudHeader
-	if len(tracks) == 0 {
-		a.trackRows(c, nil, true, header, func(c *ui.Context) {
-			a.empty(c, "云盘里还没有歌曲，点「上传音乐」把电脑里的歌传上来")
-		})
-		return
-	}
-	a.toolRows(c, tracks, true, header)
+func (a *app) cloudPage() {
+	panicStub()
 }
 
 // cloudHeader is the drive's page as a playlist is (listHeader): the cover
 // of its newest song, what it holds, and what plays or uploads.
-func (a *app) cloudHeader(c *ui.Context) {
-	s := &a.cloud
-	tracks := s.drive.Tracks
-	covers := listCovers(tracks)
-	cover := ""
-	if len(covers) > 0 {
-		cover = covers[0]
-	}
-	a.listHeader(c, listHead{
-		kind: "云盘", title: "我的音乐云盘", meta: cloudUsage(s.drive),
-		cover: cover, covers: covers, tracks: tracks,
-		buttons: func(c *ui.Context, words bool) {
-			if accountExtensions().Cloud != nil && a.wordPill(c.Key("upload"), iconUpload, "上传音乐", words).Clicked() {
-				a.pickUploads()
-			}
-			// How far the song going up has come stays in the words.
-			label := "上传列表"
-			if q := &a.up.queue; q.running != nil && q.size > 0 && q.done > 0 {
-				label = fmt.Sprintf("上传中 %d%%", q.done*100/q.size)
-			}
-			if a.countPill(c.Key("uploads"), iconQueue, label, a.uploadQueueCount(), words).Clicked() {
-				a.openUploadQueue()
-			}
-		},
-		more: func() [][]menuAction {
-			label := "刷新"
-			if s.loading {
-				label = "正在刷新…"
-			}
-			return [][]menuAction{{{label: label, icon: iconReload, do: func() { a.loadCloud(true) }}}}
-		},
-	})
+func (a *app) cloudHeader() {
+	panicStub()
 }

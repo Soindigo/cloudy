@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"runtime"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"rsc.io/qr"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -250,103 +250,20 @@ func (a *app) askSignOut() {
 }
 
 // signOutDialog asks whether to sign out.
-func (a *app) signOutDialog(c *ui.Context) {
-	a.dialog(c, "sign-out", 0.35, &a.signingOut, func(panel ui.Element) {
-		a.dialogPane(panel, 26, false)
-		ink := a.inkOn(false)
-		panel.Width(400).TextColor(ink.text)
-		name := ""
-		if a.profile != nil {
-			name = "“" + a.profile.Name + "”"
-		}
-		dialogHeader(c, ink, "退出登录", "确定退出"+accountSourceName()+"账号"+name+"吗？之后需要重新扫码或登录才能使用账号功能。", func() { a.signingOut = false })
-		dialogFooter(c, func() {
-			if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).AutoFocus().Clicked() {
-				a.signingOut = false
-			}
-			if dangerButton(c.Key("ok"), "退出登录", iconSignOut, false).Clicked() {
-				a.signingOut = false
-				a.signOut()
-			}
-		})
-	})
+func (a *app) signOutDialog() {
+	panicStub()
 }
 
 // neteaseLogin is NetEase's side of the login window: the QR code to scan
 // with its app on a phone.
-func (a *app) neteaseLogin(c *ui.Context, panel ui.Element) {
-	p := a.pal
-	l := &a.login
-	if l.cookie && !l.finished {
-		a.cookieLogin(c, panel)
-		return
-	}
-	title, sub := "扫码登录", "打开"+accountSourceName()+" App，扫一扫登录"
-	switch {
-	case l.finished:
-		title, sub = "登录成功", "欢迎回来，"+a.profileName()
-	case l.err != "":
-		sub = l.err
-	case l.scanned:
-		title, sub = "扫描成功", "请在手机上确认登录"
-	}
-	ui.Text(c, title).FontSize(20).FontWeight(700)
-	ui.Text(c, sub).FontSize(13).TextColor(p.muted).TextAlign(ui.Center).Margin(0, 0, 14, 0)
-
-	tile := ui.Box(c.Key("login-tile")).Size(212, 212).Radius(14).Background(ui.RGB(255, 255, 255)).Border(1, p.hairline).Clip()
-	a.loginTilePop(c, tile)
-	tile.Children(func() {
-		a.loginTileMotion(c, tile, music.NetEase, l.scanned || l.finished)
-		a.qrTile(c, music.NetEase, sourceName(music.NetEase), l.code, l.scanned || l.finished, l.err != "")
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(10).Children(func() {
-			switch {
-			case l.finished || l.scanned:
-				a.scannedFace(c, l.avatar, l.scanner)
-			case l.err != "":
-				if pillButton(c.Key("refresh"), iconRefresh, "刷新二维码", p.accent, p.onAccent).Clicked() {
-					a.openLogin()
-				}
-			}
-		})
-	})
-	ui.Text(c, "登录后，每日推荐与歌单将根据你的口味生成").FontSize(11.5).TextColor(p.faint).Margin(16, 0, 0, 0)
-	if !l.finished && textLink(c.Key("to-cookie"), "没有手机 App？使用 Cookie 登录", p.muted).Clicked() {
-		l.cookie, l.cookieErr = true, ""
-	}
+func (a *app) neteaseLogin(panel ui.Element) {
+	panicStub()
 }
 
 // cookieLogin is the other face of the login dialog: a field for the
 // MUSIC_U cookie of a browser signed in at music.163.com.
-func (a *app) cookieLogin(c *ui.Context, panel ui.Element) {
-	p := a.pal
-	l := &a.login
-	panel.AlignItems(ui.Stretch)
-	ui.Text(c, "Cookie 登录").FontSize(20).FontWeight(700).TextAlign(ui.Center)
-	ui.Text(c, "在浏览器登录 music.163.com，从开发者工具复制 Cookie 里的 MUSIC_U，粘贴到下面").
-		FontSize(12.5).TextColor(p.muted).LineHeight(1.45).TextAlign(ui.Center).Margin(0, 0, 12, 0)
-	in := ui.TextInput(c.Key("cookie"), &l.cookieText).Placeholder("MUSIC_U=… 或整段 Cookie").Label("Cookie").
-		Password().FontSize(13).AutoFocus().Disabled(l.cookieBusy)
-	if in.Submitted() {
-		a.importCookie()
-	}
-	if l.cookieErr != "" {
-		ui.Text(c, l.cookieErr).FontSize(12).TextColor(dangerColor).LineHeight(1.4).Margin(4, 0, 0, 0)
-	}
-	ui.Text(c, "Cookie 等同于账号密码，不要发给任何人。Cloudy 只把它存在本机的系统凭据里").
-		FontSize(11.5).TextColor(p.faint).LineHeight(1.45).Margin(8, 0, 0, 0)
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(16, 0, 0, 0).Children(func() {
-		if textLink(c.Key("to-qr"), "返回扫码登录", p.muted).Clicked() {
-			l.cookie, l.cookieErr = false, ""
-		}
-		ui.Box(c).Grow(1)
-		label := "登录"
-		if l.cookieBusy {
-			label = "正在验证…"
-		}
-		if primaryButton(c.Key("cookie-ok"), label, nil, p, l.cookieBusy || strings.TrimSpace(l.cookieText) == "").Clicked() {
-			a.importCookie()
-		}
-	})
+func (a *app) cookieLogin(panel ui.Element) {
+	panicStub()
 }
 
 // importCookie signs in with the cookie in the login dialog, off the frame.
@@ -387,16 +304,10 @@ func (a *app) importCookie() {
 
 // textLink is a line of small words that does something when clicked,
 // underlined under the pointer.
-func textLink(c *ui.Context, label string, fg ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Padding(4, 2).FocusRing(false).Label(label)
-	underline := b.Hovered()
-	b.Children(func() {
-		t := ui.Text(c, label).FontSize(12).TextColor(fg)
-		if underline {
-			t.Underline()
-		}
-	})
-	return b
+func textLink(label string, fg s.Color) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // drawQR draws a QR code in r, as crisp squares on white, inside a quiet
@@ -406,7 +317,7 @@ func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 	cell := (min(r.W, r.H) - 2*pad) / float32(n)
 	x0 := r.X + (r.W-cell*float32(n))/2
 	y0 := r.Y + (r.H-cell*float32(n))/2
-	ink := ui.Hex("#141416")
+	ink := s.Hex("#141416")
 	for y := range n {
 		for x := range n {
 			if code.Black(x, y) {
@@ -440,228 +351,70 @@ func (a *app) profileName() string {
 // accountRow sits at the foot of the sidebar: who is signed in, with a
 // dropdown to open their page or the settings or sign out, or a way to
 // sign in.
-func (a *app) accountRow(c *ui.Context) {
-	if !installedSource(accountSource()) && len(a.loginSources()) == 0 {
-		return
-	}
-	p := a.pal
-	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	if a.profile == nil {
-		if b.Hovered() {
-			b.Background(p.hover)
-		}
-		a.accountOpen = false
-		b.Label("登录").Children(func() {
-			a.accountSlot(c, func() {
-				ui.Box(c).Size(26, 26).Radius(13).Background(p.press).Center().Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(p.muted)
-				})
-			})
-			label := "登录" + accountSourceName()
-			if !installedSource(accountSource()) { // the plugins' accounts, in the login window
-				label = "音源账号"
-			}
-			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(p.muted)
-		})
-		if b.Clicked() {
-			a.openLogin()
-		}
-		return
-	}
-	prof := a.profile
-	k := a.accountMenuK(b)
-	// While the menu shows, it has taken the row in as its last row, drawn
-	// over it: the row itself keeps no hover under the glass.
-	if b.Hovered() && k <= accountGone {
-		b.Background(p.hover)
-	}
-	b.Label(prof.Name).Expanded(a.accountOpen).Children(func() { a.accountRowContent(c, prof) })
-	if b.Clicked() {
-		a.accountOpen = !a.accountOpen
-	}
-	a.accountMenu(c, b, k)
+func (a *app) accountRow() {
+	panicStub()
 }
 
 // accountRowContent is what the account row shows: the listener's avatar
 // and name, and that it opens a menu.
-func (a *app) accountRowContent(c *ui.Context, prof *music.Account) {
+func (a *app) accountRowContent(prof *music.Account) {
 	p := a.pal
-	a.accountSlot(c, func() { a.avatar(c, prof.ImageURL, 26, p.press) })
-	ui.Text(c, prof.Name).FontSize(13).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
+	a.accountSlot(func() { a.avatar(prof.ImageURL, 26, p.press) })
+	ui.Text(prof.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 	if len(a.vip) > 0 {
-		memberTag(c, a.vip[0], true)
+		memberTag(a.vip[0], true)
 	}
-	ui.Box(c).Grow(1)
-	ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.faint)
+	ui.Box().Style(s.Grow(1))
+	// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Icon(iconUpDown).Style(s.Width(13), s.Height(13), s.TextColor(p.faint))
 }
 
 // accountItems are the rows of the account menu: the listener's own page,
 // their messages and the settings, then signing out. Only an open menu
 // takes clicks, not one going away.
-func (a *app) accountItems(c *ui.Context, open bool) {
-	pop := popoverColors(a.pal.dark)
-	shortcut := "Ctrl+,"
-	if runtime.GOOS == "darwin" {
-		shortcut = "⌘,"
-	}
-	if a.menuItem(c, iconUser, "我的主页", "").AutoFocus().Clicked() && open {
-		a.accountOpen = false
-		a.open(route{page: pageUser, ref: a.ownRef()})
-	}
-	if accountExtensions().Messages != nil {
-		if row := a.menuItem(c, iconComment, "私信", ""); row.Clicked() && open {
-			a.growFrom("private-messages", row, 14)
-			a.openPrivateMessages(nil)
-		}
-	}
-	if row := a.menuItem(c, iconSettings, "设置…", shortcut); row.Clicked() && open {
-		a.growFrom("settings", row, 14)
-		a.accountOpen = false
-		a.openSettings()
-	}
-	if len(a.loginSources()) > 1 {
-		if row := a.menuItem(c, iconPuzzle, "音源账号…", ""); row.Clicked() && open {
-			a.growFrom("login", row, 14)
-			a.accountOpen = false
-			a.openLoginFor(accountSource())
-		}
-	}
-	ui.Box(c.Key("account-line")).Height(0.5).Margin(4, 8).Background(pop.edge)
-	if row := a.menuItem(c, iconSignOut, "退出登录…", ""); row.Clicked() && open {
-		a.growFrom("sign-out", row, 14)
-		a.accountOpen = false
-		a.askSignOut()
-	}
+func (a *app) accountItems(open bool) {
+	panicStub()
 }
 
 // menuItem is an item of a dropdown: an icon, its label, and the shortcut
 // that does the same, if any.
-func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.Element {
-	p := a.pal
-	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItem).Label(label).Height(30).PaddingX(8).Gap(9).Radius(14).
-		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	if b.Hovered() || b.FocusVisible() {
-		b.Background(p.press)
-	}
-	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(p.muted)
-		ui.Text(c, label).FontSize(13).Grow(1)
-		if shortcut != "" {
-			ui.Text(c, shortcut).FontSize(12).TextColor(p.faint)
-		}
-	})
-	return b
+func (a *app) menuItem(icon *ui.SVG, label, shortcut string) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // myPlaylists lists the listener's playlists under a header that opens
 // and closes them: those they made, if mine, with a button to make one
 // and a menu to rename them, or else with a menu to unsave them.
-func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, mine bool, collapsed *bool) {
-	if len(lists) == 0 {
-		if mine {
-			a.mineSidebar.drag = ""
-		}
-		return
-	}
-	p := a.pal
-	ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 0, 6, 0).Children(func() {
-		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(28).PaddingX(10).Gap(6).Radius(8).
-			AlignItems(ui.Center).Justify(ui.Start).Role(ui.RoleDisclosure).Label(title)
-		if b.Clicked() {
-			*collapsed = !*collapsed
-		}
-		a.contextMenu(b, false, func() [][]menuAction { return a.sideMenu(title) }, nil)
-		b.Expanded(!*collapsed)
-		if b.Hovered() {
-			b.Background(p.hover)
-		}
-		b.Children(func() {
-			ui.Text(c, title).FontSize(a.side().title).FontWeight(600).TextColor(p.faint).Grow(1)
-			turn := float32(0)
-			if *collapsed {
-				turn = -90
-			}
-			ui.Icon(c, iconDown).Size(12, 12).TextColor(p.faint).Rotate(b.AnimateTo("turn", turn, motionFast))
-		})
-		if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, "新建歌单").Size(26, 26).Radius(8).Clicked() {
-			a.newPlaylist(nil)
-		}
-	})
-	if *collapsed {
-		if mine {
-			a.mineSidebar.drag = ""
-		}
-	} else {
-		rows := ui.Column(c.Key(title + "-rows")).Gap(sidePlaylistGap)
-		if a.motion > motionOff {
-			rows.Transition(ui.ElementTransition{Animation: &motionPane, Enter: &ui.Motion{Collapse: true}, Exit: &ui.Motion{Collapse: true}})
-		}
-		rows.Children(func() {
-			if mine {
-				a.minePlaylistRows(c, rows, lists)
-				return
-			}
-			shown := a.sideShown(len(lists))
-			a.playlistRows(c, lists[:shown], false)
-			if shown < len(lists) {
-				a.sideMore(c, len(lists), mineSaved)
-			}
-		})
-	}
+func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, collapsed *bool) {
+	panicStub()
 }
 
 // playlistRows lists playlists in the sidebar.
-func (a *app) playlistRows(c *ui.Context, lists []music.Playlist, mine bool) {
+func (a *app) playlistRows(lists []music.Playlist, mine bool) {
 	for i := range lists {
-		a.playlistRow(c, &lists[i], mine, false)
+		a.playlistRow(&lists[i], mine, false)
 	}
 }
 
-func (a *app) playlistRow(c *ui.Context, pl *music.Playlist, mine, sortable bool) {
+func (a *app) playlistRow(pl *music.Playlist, mine, sortable bool) {
 	if !sortable {
-		a.playlistButton(c, pl, mine, false)
+		a.playlistButton(pl, mine, false)
 		return
 	}
-	ui.Box(c.Key(pl.ID)).Height(a.side().row).Children(func() {
-		a.minePlaylistGrip(c, pl, a.playlistButton(c, pl, mine, true))
+	// TODO(mygo 1.0): .Height(a.side().row) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Key(pl.ID).Style(s.Height(a.side().row)).Children(func() {
+		a.minePlaylistGrip(pl, a.playlistButton(pl, mine, true))
 	})
 }
 
 // playlistButton is a playlist's row in the sidebar, room kept at its end
 // for the grip of one that can be dragged (sortable).
-func (a *app) playlistButton(c *ui.Context, pl *music.Playlist, mine, sortable bool) ui.Element {
-	p := a.pal
-	ref := listRef(pl)
-	selected := a.route.page == pagePlaylist && a.route.ref == ref && !a.nowPlaying
-	d := a.side()
-	b := ui.ButtonBase(c.Key(pl.ID)).Height(d.row).Radius(8).FocusRing(false).Label(pl.Name)
-	bg := ui.Transparent
-	if (b.Hovered() || a.menuHeld(b)) && !selected {
-		bg = p.hover
-	}
-	b.Background(b.AnimateColor("bg", bg, motionHover))
-	a.navRowContent(c, b, selected, 8, func() {
-		a.cover(c, a.playlistCover(ref, pl), 96, d.cover, d.coverRadius)
-		label := ui.Text(c, pl.Name).FontSize(d.text).TextColor(p.text).SingleLine().Shrink(1).MinWidth(0)
-		if selected {
-			label.FontWeight(600)
-		}
-		if sortable {
-			label.Margin(0, 12, 0, 0)
-		}
-	})
-	switch {
-	case mine && !pl.Fixed:
-		a.contextMenu(b, false, func() [][]menuAction { return a.playlistMenu(pl) }, a.playlistDetailsHead(ref, pl))
-	case !mine:
-		a.contextMenu(b, false, func() [][]menuAction {
-			return [][]menuAction{{{label: "取消收藏", icon: iconX, do: func() { a.toggleSaved(ref, *pl) }}, a.shareAction(pl)}}
-		}, a.playlistDetailsHead(ref, pl))
-	}
-	if b.Clicked() {
-		a.open(route{page: pagePlaylist, ref: ref})
-	}
-	return b
+func (a *app) playlistButton(pl *music.Playlist, mine, sortable bool) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // bootRetries is how long, and how often, the session in the keychain is

@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/local"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -148,9 +149,10 @@ func TestPrivateCoverPlayKeyboardAndMotion(t *testing.T) {
 		return nil, errors.New("offline")
 	}
 	media := music.MessageMedia{Kind: "album", ID: "89"}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		ui.Box(c).Padding(24).Children(func() { a.privateMediaCover(c, media) })
+		ui.Box().Style(s.Padding(24)).Children(func() { a.privateMediaCover(media) })
 	}, 160, 140)
 	tt.Frame()
 	tt.Move(25, 25)

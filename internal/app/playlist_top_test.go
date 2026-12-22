@@ -3,7 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -15,8 +17,8 @@ func TestPlaylistTopCentresItsButton(t *testing.T) {
 	a.playlists[neteaseRef(42)] = new(fixtureList(music.Playlist{ID: "42", Name: "测试歌单"}))
 	a.route = route{page: pagePlaylist, ref: neteaseRef(42)}
 	a.headGone = 1000
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Height(60).AlignItems(ui.Center).Children(func() { a.playlistTop(c) })
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Height(60), s.Align(s.Center)).Children(func() { a.playlistTop() })
 	}, 600, 60)
 	tt.Frame()
 	up, ok1 := tt.Find("回到歌单开头")

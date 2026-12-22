@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // A title too long for its room slides, as players show one: it waits a
@@ -28,43 +28,11 @@ type marqueeState struct {
 // marqueeLine is text on one line in the room it is given, sliding when it
 // does not fit. The box is what to place and size; the label is the text,
 // for what flies from it.
-func (a *app) marqueeLine(c *ui.Context, key, text string, size float32, weight int, spacing float32) (box, label ui.Element) {
-	box = ui.Box(c.Key(key)).Shrink(1).MinWidth(0).ClipX()
-	if a.more.marquees == nil {
-		a.more.marquees = map[string]*marqueeState{}
-	}
-	s := a.more.marquees[key]
-	now := time.Now()
-	if s == nil || s.text != text {
-		s = &marqueeState{text: text, start: now}
-		a.more.marquees[key] = s
-	}
-	over := box.Hovered()
-	if over && !s.hover && a.marqueeDone(s, now) {
-		s.start = now
-	}
-	s.hover = over
-
-	room := box.LayoutBounds().W
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight, LetterSpacing: spacing})
-	run := w - room
-	if room <= 0 || run <= 1 {
-		box.Children(func() {
-			label = ui.Text(c, text).FontSize(size).FontWeight(weight).LetterSpacing(spacing).SingleLine()
-		})
-		return box, label
-	}
-	off, wait, moving := a.marqueeAt(s, now, run)
-	if wait > 0 {
-		c.After(wait)
-	}
-	if moving {
-		c.AnimationFrame()
-	}
-	box.Children(func() {
-		label = ui.Text(c, text).FontSize(size).FontWeight(weight).LetterSpacing(spacing).NoWrap().Translate(-off, 0)
-	})
-	return box, label
+func (a *app) marqueeLine(key, text string, size float32, weight int, spacing float32) (box, label ui.Element) {
+	panicStub()
+	var r0 ui.Element
+	var r1 ui.Element
+	return r0, r1
 }
 
 // marqueeAt is how far a title run too long for its room has slid at now,

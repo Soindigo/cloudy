@@ -4,7 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -21,11 +22,11 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		a.settings.Accent = "#e5484d"
 		a.motion = motionFull
 		url := "https://fixture.invalid/c"
-		a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{tint: ui.RGB(20, 160, 40)})
+		a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{tint: s.RGB(20, 160, 40)})
 		a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "曲", Duration: 180000, Album: music.Album{ImageURL: url}})})
 		a.pl.SetLyrics(nil)
-		var accent ui.Color
-		tt := ui.NewTester(func(c *ui.Context) { a.view(c); accent = c.Theme().Accent }, 1200, 800)
+		var accent s.Color
+		tt := ui.NewTester(func() { a.view(); accent = s.Palette.Accent }, 1200, 800)
 		settle(tt)
 		closed := accent
 		a.settingsView.open = true

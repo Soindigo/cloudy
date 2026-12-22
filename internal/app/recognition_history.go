@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/recognition"
@@ -107,12 +108,15 @@ func (a *app) saveRecognized() {
 }
 
 // recognizedList is the songs recognized, in the dialog.
-func (a *app) recognizedList(c *ui.Context, ink paneInk) {
+func (a *app) recognizedList(ink paneInk) {
+	c := ui.Current()
 	a.loadRecognized()
 	songs := a.recognized.songs
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(songs) == 0 {
-		ui.Column(c.Key("no-records")).Padding(4, 28, 4, 28).MinHeight(72).Justify(ui.Center).Children(func() {
-			ui.Text(c, "还没有识曲记录：认出来的歌会出现在这里").FontSize(13).TextColor(ink.muted)
+		ui.Column().Key("no-records").Style(s.Padding(4, 28, 4, 28), s.MinHeight(72), s.Justify(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("还没有识曲记录：认出来的歌会出现在这里").Style(s.FontSize(13), s.TextColor(ink.muted))
 		})
 		return
 	}
@@ -125,44 +129,23 @@ func (a *app) recognizedList(c *ui.Context, ink paneInk) {
 	}
 	tracks := a.recognized.list
 	a.recheckPlayable(tracks, true, nil)
-	ui.Scroll(c.Key("records")).MaxHeight(max(a.winHeight(c)-300, 150)).Padding(4, 28, 4, 28).Gap(8).Children(func() {
+	// TODO(mygo 1.0): .MaxHeight(max(a.winHeight()-300, 150)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.ScrollView().Key("records").Style(s.MaxHeight(max(a.winHeight()-300, 150)), s.Padding(4, 28, 4, 28), s.Gap(8)).Children(func() {
 		for i := range tracks {
 			when := commentTime(time.UnixMilli(songs[i].At), c.Now())
-			a.recognizedRow(c, i, recognition.Result{Track: tracks[i]}, when, ink)
+			a.recognizedRow(i, recognition.Result{Track: tracks[i]}, when, ink)
 		}
 	})
 }
 
 // recognizedFooter is the foot of the dialog as it shows the songs recognized.
-func (a *app) recognizedFooter(c *ui.Context, ink paneInk) {
-	r := &a.recognized
-	if len(r.songs) > 0 {
-		label, color := "清空记录", ink.muted
-		if r.sure {
-			label, color = "再点一次清空", dangerColor
-		}
-		clear := a.footText(c.Key("clear-records"), label, color, ink)
-		if clear.Clicked() {
-			if r.sure {
-				a.clearRecognized()
-			}
-			r.sure = !r.sure
-		} else if r.sure && !clear.Hovered() {
-			// Moved away from, it asks again from the start.
-			r.sure = false
-		}
-	}
-	ui.Spacer(c)
-	fillButton(c.Key("back"), "返回", nil, ink.hover, ink.text, !a.songRecognition.open).OnClick(func() { r.open, r.sure = false, false })
+func (a *app) recognizedFooter(ink paneInk) {
+	panicStub()
 }
 
 // footText is a word in a dialog's foot that is pressed, with no capsule.
-func (a *app) footText(c *ui.Context, label string, color ui.Color, ink paneInk) ui.Element {
-	b := ui.ButtonBase(c).Height(32).PaddingX(2).Center().FocusRing(false).Label(label)
-	if b.Hovered() && color == ink.muted {
-		color = ink.text
-	}
-	b.TextColor(b.AnimateColor("ink", color, motionHover))
-	b.Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600) })
-	return b
+func (a *app) footText(label string, color s.Color, ink paneInk) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }

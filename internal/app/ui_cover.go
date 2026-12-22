@@ -1,12 +1,11 @@
 package app
 
 import (
-	"math"
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/shader"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -21,6 +20,7 @@ import (
 // Asked for less motion, it neither tilts nor swings, and a song coming
 // fades in over the one going.
 
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 // coverState is the cover as the pointer and the trackpad move it.
 type coverState struct {
 	off   ui.Point // where Draggable rests it, from its place
@@ -36,7 +36,7 @@ type coverState struct {
 	// its cover goes as another comes (exit).
 	track music.TrackKey
 	at    int
-	exit  *ui.Motion
+	exit  *came
 }
 
 type coverKey struct {
@@ -88,188 +88,24 @@ const swipeRest = 140 * time.Millisecond
 
 // npCover shows the cover of tr, size across, which the pointer tilts,
 // drags and flings.
-func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32) {
-	cs, pl := &a.npCoverState, a.pl
-	far := size * 1.5 // where a cover flies off to
-	fling := func(dir int) {
-		cs.flung = dir
-		cs.off = ui.Point{X: -float32(dir) * far}
-	}
-	wrap := ui.Box(c.Key(coverKey{tr.Key(), cs.gen})).Size(size, size).AlignSelf(ui.Start).Label("专辑封面")
-	a.coverContext(wrap, tr)
-	a.npSpot.cover = wrap.LayoutBounds()
-	a.flown(wrap)
-	entering := cs.enter != 0
-	if entering {
-		// A new cover's first frame: it shows where it comes in from.
-		cs.off, cs.enter = ui.Point{X: cs.enter}, 0
-	}
-	// Another song, not flung to, comes in from the side it is on in the
-	// play order, and the cover before goes off the other way.
-	var enter *ui.Motion
-	if order, at := pl.PlayOrder(); cs.track != tr.Key() {
-		if cs.exit != nil && !entering {
-			dir := float32(stepDir(cs.at, at, len(order)))
-			// Its copy leaves from this frame on, which first knows the way.
-			cs.exit.X = -dir * size * 0.5
-			enter = &ui.Motion{X: dir * size * 0.5, Scale: 0.92}
-		}
-		cs.track, cs.at, cs.exit = tr.Key(), at, &ui.Motion{Scale: 0.92}
-	}
-	exit := cs.exit
-	if cs.flung != 0 {
-		// Flown off already.
-		exit = nil
-	}
-	wrap.Transition(ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
-	wrap.Draggable(&cs.off, ui.DraggableOptions{
-		Axis: ui.Horizontal,
-		Snap: func(p ui.Point) ui.Point {
-			switch {
-			case p.X < -size*0.4:
-				fling(1)
-			case p.X > size*0.4:
-				fling(-1)
-			default:
-				return ui.Point{}
-			}
-			return cs.off
-		},
-		Animation: coverSwing,
-	})
-	if entering {
-		cs.off = ui.Point{}
-		c.AnimationFrame()
-	}
-	// Two fingers swiping across the trackpad move it as a drag does.
-	wrap.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll || !ev.Precise || cs.flung != 0 {
-			return false
-		}
-		if ev.Momentum {
-			if cs.swipe != 0 {
-				a.letSwipeGo(size, fling)
-			}
-			return cs.decided
-		}
-		if cs.swipe == 0 && math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
-			return false
-		}
-		cs.decided = false
-		cs.swipe -= ev.DX
-		cs.swipeAt = ev.Time
-		cs.off = ui.Point{X: rubber(cs.swipe, size)}
-		return true
-	})
-	if cs.swipe != 0 {
-		if c.Now().Sub(cs.swipeAt) >= swipeRest {
-			a.letSwipeGo(size, fling)
-		} else {
-			c.After(swipeRest)
-		}
-	}
-
-	// A tap, which a drag never is, closes the view, as the chevron does.
-	if wrap.Clicked() && cs.flung == 0 && cs.swipe == 0 {
-		a.nowPlaying = false
-	}
-
-	at := wrap.DragOffset()
-	if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
-		// Gone: the next cover comes in from the other side.
-		dir := cs.flung
-		cs.flung, cs.gen, cs.enter = 0, cs.gen+1, float32(dir)*far
-		if dir > 0 {
-			pl.Next()
-		} else {
-			pl.Prev()
-		}
-	}
-
-	// It tilts toward the pointer, and swings as it is dragged.
-	px, py, over := wrap.PointerPosition()
-	if a.npFlying() {
-		over = false
-	}
-	tx, ty := float32(0), float32(0)
-	if over && !wrap.Dragging() {
-		tx = clamp1(px/size*2 - 1)
-		ty = clamp1(py/size*2 - 1)
-	}
-	swing := clamp1(at.X/size) * 16
-	if c.Preferences().ReduceMotion {
-		tx, ty, swing = 0, 0, 0
-	}
-	tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}
-	ry := wrap.AnimateTo("ry", tx*7+swing, tilt)
-	rx := wrap.AnimateTo("rx", -ty*7, tilt)
-	a.npSpot.tilt = ui.Point{X: rx, Y: ry}
-	shine := float32(0)
-	if over {
-		shine = 1
-	}
-	shine = wrap.AnimateTo("shine", shine, ui.Animation{Duration: 300 * time.Millisecond})
-	gx := wrap.AnimateTo("gx", px, tilt)
-	gy := wrap.AnimateTo("gy", py, tilt)
-	a.npSpot.glare, a.npSpot.shine = ui.Point{X: gx, Y: gy}, shine
-	if over || wrap.Dragging() {
-		wrap.Cursor(ui.CursorGrab)
-	}
-	// Flying off, it fades.
-	if f := float32(math.Abs(float64(at.X))) / far; f > 0.01 {
-		wrap.Opacity(1 - 0.85*min(f, 1))
-	}
-
-	wrap.Children(func() {
-		// The cover breathes: smaller while paused, a little nearer under
-		// the pointer.
-		scale := float32(1)
-		if !pl.Playing() {
-			scale = 0.88
-		}
-		if over {
-			scale *= 1.02
-		}
-		if a.npFlying() && !a.npOpen && a.npCoverScale > 0 {
-			scale = a.npCoverScale
-		}
-		a.npCoverScale = scale
-		box := ui.Box(c).Fill().Radius(14)
-		if !a.npFlying() {
-			// During a flight one independent shadow follows both images.
-			// At rest retain the original shadow, including its pose.
-			box.Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
-		}
-		if math.Abs(float64(rx))+math.Abs(float64(ry)) > 0.05 {
-			// In depth only while tilted: flat, it draws as an image does.
-			box.RotateX(rx).RotateY(ry).Perspective(900)
-		}
-		box.AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.25}})
-		in := artIn(box, bitmap(art))
-		// The bar's holds its place, for the flight to land on, until the
-		// larger one comes in over it.
-		small := bitmap(a.art.peek(sizedImage(tr.Album.ImageURL, 120)))
-		if in < 1 && small == nil {
-			box.Background(white.Alpha(0.08))
-		}
-		box.Children(func() {
-			if in < 1 {
-				artImage(c, small, 14, 1)
-			}
-			artImage(c, bitmap(art), 14, in)
-			if shine > 0.01 {
-				drawCoverGlare(c, gx, gy, 14, shine)
-			}
-		})
-	})
+func (a *app) npCover(tr *music.Track, art *artwork, size float32) {
+	panicStub()
 }
 
-func drawCoverGlare(c *ui.Context, gx, gy, radius, shine float32) {
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+// coverGlare lights its parent, a cover, by glare: where its middle is, how
+// round the cover's corners are and how bright it shows, 0 not at all.
+func coverGlare(glare func() (at ui.Point, radius, shine float32)) {
+	box := ui.Box().PassThrough(true).Style(fills)
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		at, radius, shine := glare()
+		if shine < 0.01 {
+			return
+		}
 		glareShader().Draw(p, r, shader.Options{Radius: radius, Uniforms: map[string]any{
-			"Center": [2]float32{gx, gy}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
+			"Center": [2]float32{at.X, at.Y}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
 		}})
 	})
+	ui.Effect(func() { glare(); box.Repaint() })
 }
 
 // letSwipeGo ends a trackpad's swipe: flung if it went far enough,

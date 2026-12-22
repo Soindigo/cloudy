@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -169,54 +167,8 @@ func (a *app) setAlbumSaved(al music.Album, saved bool) {
 
 // myAlbumsSection lists the albums the listener saved, a row each as their
 // playlists, with a menu of how to order them.
-func (a *app) myAlbumsSection(c *ui.Context) {
-	if a.profile == nil {
-		return
-	}
-	if len(a.myAlbums) == 0 && !a.myAlbumsBusy {
-		return
-	}
-	p := a.pal
-	const title = "我的专辑"
-	ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 0, 6, 0).Children(func() {
-		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(28).PaddingX(10).Gap(6).Radius(8).
-			AlignItems(ui.Center).Justify(ui.Start).Role(ui.RoleDisclosure).Label(title)
-		if b.Clicked() {
-			a.albumsCollapsed = !a.albumsCollapsed
-		}
-		a.contextMenu(b, false, func() [][]menuAction { return a.sideMenu(title) }, nil)
-		b.Expanded(!a.albumsCollapsed)
-		if b.Hovered() {
-			b.Background(p.hover)
-		}
-		b.Children(func() {
-			ui.Text(c, title).FontSize(a.side().title).FontWeight(600).TextColor(p.faint).Grow(1)
-			turn := float32(0)
-			if a.albumsCollapsed {
-				turn = -90
-			}
-			ui.Icon(c, iconDown).Size(12, 12).TextColor(p.faint).Rotate(b.AnimateTo("turn", turn, motionFast))
-		})
-		more := iconButton(c.Key("album-sort"), iconMore, 13, p.faint, "专辑排序").Size(26, 26).Radius(8)
-		if more.Clicked() {
-			a.menuBelow(more, false, a.albumSortMenu(), nil)
-		}
-	})
-	if a.albumsCollapsed {
-		return
-	}
-	rows := ui.Column(c.Key(title + "-rows")).Gap(4)
-	if a.motion > motionOff {
-		rows.Transition(ui.ElementTransition{Animation: &motionPane, Enter: &ui.Motion{Collapse: true}, Exit: &ui.Motion{Collapse: true}})
-	}
-	rows.Children(func() {
-		albums := a.sortedAlbums()
-		shown := a.sideShown(len(albums))
-		a.albumRows(c, albums[:shown])
-		if shown < len(albums) {
-			a.sideMore(c, len(albums), mineAlbums)
-		}
-	})
+func (a *app) myAlbumsSection() {
+	panicStub()
 }
 
 // albumSortMenu is the menu of the orders, and of loading the albums again.
@@ -237,40 +189,6 @@ func (a *app) albumSortMenu() [][]menuAction {
 }
 
 // albumRows lists saved albums in the sidebar.
-func (a *app) albumRows(c *ui.Context, albums []music.Album) {
-	p := a.pal
-	if len(albums) == 0 {
-		label := "还没有收藏专辑"
-		if a.myAlbumsErr != "" {
-			label = a.myAlbumsErr
-		}
-		ui.Text(c, label).FontSize(12).TextColor(p.faint).Padding(6, 10, 6, 10)
-		return
-	}
-	for i := range albums {
-		al := &albums[i]
-		selected := a.route.page == pageAlbum && a.route.ref == accountRef(al.ID) && !a.nowPlaying
-		d := a.side()
-		b := ui.ButtonBase(c.Key(al.ID)).Height(d.row).Radius(8).FocusRing(false).Label(al.Name)
-		bg := ui.Transparent
-		if (b.Hovered() || a.menuHeld(b)) && !selected {
-			bg = p.hover
-		}
-		b.Background(b.AnimateColor("bg", bg, motionHover))
-		a.navRowContent(c, b, selected, 8, func() {
-			a.cover(c, al.ImageURL, 96, d.cover, d.coverRadius)
-			label := ui.Text(c, al.Name).FontSize(d.text).TextColor(p.text).SingleLine().Shrink(1).MinWidth(0)
-			if selected {
-				label.FontWeight(600)
-			}
-		})
-		a.contextMenu(b, false, func() [][]menuAction {
-			return [][]menuAction{{
-				{label: "取消收藏", icon: iconX, do: func() { a.toggleAlbum(*al) }},
-			}}
-		}, nil)
-		if b.Clicked() {
-			a.open(route{page: pageAlbum, ref: accountRef(al.ID)})
-		}
-	}
+func (a *app) albumRows(albums []music.Album) {
+	panicStub()
 }

@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -40,69 +40,8 @@ func (a *app) rowActsHeld(tr *music.Track) bool {
 
 // rowActs are tr's buttons in its row, listed in playlist pid if set, shown as far
 // as shown says, 0 to 1. A file NetEase knows nothing of has its menu only.
-func (a *app) rowActs(c *ui.Context, row ui.Element, tr *music.Track, pid music.Ref, show bool) {
-	p := a.pal
-	k := b2f(show)
-	if a.motion != motionOff {
-		k = row.AnimateTo("acts", k, motionHover)
-	}
-	acts := ui.Row(c.Key("acts")).Width(rowActsW).Shrink(0).Margin(0, 10, 0, 0).Gap(2).AlignItems(ui.Center).Justify(ui.End)
-	if k < 0.999 {
-		acts.Opacity(k)
-	}
-	if !show {
-		// Away, they take no clicks: the row's are its own.
-		acts.PassThrough()
-	}
-	if k < 0.005 {
-		// Gone, they are not built, their room kept: a long list's rows
-		// would have four buttons each, read out and clicked by name.
-		acts.Children(func() {})
-		return
-	}
-	ink := p.muted
-	song := *tr
-	// A right click on one of them is on the row: its menu.
-	menu := func(b ui.Element) ui.Element {
-		a.songContext(b, &song, pid)
-		return b
-	}
-	acts.Children(func() {
-		netEase := tr.Source == music.NetEase && !tr.IsEpisode()
-		if !netEase && !a.downloadable(tr) {
-			// Their room kept, the rows' columns stay in line.
-			ui.Box(c).Size(rowActsSize+12, rowActsSize+12)
-		} else if a.downloadedSong(tr) {
-			done := menu(iconButton(c.Key("downloaded"), iconRowDownloaded, rowActsSize, p.accent.Alpha(0.85), "已下载"))
-			done.Tooltip("已下载")
-		} else if b := menu(iconButton(c.Key("download"), iconRowDownload, rowActsSize, ink, "下载")).Tooltip("下载"); b.Clicked() {
-			a.startDownload(song)
-		}
-		if netEase {
-			add := menu(iconButton(c.Key("add"), iconRowAdd, rowActsSize, ink, "添加到歌单")).Tooltip("添加到歌单")
-			if add.Clicked() {
-				a.rowAddTo(add, song, pid)
-			}
-		} else {
-			ui.Box(c).Size(rowActsSize+12, rowActsSize+12)
-		}
-		if commentable(tr) {
-			cm := menu(iconButton(c.Key("comments"), iconComment, rowActsSize-1, ink, "查看评论")).Tooltip("评论")
-			if a.songCommentsOut(tr.Key()) {
-				cm.TextColor(p.text)
-			}
-			if cm.Clicked() {
-				a.toggleSongComments(song)
-			}
-		} else {
-			ui.Box(c).Size(rowActsSize+12, rowActsSize+12)
-		}
-		more := menu(iconButton(c.Key("more"), iconMore, rowActsSize, ink, "更多")).Tooltip("更多")
-		if more.Clicked() {
-			a.more.rowActs = song.Key()
-			a.menuBelow(more, false, a.songActions(&song, pid), a.songHead(&song))
-		}
-	})
+func (a *app) rowActs(row ui.Element, tr *music.Track, pid music.Ref, show bool) {
+	panicStub()
 }
 
 // downloadedSong reports whether tr is downloaded, its file in the

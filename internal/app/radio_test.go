@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -160,7 +161,7 @@ func TestFMCoversKeepDepartingUntilFaded(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{namedSong(1, "一"), namedSong(2, "二"), namedSong(3, "三"), namedSong(4, "四")})
 	a.pl.AttachRadio(fmRadio(music.FMDefault), func(func([]music.Track)) {})
-	tt := ui.NewTester(func(c *ui.Context) { a.fmCovers(c, a.pl.Current()) }, 360, 300)
+	tt := ui.NewTester(func() { a.fmCovers(a.pl.Current()) }, 360, 300)
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()
@@ -267,7 +268,7 @@ func TestFMPageFrames(t *testing.T) {
 			for i := 0; i < len(img.Pix); i += 4 {
 				img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 60, 180, 110, 255
 			}
-			a.art.add(picture.Sized(url, 600), &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(img), tint: ui.RGB(60, 180, 110), used: time.Now(), size: 1})
+			a.art.add(picture.Sized(url, 600), &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(img), tint: s.RGB(60, 180, 110), used: time.Now(), size: 1})
 			a.art.add(picture.Sized(url, 600)+"#backdrop", a.art.peek(picture.Sized(url, 600)))
 			a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "一", Album: music.Album{ImageURL: url}})})
 		}

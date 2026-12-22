@@ -7,7 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -363,28 +364,10 @@ func cadenzaFit(measure func(string, float32) (float32, float32), l *lyrics.Line
 }
 
 // cadenzaLayoutOf lays out l on 心象 in room, keeping the last few.
-func (a *app) cadenzaLayoutOf(c *ui.Context, l *lyrics.Line, room ui.Rect) *cadenzaLayout {
-	face := ""
-	if a.lyricsOwnFont() {
-		face = a.lyricFamily()
-	}
-	s := &a.settings
-	fonts := strings.Join([]string{s.Font, s.FontLatin, s.FontJa, s.LyricFont, s.LyricFontLatin, s.LyricFontJa}, "|")
-	key := cadenzaKey{line: l, words: len(l.Words), fonts: fonts, width: room.W, room: room.H}
-	st := &a.cadenza
-	for _, k := range st.layouts {
-		if k.key == key {
-			return k.layout
-		}
-	}
-	lay := cadenzaFit(func(text string, f float32) (float32, float32) {
-		return c.MeasureText(0, ui.Span{Text: text, Size: f, Weight: 800, Font: face})
-	}, l, room.W, room.H)
-	st.layouts = append(st.layouts, cadenzaKeyed{key, &lay})
-	if len(st.layouts) > 4 {
-		st.layouts = st.layouts[1:]
-	}
-	return &lay
+func (a *app) cadenzaLayoutOf(l *lyrics.Line, room ui.Rect) *cadenzaLayout {
+	panicStub()
+	var r0 *cadenzaLayout
+	return r0
 }
 
 // cadenzaChoruses returns where the choruses of the song playing are, as
@@ -473,147 +456,13 @@ func cadenzaLetterGlow(t, from, to float32, i, n int) float32 {
 
 // cadenzaLine shows l on 心象 as it is at pos, in room, the whole line at
 // opacity fade, swelling a little as it goes.
-func (a *app) cadenzaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, room ui.Rect, fade float32, accent ui.Color) {
-	if len(l.Words) == 0 {
-		return
-	}
-	lay := a.cadenzaLayoutOf(c, l, room)
-	t := float32(pos.Seconds())
-	// How much the cloud floats: Folia's for music about as loud as most
-	// is, the same at every moment, for seeking to show the frame playing
-	// would.
-	energy, still := float32(0.35), a.motion == motionOff
-	if still {
-		energy = 0
-	}
-	// The cloud floats up and down, a little above the middle, kept in.
-	cx := room.W / 2
-	cy := room.H*0.44 + float32(math.Sin(float64(t)*2.3))*(3+energy*8)*b2f(!still)*float32(a.stageAmp())
-	cy = min(max(cy, -lay.box.Y+8), room.H-(lay.box.Y+lay.box.H)-8)
-
-	chorus := false
-	lines, _ := a.shownLyrics()
-	for _, s := range a.cadenzaChoruses(lines) {
-		if l.At < s.End && l.End > s.Start {
-			chorus = true
-		}
-	}
-
-	// Waiting words under the sung, the word being sung over all.
-	rank := func(w lyrics.Word) int {
-		end := cadenzaEnd(w)
-		switch {
-		case pos >= w.Start-cadenzaLead && pos <= end:
-			return 2
-		case pos > end:
-			return 1
-		}
-		return 0
-	}
-	order := make([]int, 0, len(l.Words))
-	for r := range 3 {
-		for i, w := range l.Words {
-			if rank(w) == r {
-				order = append(order, i)
-			}
-		}
-	}
-
-	grow := 1 + 0.05*(1-fade)
-	ui.Box(c.Key(l)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Opacity(fade).Scale(grow, grow).PassThrough().Children(func() {
-		for _, i := range order {
-			a.cadenzaWord(c.Key(i), l.Words[i], lay.places[i], i, t, lay.f, cx, cy, energy, chorus, i == len(l.Words)-1, accent)
-		}
-	})
+func (a *app) cadenzaLine(l *lyrics.Line, pos time.Duration, room ui.Rect, fade float32, accent style.Color) {
+	panicStub()
 }
 
 // cadenzaWord shows a word of a line on 心象 as it is at t, seconds into
 // the song, its place p, n its place in the line, f the line's size, the
 // cloud's middle at cx, cy.
-func (a *app) cadenzaWord(c *ui.Context, word lyrics.Word, p cadenzaPlace, n int, t, f, cx, cy, energy float32, chorus, last bool, accent ui.Color) {
-	text := strings.TrimSpace(word.Text)
-	if text == "" {
-		return
-	}
-	start := float32(word.Start.Seconds())
-	from := float32((word.Start - cadenzaLead).Seconds())
-	to := float32(cadenzaEnd(word).Seconds())
-	singing := t >= from && t <= to
-
-	// Waiting: half its size, turned and unseen; sung: larger, sharp,
-	// lit; past: back to its size, a little dimmer.
-	scale := cadenzaEase(t, from, to, max(p.scale*0.5, 0.5), p.scale*1.3, p.scale, 11)
-	turn := cadenzaEase(t, from, to, 20, 0, 0, 11)
-	opacity := cadenzaEase(t, from, to, 0, 1, 0.82, 14)
-	blur := cadenzaEase(t, from, to, 10, 0, 0, 14)
-	glow := clamp01(cadenzaEase(t, from, to, 0, 1, 1, 16))
-	if opacity < 0.015 {
-		return
-	}
-	still := a.motion == motionOff
-	if singing && !still {
-		// Beating gently as it is sung, from nothing and back to it.
-		depth := clamp01(min(t-from, to-t) / 0.15)
-		scale *= 1 + float32(math.Sin(float64(t*10+start*5)))*0.04*depth
-	}
-	drift := float32(0)
-	if t > to && !still {
-		q := clamp01((t - to) / 5)
-		if q < 0.5 {
-			drift = 2 * q * q
-		} else {
-			drift = 1 - (2-2*q)*(2-2*q)/2
-		}
-	}
-	amp := float32(a.stageAmp())
-	drift *= amp
-	fx := float32(math.Sin(float64(t*1.2)+float64(n)*0.6)) * energy * 4 * amp
-	fy := float32(math.Cos(float64(t*1.5)+float64(n)*0.4)) * energy * 2.5 * amp
-
-	// White, taking the accent as it is sung, and back over most of a
-	// second after.
-	lit := float32(0)
-	switch {
-	case t < start:
-	case t <= to:
-		lit = clamp01((t - start) / max(to-start, 0.01))
-	default:
-		lit = 1 - clamp01((t-to)/0.8)
-	}
-	color := white.Mix(accent, lit)
-
-	box := ui.Box(c).Absolute().Left(cx+p.x-p.w/2).Top(cy+p.y-p.h/2).
-		Rotate(turn+p.turn*drift).Scale(scale, scale).Translate(fx+p.dx*drift, fy+p.dy*drift).Opacity(opacity).PassThrough()
-	box.Children(func() {
-		// The body is rastered for its largest, the hero's beat included,
-		// as stageWordBody takes a word's largest as 1.54 times wordScale.
-		a.stageWordBody(c.Key("body"), text, f, p.scale*1.36/1.54, blur, color)
-		if glow *= cadenzaGlow(t, start, to); glow > 0.01 || singing {
-			letters := []rune(text)
-			if !isCJK(text) && len(letters) > 1 {
-				// A word of letters lights letter by letter.
-				ui.Row(c.Key("glow")).Absolute().Top(0).Left(0).Blur(f * 0.22).PassThrough().Children(func() {
-					for i, r := range letters {
-						g := cadenzaLetterGlow(t, start, to, i, len(letters)) * clamp01(cadenzaEase(t, from, to, 0, 1, 1, 16))
-						ui.Text(c.Key(i), string(r)).FontSize(f).FontWeight(800).NoWrap().TextColor(accent.Alpha(min(0.95, g)))
-					}
-				})
-			} else if glow > 0.01 {
-				ui.Text(c.Key("glow"), text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
-					TextColor(accent.Alpha(min(0.95, glow))).Blur(f * 0.22).PassThrough()
-			}
-		}
-		if chorus && singing && t >= start {
-			// In a chorus, a ring widening about the word as it is sung.
-			sung := clamp01((t - start) / max(to-start, 0.01))
-			ui.Box(c.Key("ring")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(pt *ui.Painter, r ui.Rect) {
-				rad := max(r.W, r.H*1.08) * (0.55 + sung*0.45)
-				x, y := r.X+r.W/2, r.Y+r.H/2
-				pt.Stroke(ui.Rect{X: x - rad, Y: y - rad, W: 2 * rad, H: 2 * rad}, accent.Alpha(0.45*(1-sung)), rad, 1.2/max(scale, 0.5))
-			})
-		}
-	})
-	if a.settings.StageSparks {
-		stageSparks(box, t-start, float64(word.Start/time.Millisecond), last, accent)
-	}
+func (a *app) cadenzaWord(word lyrics.Word, p cadenzaPlace, n int, t, f, cx, cy, energy float32, chorus, last bool, accent style.Color) {
+	panicStub()
 }

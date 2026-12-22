@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -375,24 +375,7 @@ func (a *app) addAllTo(list music.Ref, tracks []music.Track) {
 // addAllMenu opens, under b, the listener's playlists tracks can all be
 // added to, and 新建歌单; signed out, it asks the listener to sign in.
 func (a *app) addAllMenu(b ui.Element, onDark bool, tracks []music.Track) {
-	if a.profile == nil {
-		a.toast = "登录后才能添加到歌单"
-		a.openLogin()
-		return
-	}
-	tracks = slices.Clone(tracks)
-	var to []menuAction
-	for i := range a.mine {
-		if pl := &a.mine[i]; !pl.Fixed {
-			ref := listRef(pl)
-			to = append(to, menuAction{label: pl.Name, icon: iconNote, pictured: true, cover: a.playlistCover(ref, pl), key: menuPlaylist(ref), do: func() { a.addAllTo(ref, tracks) }})
-		}
-	}
-	groups := [][]menuAction{{{label: "新建歌单…", icon: iconPlus, do: func() { a.newPlaylistOf(tracks) }}}}
-	if len(to) > 0 {
-		groups = append(groups, to)
-	}
-	a.menuBelow(b, onDark, groups, nil)
+	panicStub()
 }
 
 // removeFrom takes tr out of the listener's playlist list, at once in the
@@ -469,106 +452,20 @@ func (a *app) removeChosen() {
 // listener's playlists, or take it out of list, the one it is listed in,
 // if set.
 func (a *app) playlistActions(t *music.Track, list music.Ref) []menuAction {
-	if a.profile == nil {
-		return nil
-	}
-	// The list can move under the menu; the song it names cannot.
-	song := *t
-	tr := &song
-	var to []menuAction
-	for i := range a.mine {
-		if pl := &a.mine[i]; !pl.Fixed && listRef(pl) != list {
-			ref := listRef(pl)
-			to = append(to, menuAction{label: pl.Name, icon: iconNote, pictured: true, cover: a.playlistCover(ref, pl), key: menuPlaylist(ref), do: func() { a.addTo(ref, tr) }})
-		}
-	}
-	sub := [][]menuAction{{{label: "新建歌单…", icon: iconPlus, do: func() { a.newPlaylist(tr) }}}}
-	if len(to) > 0 {
-		sub = append(sub, to)
-	}
-	acts := []menuAction{{label: "添加到歌单", icon: iconPlus, sub: sub}}
-	if a.editable(list) != nil {
-		acts = append(acts, menuAction{label: "从歌单中移除", icon: iconTrash, do: func() { a.removeFrom(list, tr) }})
-	}
-	return acts
+	panicStub()
+	var r0 []menuAction
+	return r0
 }
 
 // playlistNameDialog asks for the name of a playlist to make, or a new
 // name for one.
-func (a *app) playlistNameDialog(c *ui.Context) {
-	p := a.pal
-	d := &a.naming
-	a.dialog(c, "playlist-name", 0.35, &d.open, func(panel ui.Element) {
-		a.dialogPane(panel, 26, false)
-		panel.Width(400).TextColor(a.inkOn(false).text)
-		title, action := "新建歌单", "创建"
-		if !d.rename.IsZero() {
-			title, action = "重命名歌单", "保存"
-		}
-		if d.busy {
-			action = "正在创建…"
-		}
-		ink := a.inkOn(false)
-		dialogHeader(c, ink, title, "", func() { d.open = false })
-		ui.Column(c).Padding(0, 28).Children(func() {
-			in := ui.TextInput(c.Key("name"), &d.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
-			if in.Submitted() {
-				a.submitName()
-			}
-		})
-		dialogFooter(c, func() {
-			if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).Clicked() {
-				d.open = false
-			}
-			if primaryButton(c.Key("ok"), action, nil, p, strings.TrimSpace(d.name) == "" || d.busy).Clicked() {
-				a.submitName()
-			}
-		})
-	})
+func (a *app) playlistNameDialog() {
+	panicStub()
 }
 
 // deletePlaylistDialog asks before a playlist or its songs are removed.
-func (a *app) deletePlaylistDialog(c *ui.Context) {
-	d := &a.deleting
-	removing := len(d.songs) > 0
-	if removing && d.gen != a.accountGen {
-		d.open, d.busy = false, false
-	}
-	open := d.open
-	a.dialog(c, "playlist-delete", 0.35, &open, func(panel ui.Element) {
-		a.dialogPane(panel, 26, false)
-		ink := a.inkOn(false)
-		width := float32(400)
-		title, body, label := "删除歌单", "确定删除歌单“"+d.name+"”吗？删除后无法恢复。", "删除"
-		if removing {
-			width = 420
-			title, body, label = "从歌单移除", fmt.Sprintf("确定从歌单移除选中的 %d 首吗？", len(d.songs)), "确认移除"
-		}
-		if d.busy {
-			label = "正在移除…"
-		}
-		panel.Width(width).TextColor(ink.text)
-		dialogHeader(c, ink, title, body, func() {
-			if !d.busy {
-				d.open = false
-			}
-		})
-		dialogFooter(c, func() {
-			if settingButton(c.Key("cancel"), ink, "取消", nil, d.busy, false).Clicked() {
-				d.open = false
-			}
-			if dangerButton(c.Key("ok"), label, iconTrash, !d.open || d.busy).Clicked() {
-				if removing {
-					a.removeChosen()
-				} else {
-					a.deleteChosen()
-				}
-			}
-		})
-	})
-	if !open && !d.busy {
-		d.open = false
-	}
+func (a *app) deletePlaylistDialog() {
+	panicStub()
 }
 
 // playlistMenu is what can be done with a playlist of the listener's.

@@ -1,13 +1,11 @@
 package app
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // The home page's sections under the calendar are the listener's to
@@ -155,19 +153,7 @@ func (a *app) homeSummary() string {
 // homeSettings is the sections' row in the settings, whose button opens
 // the list of them under it, as the sidebar's does.
 func (a *app) homeSettings(k *settingsKit) {
-	c := k.c
-	open := a.homeDrawer
-	label := "管理"
-	if open {
-		label = "收起"
-	}
-	k.opens("home-manage", label+"首页模块", "首页模块", a.homeSummary(), open, func() { a.homeDrawer = !open })
-	if k.probe {
-		return
-	}
-	drawer(c, "home-drawer", open, func() {
-		ui.Box(c).Padding(0, 20, 16, 20).Children(func() { a.homeManager(c, k.ink) })
-	})
+	panicStub()
 }
 
 // homeManager is the home page's sections: those shown, in their order,
@@ -175,138 +161,6 @@ func (a *app) homeSettings(k *settingsKit) {
 // with a button that hides it but the last; those hidden after, each with
 // a button that shows it again; and, changed, a button that puts them
 // back as they were. As the sidebar's (sideManager).
-func (a *app) homeManager(c *ui.Context, ink paneInk) {
-	s := &a.settings
-	var shown, hidden []string
-	for _, id := range s.homeOrder() {
-		if s.homeOn(id) {
-			shown = append(shown, id)
-		} else {
-			hidden = append(hidden, id)
-		}
-	}
-	caption := func(words string) ui.Element {
-		return ui.Text(c, words).FontSize(12).FontWeight(600).TextColor(ink.muted).Margin(10, 0, 4, 4)
-	}
-	words := func(sec homeSection) {
-		ui.Icon(c, sec.icon).Size(16, 16).TextColor(ink.muted).Shrink(0)
-		ui.Text(c, sec.label).FontSize(13.5).FontWeight(600).TextColor(ink.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	}
-	const rowH, rowGap = float32(44), float32(6)
-	const step = rowH + rowGap
-	d := &a.homeSort
-	if d.dragging && !slices.Contains(shown, d.id) {
-		d.dragging = false
-	}
-	from, to := -1, -1
-	if d.dragging {
-		from = slices.Index(shown, d.id)
-		to = max(0, min(len(shown)-1, from+int(math.Round(float64(d.dy/step)))))
-	}
-	slot := func(i int) int {
-		switch {
-		case from < 0 || i == from:
-			return i
-		case from < i && i <= to:
-			return i - 1
-		case to <= i && i < from:
-			return i + 1
-		}
-		return i
-	}
-	glide := ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.15}}
-	last := len(shown) <= 1
-	row := func(i int, id string) {
-		sec, _ := homeSectionOf(id)
-		r := ui.Row(c.Key(id)).Absolute().Top(0).Left(0).Right(0).Height(rowH).Gap(10).Padding(6, 8, 6, 8).Radius(14).
-			Background(ink.hover).AlignItems(ui.Center).Label("拖动排序 " + sec.label).Cursor(ui.CursorGrab)
-		dragged := d.dragging && d.id == id
-		if _, dy, ok := r.Dragged(); ok {
-			if !d.dragging || d.id != id {
-				*d = sideSort{id: id, dragging: true}
-			}
-			d.dy += dy
-			dragged = true
-		}
-		if _, _, ok := r.DragEnded(); ok && d.dragging && d.id == id {
-			if from >= 0 && to != from {
-				moved := slices.Delete(slices.Clone(shown), from, from+1)
-				moved = slices.Insert(moved, to, id)
-				a.homeReorder(moved)
-			}
-			d.dragging, dragged = false, false
-		}
-		pose := ui.Pose{Y: float32(slot(i)) * step}
-		if dragged {
-			lo, hi := -float32(i)*step-6, float32(len(shown)-1-i)*step+6
-			pose = ui.Pose{Y: float32(i)*step + max(lo, min(hi, d.dy)), Scale: 1.02}
-			lifted := ui.Hex("#ffffff")
-			if a.pal.dark {
-				lifted = ui.Hex("#323238")
-			}
-			r.Cursor(ui.CursorGrabbing).Shadow(0, 10, 24, -8, ui.RGBA(0, 0, 0, 0.35)).Background(lifted)
-			r.AnimatePose(pose, ui.Animation{Spring: ui.SpringOptions{Duration: 70 * time.Millisecond}})
-		} else {
-			r.AnimatePose(pose, glide)
-		}
-		r.Children(func() {
-			ui.Box(c).Size(14, 20).Shrink(0).Draw(func(p *ui.Painter, b ui.Rect) {
-				for x := range 2 {
-					for y := range 3 {
-						p.Fill(ui.Rect{X: b.X + 3 + float32(x)*6, Y: b.Y + 3 + float32(y)*6, W: 2.5, H: 2.5}, ink.faint, 1.25)
-					}
-				}
-			})
-			words(sec)
-			hide := iconButton(c.Key("hide"), iconEyeOff, 16, ink.muted, "隐藏 "+sec.label).Disabled(last)
-			if last {
-				hide.Tooltip("至少保留一个模块").Opacity(0.35)
-			}
-			if hide.Clicked() {
-				a.setHomeShown(id, false)
-			}
-		})
-	}
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			caption("显示中 · 拖动调整顺序，从上到下就是首页的顺序").Grow(1).Shrink(1).MinWidth(0)
-			if !s.homeDefault() {
-				reset := ui.ButtonBase(c.Key("home-reset")).Padding(4, 8).Radius(8).FocusRing(false).Label("恢复默认")
-				// A text action, in the accent as the settings' are (k.button).
-				fg := a.pal.accent
-				if reset.Hovered() {
-					fg = fg.Mix(ink.text, 0.25)
-				}
-				reset.Margin(10, 0, 4, 0).Children(func() {
-					ui.Text(c, "恢复默认").FontSize(12).FontWeight(600).TextColor(reset.AnimateColor("fg", fg, motionHover))
-				})
-				if reset.Clicked() {
-					a.resetHome()
-				}
-			}
-		})
-		ui.Box(c.Key("shown")).Height(float32(len(shown))*step - rowGap).Children(func() {
-			for i, id := range shown {
-				if !(d.dragging && d.id == id) {
-					row(i, id)
-				}
-			}
-			if from >= 0 {
-				row(from, d.id)
-			}
-		})
-		if len(hidden) > 0 {
-			caption("已隐藏")
-			for _, id := range hidden {
-				sec, _ := homeSectionOf(id)
-				ui.Row(c.Key(id)).Height(rowH).Gap(10).Padding(6, 8, 6, 8).Radius(14).Background(ink.hover).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(14, 20).Shrink(0)
-					words(sec)
-					if settingButton(c.Key("show"), ink, "显示", iconPlus, false, false).Label("显示 " + sec.label).Clicked() {
-						a.setHomeShown(id, true)
-					}
-				})
-			}
-		}
-	})
+func (a *app) homeManager(ink paneInk) {
+	panicStub()
 }

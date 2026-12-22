@@ -1,23 +1,23 @@
 package app
 
 import (
-	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
+// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // fontPicker is the dialog of the fonts beyond those on offer: every
 // family of the system's, and the files the listener imports.
 type fontPicker struct {
 	open   bool
 	query  string
-	box    ui.Handle
+	box    ui.Element
 	scroll ui.ScrollState
 	names  []string // the system's families, read as the dialog opens
 	// lyric says the font chosen is the lyrics' (settings.LyricFont),
@@ -36,6 +36,7 @@ const fontPickerLimit = 200
 
 func (a *app) openFontPicker(lyric bool, lang int) {
 	p := &a.settingsView.fontPick
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	p.open, p.query, p.scroll, p.lyric, p.lang = true, "", ui.ScrollState{}, lyric, lang
 	p.names = systemFontNames()
 	a.redraw()
@@ -53,95 +54,8 @@ func (a *app) setFont(id string) {
 
 // fontPickerDialog lists the system's fonts, each in itself, to search and
 // choose from, and imports a font file.
-func (a *app) fontPickerDialog(c *ui.Context) {
-	p := &a.settingsView.fontPick
-	ink := a.inkOn(false)
-	w, h := c.Size()
-	a.dialog(c, "font-picker", 0.35, &p.open, func(panel ui.Element) {
-		panel.Width(min(560, w-80)).Height(min(640, h-56)).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			lang := fontLangs[min(max(p.lang, 0), len(fontLangs)-1)]
-			title := "选择界面字体"
-			if p.lyric {
-				title = "选择歌词字体"
-			}
-			if p.lang != langChinese {
-				title = "选择" + lang.label + title[len("选择"):]
-			}
-			dialogHeader(c, ink, title, "本机已安装的字体；缺少的汉字会用默认字体显示", func() { p.open = false })
-			field := ui.Row(c).Height(34).PaddingX(12).Gap(7).Radius(999).AlignItems(ui.Center).Margin(0, 28, 10, 28)
-			if c.Focused(p.box) {
-				field.Background(a.pal.bg).Shadow(0, 0, 0, 3, a.pal.accent.Alpha(0.25)).Border(1, a.pal.accent.Alpha(0.6))
-			} else {
-				field.Background(ink.hover).Border(1, ink.line)
-			}
-			field.Children(func() {
-				ui.Icon(c, iconSearch).Size(13, 13).TextColor(ink.muted)
-				ui.TextInputBase(c.Key("font-filter"), &p.query).Bind(&p.box).Grow(1).MinWidth(0).AutoFocus().
-					Placeholder("搜索字体名称").FontSize(12.5).Label("搜索字体名称")
-				if p.query != "" && iconButton(c.Key("clear"), iconX, 11, ink.muted, "清除搜索").Size(20, 20).Clicked() {
-					p.query = ""
-				}
-			})
-			query := strings.ToLower(strings.TrimSpace(p.query))
-			var shown []string
-			more := 0
-			for _, name := range p.names {
-				if query != "" && !strings.Contains(strings.ToLower(name), query) {
-					continue
-				}
-				if len(shown) == fontPickerLimit {
-					more++
-					continue
-				}
-				shown = append(shown, name)
-			}
-			chosen := *a.fontSetting(p.lyric, p.lang)
-			ui.Scroll(c.Key("font-list")).Grow(1).Shrink(1).TrackScroll(&p.scroll).Padding(0, 20, 4, 20).Children(func() {
-				if len(shown) == 0 {
-					ui.Text(c, "没有找到匹配的字体").FontSize(13).TextColor(ink.faint).Margin(24, 0, 0, 10)
-				}
-				for _, name := range shown {
-					id := systemFontPrefix + name
-					row := ui.ButtonBase(c.Key(name)).Height(52).PaddingX(12).Gap(10).Radius(14).AlignItems(ui.Center).
-						Justify(ui.Start).FocusRing(false).Label(name)
-					if id == chosen {
-						row.Background(a.pal.accent.Alpha(0.12))
-					} else if row.Hovered() {
-						row.Background(ink.hover)
-					}
-					row.Children(func() {
-						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, name).FontSize(12).TextColor(ink.muted).SingleLine()
-							ui.Text(c, lang.sample).Font(name).FontSize(16).SingleLine()
-						})
-						if id == chosen {
-							ui.Icon(c, iconCheck).Size(14, 14).Shrink(0).TextColor(a.pal.accent)
-						}
-					})
-					if row.Clicked() {
-						a.setFont(id)
-					}
-				}
-				if more > 0 {
-					ui.Text(c, fmt.Sprintf("还有 %d 个字体，输入名称缩小范围", more)).FontSize(12).TextColor(ink.faint).Margin(10, 0, 6, 12)
-				}
-			})
-			dialogFooter(c, func() {
-				if settingButton(c.Key("font-import"), ink, "导入字体文件…", iconPlus, false, false).Clicked() {
-					a.importFont()
-				}
-				if settingButton(c.Key("font-default"), ink, "恢复默认", iconReload, false, false).Clicked() {
-					a.setFont("")
-				}
-				ui.Spacer(c)
-				if primaryButton(c.Key("font-done"), "完成", iconCheck, a.pal, false).Clicked() {
-					p.open = false
-				}
-			})
-		})
-	})
+func (a *app) fontPickerDialog() {
+	panicStub()
 }
 
 // chooseFontFile asks for a font file; tests replace it.

@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -55,7 +56,7 @@ func TestUnlikeKeepsPlaylistAndScroll(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	tt.Advance(time.Second)
-	a.trackList.ScrollTo(40, ui.Start)
+	a.trackList.ScrollTo(40, s.Start)
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

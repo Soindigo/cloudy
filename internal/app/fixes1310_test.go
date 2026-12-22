@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -247,7 +247,7 @@ func TestDownloadedSongsHaveHearts(t *testing.T) {
 // an ellipsis, as one piece longer than the column was (1.3.9).
 func TestStandingEnglishWraps(t *testing.T) {
 	var pieces []deskPiece
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		pieces = deskPieces([]rune("I don't want to play around 我们"), 32, 800, "")
 	}, 300, 300)
 	tt.Frame()

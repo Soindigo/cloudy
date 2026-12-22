@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -38,7 +38,8 @@ type trackSeen struct {
 // trackRowsLeaving notes the songs gone from the list of tracks, shown as
 // items, since the frame before, and returns the rows on their way out of
 // it. A grid of albums shows no rows.
-func (a *app) trackRowsLeaving(c *ui.Context, tracks []music.Track, items []int, grid bool) []*rowLeave {
+func (a *app) trackRowsLeaving(tracks []music.Track, items []int, grid bool) []*rowLeave {
+	c := ui.Current()
 	s := &a.trackSeen
 	view := fmt.Sprint(a.route, "|", a.plView.asked, "|", a.plView.sort, "|", a.plView.album, "|", grid)
 	var first *music.Track
@@ -46,7 +47,7 @@ func (a *app) trackRowsLeaving(c *ui.Context, tracks []music.Track, items []int,
 		first = &tracks[0]
 	}
 	if s.view == view && s.first == first && s.n == len(items) {
-		return a.leavingRows(c, "tracks")
+		return a.leavingRows("tracks")
 	}
 	rows := make([]music.TrackKey, len(items))
 	titles := make([]bool, len(items))
@@ -72,7 +73,7 @@ func (a *app) trackRowsLeaving(c *ui.Context, tracks []music.Track, items []int,
 		a.rowsLeave("tracks", c.Now(), leave...)
 	}
 	*s = trackSeen{view: view, first: first, n: len(items), rows: rows, titles: titles, items: slices.Clone(items), built: map[music.TrackKey]music.Track{}, held: s.held}
-	return a.leavingRows(c, "tracks")
+	return a.leavingRows("tracks")
 }
 
 // trackGhost is a song leaving a list as its row was: held, under the

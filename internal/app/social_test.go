@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -275,9 +275,9 @@ func TestSocialFrames(t *testing.T) {
 func TestShareIsAnIcon(t *testing.T) {
 	a := newTestApp()
 	n := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			a.sharePill(c, "歌单", "喜欢的音乐", "https://music.163.com/playlist?id=1", n, headFit{pad: 18, gap: 10})
+	tt := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			a.sharePill("歌单", "喜欢的音乐", "https://music.163.com/playlist?id=1", n, headFit{pad: 18, gap: 10})
 		})
 	}, 600, 200)
 	tt.Frame()

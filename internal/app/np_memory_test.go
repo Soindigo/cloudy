@@ -6,7 +6,7 @@ import (
 	"time"
 	"weak"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -49,8 +49,8 @@ func TestNowPlayingSettleSurvivesRedraw(t *testing.T) {
 	a.pl.Cue([]music.Track{fixtureSong(1)})
 	a.nowPlaying = true
 	closed := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		open, settled := a.npState(c)
+	tt := ui.NewTester(func() {
+		open, settled := a.npState()
 		closed = !open && settled
 	}, 160, 100)
 	tt.Advance(time.Second)

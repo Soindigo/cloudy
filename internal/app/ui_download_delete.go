@@ -3,8 +3,6 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
-
 	"github.com/nya-owo/cloudy/internal/download"
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -125,26 +123,6 @@ func (a *app) deleteDownloadItems(items []download.Item) {
 	a.redraw()
 }
 
-func (a *app) downloadDeleteDialog(c *ui.Context) {
-	d := &a.dl.deletion
-	a.dialog(c, "download-delete", 0.35, &d.open, func(panel ui.Element) {
-		ink := a.inkOn(false)
-		panel.Width(400).TextColor(ink.text)
-		a.dialogPane(panel, 26, false)
-		panel.Children(func() {
-			body := fmt.Sprintf("确定删除“%s”的本地文件吗？删除后需要重新下载。", d.track.Name)
-			if len(d.items) > 0 {
-				body = fmt.Sprintf("确定删除选中的 %d 首本地文件吗？删除后需要重新下载。", len(d.items))
-			}
-			dialogHeader(c, ink, "从本地删除", body, func() { d.open = false })
-			dialogFooter(c, func() {
-				if settingButton(c.Key("cancel"), ink, "取消", nil, false, false).Clicked() {
-					d.open = false
-				}
-				if dangerButton(c.Key("delete"), "删除", iconTrash, false).Clicked() {
-					a.deleteDownload()
-				}
-			})
-		})
-	})
+func (a *app) downloadDeleteDialog() {
+	panicStub()
 }

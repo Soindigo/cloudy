@@ -1,13 +1,11 @@
 package app
 
 import (
-	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
-	nui "github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 )
@@ -154,7 +152,7 @@ func (a *app) deskNextSize(text string, size float32) float32 {
 	if text == "" {
 		return size
 	}
-	w := nui.ShapeText(text, a.deskFont(size, 700), 0).Width
+	w := ui.ShapeText(text, a.deskFont(size, 700), 0).Width
 	if w <= deskRoom {
 		return size
 	}
@@ -233,7 +231,7 @@ func (a *app) startDeskFly(opening bool, desk mygo.Rectangle) bool {
 	*f = deskFlight{opening: opening, line: main, at: at,
 		from: ui.Rect{X: btn.X - float32(left), Y: btn.Y - float32(top), W: btn.W, H: btn.H},
 		desk: ui.Point{X: float32(desk.X - left), Y: float32(desk.Y - top)}}
-	f.win = mygo.NewFlyout(mygo.FlyoutOptions{Tray: a.tray, Hidden: true, Width: right - left, Height: bottom - top, Content: nui.View(a.deskFlyView)})
+	f.win = mygo.NewFlyout(mygo.FlyoutOptions{Tray: a.tray, Hidden: true, Width: right - left, Height: bottom - top, Content: ui.View(a.deskFlyView)})
 	showAtOnce(f.win.NativeHandle())
 	f.win.SetPosition(left, top)
 	f.win.SetAlwaysOnTop(true)
@@ -247,8 +245,8 @@ func (a *app) startDeskFly(opening bool, desk mygo.Rectangle) bool {
 func (a *app) deskFlyView() {
 	a.nFloatTheme(newLive(), true)
 	f := &a.deskFly
-	sky := nui.Box().Style(deskLayer).Draw(func(p *nui.Painter, _ nui.Rect) { a.paintDeskFly(nPainter{p}, f, f.gone) })
-	nui.OnFrame(func(fr nui.Frame) bool {
+	sky := ui.Box().Style(deskLayer).Draw(func(p *ui.Painter, _ ui.Rect) { a.paintDeskFly(winPainter{p}, f, f.gone) })
+	ui.OnFrame(func(fr ui.Frame) bool {
 		more := a.flyDesk(f, fr.Now)
 		sky.Repaint()
 		return more
@@ -344,7 +342,7 @@ func (a *app) deskFlyTime(f *deskFlight) time.Duration {
 // paintDeskFly paints the characters gone into their way, from the button
 // to where they land, and a ring going out of the button as they leave it
 // or come back.
-func (a *app) paintDeskFly(p nPainter, f *deskFlight, gone time.Duration) {
+func (a *app) paintDeskFly(p winPainter, f *deskFlight, gone time.Duration) {
 	bx, by := f.from.X+f.from.W/2, f.from.Y+f.from.H/2
 	if f.sprites {
 		a.paintDeskSprites(p, f, gone)
@@ -381,7 +379,7 @@ func (a *app) paintDeskFly(p nPainter, f *deskFlight, gone time.Duration) {
 
 // paintDeskRipple paints the ring around the button the characters fly out
 // of, or back into, total being how long they take.
-func (a *app) paintDeskRipple(p nPainter, f *deskFlight, gone, total time.Duration, bx, by float32) {
+func (a *app) paintDeskRipple(p winPainter, f *deskFlight, gone, total time.Duration, bx, by float32) {
 	// A ring goes out from the button as they leave it, or as the last of
 	// them comes back into it: a thin one, around the icon, never over it.
 	accent := a.pal.accent
@@ -404,7 +402,7 @@ func (a *app) paintDeskRipple(p nPainter, f *deskFlight, gone, total time.Durati
 // ink, lies in it: from its left to the next one's, over and under the line
 // for the edge. Spaces go with the character before them, and what the
 // lyrics' window cuts off is left out.
-func deskGlyphs(ink *nui.TextLayout, m deskMain) []ui.Rect {
+func deskGlyphs(ink *ui.TextLayout, m deskMain) []ui.Rect {
 	limit := min(ink.Width, deskRoom)
 	runes := []rune(m.shaped())
 	var out []ui.Rect
@@ -436,42 +434,6 @@ func deskGlyphs(ink *nui.TextLayout, m deskMain) []ui.Rect {
 // k of the way from the button at (bx, by), where it is a third of its size,
 // to its place, turned by turn degrees out of the way. All at their place,
 // it is the line as the lyrics' window shows it.
-func (a *app) paintDeskGlyphs(p nPainter, m deskMain, look deskLook, pos time.Duration, ox, oy float32, way func(i int, g ui.Rect) (k, turn float32), bx, by float32) {
-	ink := a.deskShape(m)
-	h := ink.Height
-	var sung *deskSung
-	if a.deskSweeps(m) {
-		at := deskSungAt(m, ink, pos)
-		sung = &at
-	}
-	paint := func() { paintDeskLine(p, ink, ox, oy, m.size, look, look.sung, sung, nil) }
-	glyphs := deskGlyphs(ink, m)
-	for i, g := range glyphs {
-		k, turn := way(i, g)
-		cx, cy := ox+g.X+g.W/2, oy+h/2
-		// The first and the last reach a little past the line, for ink
-		// over its ends.
-		clip := ui.Rect{X: ox + g.X, Y: oy + g.Y, W: g.W, H: g.H}
-		if i == 0 {
-			clip.X -= m.size * 0.4
-			clip.W += m.size * 0.4
-		}
-		if i == len(glyphs)-1 {
-			clip.W += m.size * 0.4
-		}
-		if k >= 1 {
-			p.Clip(clip, 0, paint)
-			continue
-		}
-		// Its center where it lands, and where it is now: on the way out of
-		// the button it rises sooner than it crosses, and comes down last.
-		travel := easeRange(k, 0, 1)
-		nx, ny := lerp(bx, cx, travel), lerp(by, cy, 1-(1-travel)*(1-travel))
-		// A third of its size out of the button, growing on its way, a
-		// little more just before it lands, then itself.
-		s := lerp(0.32, 1, easeRange(k, 0, 0.78)) + 0.08*float32(math.Sin(math.Pi*float64(clamp01((k-0.78)/0.22))))
-		r := turn * (1 - easeRange(k, 0.3, 1))
-		t := ui.Scaling(s, s).Then(ui.Rotation(r)).Then(ui.Translation(nx-cx, ny-cy))
-		p.Transform(t, cx, cy, func() { p.Clip(clip, 0, paint) })
-	}
+func (a *app) paintDeskGlyphs(p winPainter, m deskMain, look deskLook, pos time.Duration, ox, oy float32, way func(i int, g ui.Rect) (k, turn float32), bx, by float32) {
+	panicStub()
 }

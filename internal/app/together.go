@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/player"
 	"github.com/nya-owo/cloudy/internal/together"
 )
 
+// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // togetherState is the listener's part in a 一起听 room of the account's
 // source (its Together group): the room itself, kept by a together.Session
 // that goroutines drive, and what the views show of it. Everything here is read and changed on the main thread;
@@ -60,7 +61,7 @@ type togetherState struct {
 	open    bool
 	song    *music.Track // the song its menu opened it on, to start from
 	pasting bool
-	linkBox ui.Handle
+	linkBox ui.Element
 	link    string // what was typed or pasted in it
 	clip    string // an invitation found on the clipboard as it opened
 	friends []music.User

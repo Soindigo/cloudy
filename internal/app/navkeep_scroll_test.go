@@ -3,7 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -22,7 +23,7 @@ func TestBackKeepsPlaylistScroll(t *testing.T) {
 	for range 5 {
 		tt.Frame()
 	}
-	a.trackList.ScrollTo(80, ui.Start)
+	a.trackList.ScrollTo(80, s.Start)
 	for range 5 {
 		tt.Frame()
 	}

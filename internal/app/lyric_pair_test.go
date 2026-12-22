@@ -4,8 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	nui "github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/lyrics"
 	"github.com/nya-owo/cloudy/internal/music"
@@ -30,12 +29,12 @@ func TestLyricPairFollowsUnder(t *testing.T) {
 	}
 	views := map[string]func() shown{
 		"analysis": func() shown {
-			tt := ui.NewTester(func(c *ui.Context) { a.anLyrics(c, 1) }, 900, 200)
+			tt := ui.NewTester(func() { a.anLyrics(1) }, 900, 200)
 			tt.Frame()
 			return tt
 		},
 		"mini": func() shown {
-			tt := nui.NewTester(a.miniView, 480, 220) // the card
+			tt := ui.NewTester(a.miniView, 480, 220) // the card
 			tt.Advance(time.Second)
 			return tt
 		},
@@ -73,7 +72,7 @@ func TestAnalysisLyricsPureMusic(t *testing.T) {
 	a.settings = defaultSettings()
 	a.pl.Cue([]music.Track{fixtureTrack(7, music.Track{Name: "宝船", Duration: 200000})})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(func(c *ui.Context) { a.anLyrics(c, 1) }, 900, 200)
+	tt := ui.NewTester(func() { a.anLyrics(1) }, 900, 200)
 	tt.Frame()
 	if !tt.HasText("纯音乐，请欣赏") {
 		t.Errorf("no lyrics: shows %q", tt.Texts())

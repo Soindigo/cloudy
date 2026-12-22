@@ -12,9 +12,8 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
-	nui "github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // appLanguage is the language the app is written in. Text is in it, and
@@ -148,6 +147,7 @@ func (a *app) fontSetting(lyric bool, lang int) *string {
 // a family of its own scripts when English or Japanese has a font apart.
 func (a *app) fontFamily() string {
 	s := &a.settings
+	// TODO(mygo 1.0): ui.ScriptFonts is not in 1.0: see docs/ui/migration.md
 	return scriptFamily(uiScriptFamily, ui.ScriptFonts{Base: familyOf(s.Font), Latin: ownFamily(s.FontLatin), Kana: ownFamily(s.FontJa)})
 }
 
@@ -160,6 +160,7 @@ func (a *app) lyricFamily() string {
 	if !a.lyricsOwnFont() {
 		return a.fontFamily()
 	}
+	// TODO(mygo 1.0): ui.ScriptFonts is not in 1.0: see docs/ui/migration.md
 	f := ui.ScriptFonts{Base: familyOf(s.LyricFont), Latin: ownFamily(s.LyricFontLatin), Kana: ownFamily(s.LyricFontJa)}
 	if s.LyricFont == "" {
 		f.Base = familyOf(s.Font)
@@ -194,11 +195,13 @@ var scriptFamilies = struct {
 	count map[string]int
 }{names: map[scriptFonts]string{}, count: map[string]int{}}
 
+// TODO(mygo 1.0): ui.ScriptFonts is not in 1.0: see docs/ui/migration.md
 type scriptFonts struct {
 	name string
 	ui.ScriptFonts
 }
 
+// TODO(mygo 1.0): ui.ScriptFonts is not in 1.0: see docs/ui/migration.md
 // scriptFamily returns Base, when no language has a font apart, or else a
 // family named name that draws each script in its font.
 func scriptFamily(name string, f ui.ScriptFonts) string {
@@ -223,6 +226,7 @@ func scriptFamily(name string, f ui.ScriptFonts) string {
 		}
 		d.count[name]++
 		d.names[key] = family
+		// TODO(mygo 1.0): ui.DefineFontFamily is not in 1.0: see docs/ui/migration.md
 		ui.DefineFontFamily(family, f)
 	}
 	return family
@@ -231,10 +235,9 @@ func scriptFamily(name string, f ui.ScriptFonts) string {
 // lyricFace gives e, lyrics or what holds them, the lyrics' font, where
 // it is not the app's.
 func (a *app) lyricFace(e ui.Element) ui.Element {
-	if a.lyricsOwnFont() {
-		e.Font(a.lyricFamily())
-	}
-	return e
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // familyOf returns the family list of the font of id.
@@ -357,7 +360,7 @@ func registerFont(b []byte, family string) error {
 	if err := ui.RegisterFont(b, family); err != nil {
 		return err
 	}
-	return nui.RegisterFont(b, family)
+	return ui.RegisterFont(b, family)
 }
 
 // systemFontNames lists the families of the system, sorted, without those

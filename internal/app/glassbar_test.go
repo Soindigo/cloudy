@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/plugins/glass"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -110,10 +111,12 @@ func TestSidebarSelectionKeepsTextAboveGlass(t *testing.T) {
 	a.settings.GlobalGlass = true
 	lists := []music.Playlist{fixtureList(music.Playlist{ID: "7", Name: "收藏的歌曲"})}
 	a.route = route{page: pagePlaylist, ref: accountRef(lists[0].ID)}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		c.Root().Background(a.pal.bg)
-		ui.Column(c).Fill().Children(func() { a.playlistRows(c, lists, true) })
+		// TODO(mygo 1.0): .Background(a.pal.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		c.Root().Style(style.Background(a.pal.bg))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { a.playlistRows(lists, true) })
 	}, 220, 80)
 	tt.SetDark(true)
 	tt.Frame()
@@ -197,11 +200,12 @@ func TestGlassBackgroundRests(t *testing.T) {
 	a.pl.Cue([]music.Track{tr})
 	a.art.art[picture.Sized(tr.Album.ImageURL, 600)+"#backdrop"] = &artwork{
 		backdrop: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 16, 16))),
-		tint:     ui.RGB(90, 120, 210),
+		tint:     style.RGB(90, 120, 210),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.glassPageBackdrop(ui.Box(c).Fill())
+		a.glassPageBackdrop(ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)))
 	}, 220, 160)
 	tt.Frame()
 	tt.Advance(backdropFade + time.Second)

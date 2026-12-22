@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -48,10 +49,10 @@ func TestTrackVisibleEntranceLifecycle(t *testing.T) {
 	var probeShown float32
 	var logs []frameLog
 	record := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
+	tt := ui.NewTester(func() {
+		a.view()
 		if probeIdx >= 0 {
-			probeShown = a.rowIn(c, probeIdx)
+			probeShown = a.rowIn(probeIdx)
 		}
 		if record {
 			logs = append(logs, frameLog{pending: a.rowsPending, count: a.rowsCount, shown: probeShown})
@@ -109,9 +110,9 @@ func TestTrackVisibleEntranceLifecycle(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("settled list kept requesting frames")
 	}
-	a.trackList.ScrollTo(30, ui.Start)
+	a.trackList.ScrollTo(30, style.Start)
 	tt.Frame()
-	a.trackList.ScrollTo(0, ui.Start)
+	a.trackList.ScrollTo(0, style.Start)
 	tt.Frame()
 	if a.rowsPending || a.rowsCount != 0 || tt.FramePending() {
 		t.Fatalf("scrolling replayed entrance: pending=%v count=%d framePending=%v", a.rowsPending, a.rowsCount, tt.FramePending())
@@ -176,10 +177,10 @@ func TestTrackVisibleEntranceGroupsAndOff(t *testing.T) {
 
 	var probeIdx int
 	var probeShown float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
+	tt := ui.NewTester(func() {
+		a.view()
 		if probeIdx >= 0 {
-			probeShown = a.rowIn(c, probeIdx)
+			probeShown = a.rowIn(probeIdx)
 		}
 	}, 1200, 1800)
 

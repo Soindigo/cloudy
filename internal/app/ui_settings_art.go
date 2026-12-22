@@ -6,7 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/cloudmark"
 )
@@ -70,7 +71,7 @@ func pick2[T any](dark bool, d, l T) T {
 func stops(angle float32, at ...any) ui.LinearGradient {
 	g := ui.LinearGradient{Angle: angle}
 	for i := 0; i+1 < len(at); i += 2 {
-		g.Stops = append(g.Stops, ui.GradientStop{Color: ui.Hex(at[i].(string)), At: float32(at[i+1].(float64))})
+		g.Stops = append(g.Stops, ui.GradientStop{Color: style.Hex(at[i].(string)), At: float32(at[i+1].(float64))})
 	}
 	return g
 }
@@ -141,25 +142,15 @@ func (k *settingsKit) bare(title, words string, fn func()) {
 
 // title is the quiet title over a card.
 func (k *settingsKit) title(s string) {
-	ui.Text(k.c, s).FontSize(12.5).FontWeight(600).TextColor(k.ink.muted).Margin(24, 0, 8, 16)
+	panicStub()
 }
 
 // heroButton is a capsule on a picture: fill and its words' color are the
 // picture's own.
-func heroButton(c *ui.Context, label string, fill, fg ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Height(36).PaddingX(18).Radius(999).Center().Shrink(0).FocusRing(false).Label(label)
-	bg := fill
-	if b.Hovered() {
-		bg = fill.Mix(fg, 0.1)
-	}
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.96
-	}
-	b.Background(b.AnimateColor("bg", bg, motionHover)).TextColor(fg).AnimatePose(pose, ui.Snappy).Children(func() {
-		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
-	})
-	return b
+func heroButton(label string, fill, fg style.Color) ui.Element {
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // wave is how far along, from 0 to 1, something that repeats every period

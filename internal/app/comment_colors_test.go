@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 	"github.com/nya-owo/cloudy/internal/picture"
@@ -31,7 +32,7 @@ func mostOf(img *image.RGBA, box ui.Rect) color.RGBA {
 }
 
 // near reports whether the pixel is c, give or take a step of rounding.
-func near(px color.RGBA, c ui.Color) bool {
+func near(px color.RGBA, c s.Color) bool {
 	d := func(a, b uint8) bool { return int(a)-int(b) <= 1 && int(b)-int(a) <= 1 }
 	return d(px.R, c.R) && d(px.G, c.G) && d(px.B, c.B)
 }
@@ -83,7 +84,7 @@ func TestFollowingTheCoverLeavesTheSurfaces(t *testing.T) {
 		fixtureTrack(2, music.Track{Name: "二", Album: music.Album{ImageURL: url}}),
 	})
 	a.pl.Next()
-	warm := ui.Hex("#E0A526")
+	warm := s.Hex("#E0A526")
 	a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{tint: warm})
 	a.settings.Accent, a.settings.AccentCover = "#3D7BD9", true
 	tt.SetDark(true)
