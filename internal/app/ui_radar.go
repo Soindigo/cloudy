@@ -140,22 +140,15 @@ func (a *app) radarSection() {
 				a.foldButton(func() bool { return a.radar.open }, func() int { return len(radars) }, func() { a.radar.open = !a.radar.open })
 			})
 		})
-		type fold struct {
-			open bool
-			cols int
-		}
-		by(func() fold { return fold{a.radar.open, cols()} }, func(f fold) {
-			a.foldGrid("radars", f.open, len(radars), f.cols, 28, func() ui.Element {
-				return grid(cols).Style(s.GapX(20), s.GapY(28))
-			}, func(i int) {
-				r := radars[i]
-				a.coverCard(coverCard{
-					name:  r.name,
-					cover: func() string { return a.radarCover(r) },
-					sub:   func() string { return radarTitle(r, a.radar.lists[r.id]) },
-					play:  func() { a.loadPlaylist(accountRef(r.id), true) },
-					open:  func() { a.open(route{page: pagePlaylist, ref: accountRef(r.id)}) },
-				})
+		foldGrid(a, func() bool { return a.radar.open }, just(radars), cols, 28, func() ui.Element {
+			return grid(cols).Style(s.GapX(20), s.GapY(28))
+		}, func(r radar) string { return r.id }, func(r radar) {
+			a.coverCard(coverCard{
+				name:  r.name,
+				cover: func() string { return a.radarCover(r) },
+				sub:   func() string { return radarTitle(r, a.radar.lists[r.id]) },
+				play:  func() { a.loadPlaylist(accountRef(r.id), true) },
+				open:  func() { a.open(route{page: pagePlaylist, ref: accountRef(r.id)}) },
 			})
 		})
 	})

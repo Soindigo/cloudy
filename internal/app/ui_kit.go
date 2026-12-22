@@ -148,8 +148,19 @@ func lighter(fill s.Color) s.Color {
 		return s.Palette.AccentHover
 	case pal.solid, pal.solidDown:
 		return pal.solidLit
+	case pal.hover:
+		return themeLit(func(p palette) s.Color { return p.hover })
+	case pal.press:
+		return themeLit(func(p palette) s.Color { return p.press })
 	}
 	return fill.Mix(white, 0.12)
+}
+
+// themeLit is a color of the theme lighter, as under the pointer: the
+// theme's own names do not mix.
+func themeLit(of func(palette) s.Color) s.Color {
+	light, dark := of(paletteFor(&ui.Theme{})), of(paletteFor(&ui.Theme{Dark: true}))
+	return s.LightDark(light.Mix(white, 0.12), dark.Mix(white, 0.12))
 }
 
 // The motion of the app's controls: colors turn as the pointer comes, and a

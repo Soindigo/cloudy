@@ -3,12 +3,13 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -327,12 +328,114 @@ var subscribeShow = func(ref music.Ref, on bool) error {
 }
 
 func (a *app) podcastPage() {
-	panicStub()
+	r := a.route
+	by(func() int {
+		switch d := a.podcasts[r.ref]; {
+		case d == nil:
+			return 0
+		case d.show != nil:
+			return 3
+		case d.loading:
+			return 2
+		}
+		return 1
+	}, func(kind int) {
+		d := a.podcasts[r.ref]
+		switch kind {
+		case 1:
+			a.centered(func() string { return d.err }, func() { a.load(r) })
+		case 2:
+			m := a.pageShimmer()
+			a.trackSkeleton(m, true, func() { a.playlistHeaderSkeleton(m) })
+		case 3:
+			a.scrollPage(func() {
+				a.podcastHeader(r.ref, d)
+				a.section("节目")
+				each(func() []music.Track { return d.episodes }, func(i int, _ *music.Track) {
+					a.programRow(d, i)
+				})
+				a.pageFoot(func() *paged { return &d.page }, func() { a.loadPrograms(r.ref) })
+				when(func() bool { return d.page.loaded && len(d.episodes) == 0 }, func() { a.empty("暂无节目") })
+			})
+		}
+	})
+}
+
+// podcastHeader is a podcast's cover beside who makes it and what to do
+// with it.
+func (a *app) podcastHeader(ref music.Ref, d *podcastData) {
+	show := func() *music.Show { return d.show }
+	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 8, 0)).Children(func() {
+		a.headCover(func() string { return show().ImageURL })
+		info := ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8))
+		a.loadedIn(info, 0)
+		info.Children(func() {
+			ui.Text(now(func() string {
+				if c := show().Category; c != "" {
+					return "播客 · " + c
+				}
+				return "播客"
+			})).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(pal.accent))
+			ui.Text(now(func() string { return show().Name })).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
+			by(func() [2]string { return [2]string{show().PublisherID, show().Publisher} }, func(dj [2]string) {
+				ui.RichText(func() {
+					if dj[0] != "" {
+						a.link(dj[1], pal.muted, pal.text, route{page: pageUser, ref: music.Ref{Source: ref.Source, ID: dj[0]}})
+						ui.Text(" · ")
+					}
+					ui.Text(now(func() string {
+						return fmt.Sprintf("%d 期 · %s 人订阅", show().EpisodeCount, count(int(show().Subscribers)))
+					}))
+				}).Style(s.FontSize(13), s.TextColor(pal.muted))
+			})
+			a.introLine("播客简介", func() string { return show().Description }, music.Ref{})
+			w := now(a.pageWidth)
+			buttons, fit := a.headRow(func() bool { return w() < socialWide })
+			buttons.Children(func() {
+				pillButton(iconPlay, "播放", pal.accent, pal.onAccent).OnClick(func() { a.playProgram(d, 0) })
+				by(func() bool { return show().Subscribed }, func(subscribed bool) {
+					icon, label := iconPlus, "订阅"
+					if subscribed {
+						icon, label = iconCheck, "已订阅"
+					}
+					pillButton(icon, label, pal.solid, pal.text).OnClick(func() { a.toggleSubscribe(ref, d) })
+				})
+				a.commentPill(func() int { return show().Comments }, fit)
+				a.sharePill("播客", func() (string, string) { return show().Name, show().URL }, func() int { return show().Shares }, fit)
+			})
+		})
+	})
 }
 
 // programRow is an episode in its podcast's list, which a click plays.
-func (a *app) programRow(d *podcastData, i int, cur *music.Track) {
-	panicStub()
+func (a *app) programRow(d *podcastData, i int) {
+	// The episode as it is in the list, which a new count replaces.
+	ep := func() *music.Track { return &d.episodes[min(i, len(d.episodes)-1)] }
+	first := ep()
+	playing := now(func() bool {
+		cur := a.pl.Current()
+		return cur != nil && cur.IsEpisode() && cur.EpisodeRef() == ep().EpisodeRef()
+	})
+	row := ui.ButtonBase().Key(first.EpisodeID).Style(s.Height(60), s.PaddingX(12), s.Gap(14), s.Radius(8), s.Align(s.Center)).
+		FocusRing(false).Label(first.Name).Disabled(first.ID == "")
+	hovered := hovering(row)
+	row.Style(s.When(hovered.Get, s.Background(pal.hover)), s.When(playing, s.Background(pal.accent.Alpha(0.08))))
+	row.Children(func() {
+		a.cover(first.Album.ImageURL, 96, 40, 8)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Text(first.Name).Style(s.FontSize(13.5), s.FontWeight(500), s.SingleLine(true), s.When(playing, s.TextColor(pal.accent)))
+			ui.Text(time.UnixMilli(first.PublishedAt).Format("2006-01-02")).Style(s.FontSize(12), s.TextColor(pal.muted))
+		})
+		when(playing, a.nowPlayingBars)
+		// A liked episode's heart shows; the others' as the pointer is on them.
+		ui.Box().Style(square(32), centered).Children(func() {
+			when(func() bool { return hovered.Get() || a.isLiked(ep()) }, func() {
+				a.likeButton(ep, 15, pal.muted)
+			})
+		})
+		ui.Text(clock(first.Length())).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(pal.muted))
+	})
+	row.OnClick(func() { a.playProgram(d, i) })
 }
 
 // podcastRow is a podcast of the account's source in a list, opening its
@@ -342,18 +445,33 @@ func (a *app) podcastRow(pod *music.Show) {
 }
 
 func (a *app) showTile(ref music.Ref, name, image, publisher, description string, count int) {
-	panicStub()
+	row := ui.ButtonBase().Style(s.Padding(10, 12), s.Gap(14), s.Radius(14), s.Align(s.Center), s.Hover(s.Background(pal.hover))).FocusRing(false).Label(name)
+	row.Children(func() {
+		a.cover(image, 160, 64, 8)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text(name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true))
+			meta := []string{fmt.Sprintf("%d 期", count)}
+			if publisher != "" {
+				meta = append([]string{publisher}, meta...)
+			}
+			ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(12.5), s.TextColor(pal.muted), s.SingleLine(true))
+			if description != "" {
+				ui.Text(description).Style(s.FontSize(12.5), s.TextColor(pal.muted), s.SingleLine(true))
+			}
+		})
+	})
+	row.OnClick(func() { a.open(route{page: pagePodcast, ref: ref}) })
 }
 
 // programPane is what the episode playing is about, in Now Playing, in
 // place of a song's lyrics.
 func (a *app) programPane(tr *music.Track) {
-	ui.ScrollView().Key(tr.Key()).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
+	ui.ScrollView().Key(tr.Key()).Style(s.Grow(1), s.Padding(4, 12, 48, 0)).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		if desc == "" {
 			desc = "这期节目没有简介"
 		}
-		ui.Text(desc).Style(style.FontSize(15), style.LineHeight(1.7), style.TextColor(white.Alpha(0.75)))
+		ui.Text(desc).Style(s.FontSize(15), s.LineHeight(1.7), s.TextColor(white.Alpha(0.75)))
 	})
 }
 
@@ -456,12 +574,76 @@ func (t *podcastTab) unsubscribed(id string) {
 }
 
 func (a *app) podcastsPage() {
-	panicStub()
+	t := a.podcastTab
+	by(func() int {
+		switch {
+		case t.hotPage.loaded:
+			return 2
+		case t.loading:
+			return 1
+		}
+		return 0
+	}, func(kind int) {
+		if kind == 0 {
+			a.centered(func() string { return t.err }, a.loadPodcastTab)
+			return
+		}
+		a.pageScroller(pagePad, 48, func() {
+			a.heading(just("播客"), just(""))
+			if kind == 1 {
+				m := a.pageShimmer()
+				a.section("精选播客").Style(s.Margin(0, 0, 14, 0))
+				a.playlistCardsSkeleton(m, 1, 150, true)
+				a.section("热门播客")
+				a.playlistCardsSkeleton(m, 2, 150, true)
+				return
+			}
+			lists := []struct {
+				title string
+				pods  func() []music.Show
+			}{
+				{"我创建的", func() []music.Show { return t.mine }},
+				{"我的订阅", func() []music.Show { return t.subs }},
+				{"精选播客", func() []music.Show { return t.picks }},
+				{"热门播客", func() []music.Show { return t.hot }},
+			}
+			by(func() (has [4]bool) {
+				for i, l := range lists {
+					has[i] = len(l.pods()) > 0
+				}
+				return has
+			}, func(has [4]bool) {
+				// The first list starts right under the heading.
+				first := true
+				for i, l := range lists {
+					if !has[i] {
+						continue
+					}
+					if h := a.section(l.title); first {
+						h.Style(s.Margin(0, 0, 14, 0))
+					}
+					first = false
+					grid(a.columns(150)).Key(l.title).Style(s.GapX(20), s.GapY(28)).Children(func() {
+						ui.For(now(l.pods), func(pod music.Show) string { return pod.ID }, func(pod music.Show) {
+							a.podcastCard(&pod)
+						})
+					})
+				}
+			})
+			a.pageFoot(func() *paged { return &t.hotPage }, a.loadHotPodcasts)
+		})
+	})
 }
 
 // podcastCard is a podcast's cover over its name and, for those the
 // listener subscribes to, its newest episode; for the others, why to
 // listen.
 func (a *app) podcastCard(pod *music.Show) {
-	panicStub()
+	ref := music.Ref{Source: publicSource("podcasts"), ID: pod.ID}
+	a.coverCard(coverCard{
+		name: pod.Name, cover: func() string { return pod.ImageURL }, plays: pod.PlayCount,
+		sub:  just(cmp.Or(pod.LastEpisode, pod.Note, pod.Publisher)),
+		play: func() { a.playPodcast(ref) },
+		open: func() { a.open(route{page: pagePodcast, ref: ref}) },
+	})
 }

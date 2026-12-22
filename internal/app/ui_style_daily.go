@@ -142,17 +142,9 @@ func (a *app) recommendedGrid() {
 				a.foldButton(func() bool { return a.recOpen }, func() int { return len(recs) }, func() { a.recOpen = !a.recOpen })
 			})
 		})
-		type fold struct {
-			open bool
-			cols int
-		}
-		by(func() fold { return fold{a.recOpen, cols()} }, func(f fold) {
-			a.foldGrid("daily", f.open, len(recs), f.cols*2, 28, func() ui.Element {
-				return grid(cols).Style(s.GapX(20), s.GapY(28))
-			}, func(i int) {
-				a.playlistCard(&recs[i])
-			})
-		})
+		foldGrid(a, func() bool { return a.recOpen }, just(recs), func() int { return cols() * 2 }, 28, func() ui.Element {
+			return grid(cols).Style(s.GapX(20), s.GapY(28))
+		}, func(pl music.Playlist) string { return pl.ID }, func(pl music.Playlist) { a.playlistCard(&pl) })
 	})
 }
 

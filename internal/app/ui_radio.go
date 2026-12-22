@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -324,12 +324,142 @@ func (a *app) heartFrom(tr music.Track) {
 // fmPage is the personal FM: what it plays, large, over its cover's
 // colors, with the FM's own controls, and heart mode below.
 func (a *app) fmPage() {
-	panicStub()
+	// Keep a pending choice visible while the previous station plays on.
+	chosen := func() string {
+		if a.radioStarting != "" {
+			return a.radioStarting
+		}
+		return a.pl.Radio()
+	}
+	follow(chosen, func(chosen, _ string) {
+		for i, m := range fmModes {
+			if chosen == fmRadio(m.mode) && a.fmMode != i {
+				a.fmMode = i
+				a.redraw()
+			}
+		}
+	})
+	a.pageScroller(pagePad, 48, func() {
+		ui.Row().Style(s.Align(s.End)).Children(func() {
+			ui.Box().Style(s.Grow(1)).Children(func() { a.heading(just("私人 FM"), just("无尽推荐")) })
+			ui.Box().Style(s.Margin(0, 0, 22, 0)).Children(func() {
+				labels := make([]string, len(fmModes))
+				for i, m := range fmModes {
+					labels[i] = m.label
+				}
+				a.segmentedOf(func() int { return a.fmMode }, a.chooseFMMode, wordSegments(labels),
+					func() bool { return !isRoam(chosen()) })
+			})
+		})
+		a.fmCard()
+		a.sectionLarge("心动模式")
+		a.heartCard()
+		a.roamSection()
+	})
 }
 
 // fmCard shows the song the FM plays, or how to start it.
 func (a *app) fmCard() {
-	panicStub()
+	pl := a.pl
+	onFM := func() bool { return strings.HasPrefix(pl.Radio(), "fm:") || isRoam(pl.Radio()) }
+	tr := func() *music.Track {
+		if !onFM() {
+			return nil
+		}
+		return pl.Current()
+	}
+	pic := ui.NewMemo(now(func() *ui.Bitmap {
+		t := tr()
+		if t == nil {
+			return nil
+		}
+		return backdrop(a.art.get(sizedImage(t.Album.ImageURL, 600), true))
+	}))
+	in := nArtIn(func() bool { return pic.Get() != nil })
+	card := ui.Box().Style(s.Height(320), s.Radius(26), s.Background(s.Hex("#232328")), s.TextColor(white),
+		s.Shadow(s.BoxShadow{Y: 18, Blur: 44, Spread: -16, Color: pal.cardShade}))
+	card.Children(func() {
+		ui.Show(func() bool { return in.Get() < 1 }, func() {
+			ui.Box().PassThrough(true).Style(fills, s.Radius(26),
+				ui.GradientFill(ui.LinearGradient{Angle: 135, Oklab: true, From: s.Oklch(0.42, 0.14, 20), To: s.Oklch(0.3, 0.1, 300)}))
+		})
+		artImage(pic.Get, 26, in)
+		ui.Box().PassThrough(true).Style(fills, s.Radius(26),
+			ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+				{Color: s.RGBA(0, 0, 0, 0.35), At: 0},
+				{Color: s.RGBA(0, 0, 0, 0.1), At: 1},
+			}}))
+		ui.Row().Style(fills, s.Padding(36, 40), s.Gap(40), s.Align(s.Center)).Children(func() {
+			a.fmCovers(tr)
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Icon(iconRadio).Style(square(14), s.TextColor(white.Alpha(0.75)))
+					ui.Text(now(func() string {
+						if onFM() {
+							return radioLabel(pl.Radio())
+						}
+						return "私人 FM · " + fmModes[a.fmMode].label
+					})).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(white.Alpha(0.75)))
+				})
+				when(func() bool { return tr() == nil }, a.fmIdle, func() { a.fmSong(tr) })
+			})
+		})
+	})
+}
+
+// fmIdle says what the FM is, before it plays.
+func (a *app) fmIdle() {
+	ui.Text("听见更多好音乐").Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6))
+	ui.Text("根据你的口味，一首接一首，不停推荐").Style(s.FontSize(13.5), s.TextColor(white.Alpha(0.75)))
+	ui.Row().Style(s.Margin(18, 0, 0, 0)).Children(func() {
+		label := now(func() string {
+			if strings.HasPrefix(a.radioStarting, "fm:") {
+				return "正在调频…"
+			}
+			return "开始收听"
+		})
+		pillButton(iconPlay, label, white, s.Hex("#1d1d1f")).OnClick(a.playFM)
+	})
+}
+
+// fmSong is the song the FM plays, with the FM's controls.
+func (a *app) fmSong(tr func() *music.Track) {
+	pl := a.pl
+	ui.Text(now(func() string {
+		if t := tr(); t != nil {
+			return t.Name
+		}
+		return ""
+	})).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
+	by(func() int {
+		switch {
+		case pl.Loading():
+			return 0
+		case pl.Err() != "":
+			return 1
+		}
+		return 2
+	}, func(state int) {
+		switch state {
+		case 0:
+			ui.Text("正在缓冲…").Style(s.FontSize(14), s.TextColor(white.Alpha(0.7)), s.SingleLine(true))
+		case 1:
+			ui.Text(now(pl.Err)).Style(s.FontSize(14), s.TextColor(white), s.SingleLine(true))
+		default:
+			a.artistLinks(tr, white.Alpha(0.7), white, true).Style(s.FontSize(14), s.SingleLine(true))
+		}
+	})
+	ui.Row().Style(s.Gap(14), s.Align(s.Center), s.Margin(20, 0, 0, -8)).Children(func() {
+		when(func() bool { return a.profile != nil }, func() {
+			iconButton(iconTrash, 20, white.Alpha(0.8), "不喜欢").OnClick(a.trashFM)
+		})
+		a.likeButton(tr, 20, white.Alpha(0.8))
+		ui.ButtonBase().Label("播放/暂停").OnClick(pl.TogglePlay).Style(square(56), centered, s.Radius(999), s.Shrink(0),
+			s.Background(white), s.TextColor(s.Hex("#1d1d1f")), s.Hover(s.Scale(1.05)), s.Pressed(s.Scale(0.92)),
+			ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy})).
+			Children(func() { nPlayPause(now(pl.Playing), just(float32(22))) })
+		iconButton(iconNext, 20, white.Alpha(0.8), "下一首").OnClick(pl.Next)
+	})
 }
 
 // fmCoverKey keeps each queued cover's identity as it moves through the stack.
@@ -354,49 +484,142 @@ const fmCoverExit = 340 * time.Millisecond
 
 var fmCoverMove = ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond}}
 var fmCoverLeave = ui.Animation{Duration: fmCoverExit, Ease: ui.CubicBezier(0.3, 0, 0.7, 1)}
-var fmCoverEnter = ui.Animation{Duration: 420 * time.Millisecond, Delay: 80 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1)}
+
+// A fmCoverSlot is a cover of the stack and where it stands in it.
+type fmCoverSlot struct {
+	fmCoverItem
+	role int
+}
+
+const (
+	fmCoverNext = iota
+	fmCoverCurrent
+	fmCoverLeaving
+)
 
 // fmCovers lets the next queued cover come forward as the current one leaves.
-func (a *app) fmCovers(tr *music.Track) {
-	panicStub()
+func (a *app) fmCovers(tr func() *music.Track) {
+	const size = 232
+	c := ui.Current()
+	// The covers there are, from the back of the stack to the front.
+	slots := ui.NewMemoFunc(now(func() []fmCoverSlot {
+		t := tr()
+		if t == nil {
+			a.fmCoversState = fmCoverStack{}
+			return nil
+		}
+		queue := a.pl.Queue()
+		order, at := a.pl.PlayOrder()
+		if at < 0 || at >= len(order) {
+			return nil
+		}
+		current, next := order[at], a.pl.NextIndex()
+		key := fmCoverKey{t.Key(), current}
+		state, now := &a.fmCoversState, c.Now()
+		if state.current.key != key {
+			if state.current.track.ID != "" {
+				old := state.current
+				old.until = now.Add(fmCoverExit)
+				state.leaving = append(state.leaving, old)
+				// Read again once it has faded, to let it go.
+				c.After(fmCoverExit, func() {})
+			}
+			state.current = fmCoverItem{key: key, track: *t}
+		}
+		// A quick reversal can put a departing cover back into the queue.
+		kept := state.leaving[:0]
+		for _, item := range state.leaving {
+			if !now.Before(item.until) || item.key == key || next >= 0 && item.key == (fmCoverKey{queue[next].Key(), next}) {
+				continue
+			}
+			kept = append(kept, item)
+		}
+		clear(state.leaving[len(kept):])
+		state.leaving = kept
+		var list []fmCoverSlot
+		if next >= 0 && next != current {
+			list = append(list, fmCoverSlot{fmCoverItem{key: fmCoverKey{queue[next].Key(), next}, track: queue[next]}, fmCoverNext})
+		}
+		list = append(list, fmCoverSlot{state.current, fmCoverCurrent})
+		for i := len(state.leaving) - 1; i >= 0; i-- {
+			list = append(list, fmCoverSlot{state.leaving[i], fmCoverLeaving})
+		}
+		return list
+	}), nil)
+	move := ui.Animate(&ui.Transition{Pose: true, Opacity: true, Animation: fmCoverMove})
+	leave := ui.Animate(&ui.Transition{Pose: true, Opacity: true, Animation: fmCoverLeave})
+	ui.Box().Style(s.Width(size+36), s.Height(size), s.Shrink(0)).Children(func() {
+		when(func() bool { return tr() == nil }, func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), square(size), s.Radius(14), s.Background(white.Alpha(0.12)), centered).Children(func() {
+				ui.Icon(iconRadio).Style(square(64), s.TextColor(white.Alpha(0.85)))
+			})
+		})
+		ui.For(slots, func(it fmCoverSlot) fmCoverKey { return it.key }, func(it fmCoverSlot) {
+			slot := func() fmCoverSlot {
+				for _, x := range slots.Get() {
+					if x.key == it.key {
+						return x
+					}
+				}
+				return it
+			}
+			label := now(func() string {
+				switch x := slot(); x.role {
+				case fmCoverNext:
+					return "下一首封面：" + x.track.Name
+				case fmCoverCurrent:
+					return "当前封面：" + x.track.Name
+				}
+				return ""
+			})
+			pose := now(func() s.Attr {
+				switch slot().role {
+				case fmCoverNext:
+					return s.Of(s.X(34), s.Y(0), s.Scale(float32(size-32)/size), s.Rotate(4), s.Opacity(1), move)
+				case fmCoverCurrent:
+					scale := float32(1)
+					if !a.pl.Playing() {
+						scale = 0.94
+					}
+					return s.Of(s.X(0), s.Y(0), s.Scale(scale), s.Rotate(0), s.Opacity(1), move)
+				}
+				return s.Of(s.X(-42), s.Y(3), s.Scale(0.96), s.Rotate(-2), s.Opacity(0), leave)
+			})
+			// Fixed geometry keeps the cover on the compositor throughout the move.
+			ui.Box().Label(label).Style(s.Position(s.Absolute), s.Top(0), s.Left(0), square(size), s.Radius(14), s.Background(white.Alpha(0.12)),
+				s.Shadow(s.BoxShadow{Y: 20, Blur: 44, Spread: -10, Color: s.RGBA(0, 0, 0, 0.55)}), s.Dynamic(pose)).
+				Children(func() { a.coverFill(just(it.track.Album.ImageURL), 600, 14) })
+		})
+	})
 }
 
 // heartCard starts heart mode: songs like those the listener likes. A card
 // as the settings' are, quiet under the FM card, the one banner of the page:
 // a heart on a square of the accent, what it does, and its button.
-func (a *app) heartCard(p palette) {
-	on := a.pl.Radio() == heartRadio
-	fill, edge := p.hover, p.hairline
-	// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(edge) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	row := ui.Row().Style(style.Padding(18, 22), style.Gap(18), style.Radius(20), style.Align(style.Center), style.Background(fill), style.BorderWidth(0.5), style.BorderColor(edge))
+func (a *app) heartCard() {
+	on := func() bool { return a.pl.Radio() == heartRadio }
+	row := ui.Row().Style(s.Padding(18, 22), s.Gap(18), s.Radius(20), s.Align(s.Center), s.Background(pal.hover), s.BorderWidth(0.5), s.BorderColor(pal.hairline))
 	row.Children(func() {
-		// TODO(mygo 1.0): .Background(p.accent.Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(style.Width(48), style.Height(48), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(p.accent.Alpha(0.16)), style.TextColor(p.accent)).Children(func() { ui.Icon(iconHeartFill).Style(style.Width(22), style.Height(22)) })
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Text("从你喜欢的音乐出发").Style(style.FontSize(16), style.FontWeight(700))
-			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").Style(style.FontSize(13), style.TextColor(p.muted), style.LineHeight(1.4))
+		ui.Box().Style(square(48), s.Radius(14), centered, s.Shrink(0), s.Background(pal.accent.Alpha(0.16)), s.TextColor(pal.accent)).
+			Children(func() { ui.Icon(iconHeartFill).Style(square(22)) })
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text("从你喜欢的音乐出发").Style(s.FontSize(16), s.FontWeight(700))
+			ui.Text("根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").Style(s.FontSize(13), s.TextColor(pal.muted), s.LineHeight(1.4))
 		})
-		if on {
-			// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-			pillButton(iconX, "退出心动模式", p.press, p.text).OnClick(func() {
-				a.exitRadio()
-			})
-		}
-		label := "开启心动模式"
-		switch {
-		case a.profile == nil:
-			label = "登录后开启"
-		case on:
-			label = "正在播放"
-		case a.radioStarting == heartRadio:
-			label = "正在开启…"
-		}
-		// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-		pillButton(iconHeartFill, label, p.accent, p.onAccent).OnClick(func() {
-			a.startHeartMode()
+		when(on, func() {
+			pillButton(iconX, "退出心动模式", pal.press, pal.text).OnClick(a.exitRadio)
 		})
+		label := now(func() string {
+			switch {
+			case a.profile == nil:
+				return "登录后开启"
+			case on():
+				return "正在播放"
+			case a.radioStarting == heartRadio:
+				return "正在开启…"
+			}
+			return "开启心动模式"
+		})
+		pillButton(iconHeartFill, label, pal.accent, pal.onAccent).OnClick(a.startHeartMode)
 	})
 }
