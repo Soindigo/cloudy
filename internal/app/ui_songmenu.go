@@ -254,7 +254,6 @@ func (a *app) trackHead(name, cover, artists string) func(paneInk) {
 			a.cover(cover, 96, 40, 8).Style(s.NoShrink(true))
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				ui.Text(name).Style(s.FontSize(13.5), s.FontWeight(600), s.SingleLine(true))
-				// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(artists).Style(s.FontSize(12), s.TextColor(ink.muted), s.SingleLine(true))
 			})
 		})

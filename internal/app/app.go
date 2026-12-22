@@ -50,9 +50,6 @@ type route struct {
 	kind  music.SearchKind
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
@@ -215,15 +212,13 @@ type app struct {
 	songRecognition recognitionView
 	recognized      recognizedSongs
 
-	nowPlaying  bool
-	npFull      bool       // Now Playing taking the whole screen
-	fullHintAt  time.Time  // when the bubble telling of F11 first showed in this run
-	sysAccent   string     // the desktop's accent as #RRGGBB, "" where it has none
-	sysOpaque   bool       // the desktop asks for opaque surfaces: Windows's transparency effects off
-	npOpen      bool       // Now Playing as it last showed: open or not
-	npChangedAt time.Time  // when it last opened or closed
-	mem         memRelease // memory given back when the app is quiet (releaseSoon)
-	npPane      int        // paneLyrics, paneQueue, paneStage, paneAnalysis, paneProgram, paneCaptions, paneWall or paneWiki
+	nowPlaying bool
+	npFull     bool       // Now Playing taking the whole screen
+	fullHintAt time.Time  // when the bubble telling of F11 first showed in this run
+	sysAccent  string     // the desktop's accent as #RRGGBB, "" where it has none
+	sysOpaque  bool       // the desktop asks for opaque surfaces: Windows's transparency effects off
+	mem        memRelease // memory given back when the app is quiet (releaseSoon)
+	npPane     int        // paneLyrics, paneQueue, paneStage, paneAnalysis, paneProgram, paneCaptions, paneWall or paneWiki
 	// npComments is whether the comments are out, in their drawer at
 	// the right of Now Playing (ui_comment_drawer.go).
 	npComments bool
@@ -252,7 +247,6 @@ type app struct {
 	deskLit float32
 	// sweepPosFixed is where the music is, for lyricNow, in tests without a player.
 	sweepPosFixed time.Duration
-	queueList     trackListAt   // the songs of the queue pane, while it shows
 	queueAt       int           // the row of the queue pane last scrolled to, -1 while it is hidden
 	more          moreState     // what 1.2.13's additions keep (more_state.go)
 	loginKnown    *bool         // whether the app starts at login, once asked
@@ -284,7 +278,6 @@ type app struct {
 	npScrub          scrubState
 	glowColor        s.Color       // the color of Now Playing's glow, from the cover's
 	menu             paneMenu      // the menu open, if one is (ui_pane.go)
-	npPill           ui.Rect       // where the tab chosen is, in the row of tabs
 	barBox           ui.Element    // the player bar, which Now Playing grows from
 	barSpot, npSpot  flightSpot    // what stays as it grows, in the bar and in the view
 	npK              *ui.Animated  // how far Now Playing has opened (npAt)

@@ -52,7 +52,6 @@ type sweepKey struct {
 	spacing                 float32
 }
 
-// TODO(mygo 1.0): a *ui.TextLayout is made by ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and painted with p.Text(l, x, y, color); its Width, Height and Lines are fields, Caret and CaretAt return (x, y, h), IndexAt and PositionAt take (x, y), and its offsets count runes, not UTF-16 units
 // sweepLayout is a line laid out to be swept: the layout, its rows, and the
 // ink of each word, in the order it is sung.
 type sweepLayout struct {
