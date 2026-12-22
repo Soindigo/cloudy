@@ -27,14 +27,12 @@ const (
 	quietRunes = 140                     // the longest comment shown
 )
 
-// quietState is the quiet parts of the song Now Playing shows, and the
-// comment shown in one, kept as it fades away.
+// quietState is the quiet parts of the song Now Playing shows.
 type quietState struct {
 	track  music.TrackKey
 	lines  int  // how many lines they were found among
 	all    bool // the whole song is one quiet (settings.HotAll)
 	quiets []lyrics.Quiet
-	cm     *music.Comment
 }
 
 // quietComment returns the hot comment to show at pos, nil for none, and

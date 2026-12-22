@@ -111,15 +111,16 @@ func (a *app) stage(tr func() *music.Track, accent func() style.Color) {
 	visible := ui.NewMemo(now(func() bool { return !hidden.Get() && a.stageVisible() })).Get
 	box := ui.Box().Style(style.Grow(1), style.Font(now(a.lyricFamily)), style.Invisible(func() bool { return !visible() }))
 	type song struct {
+		track  music.TrackKey
 		id     listID
 		loaded bool
 	}
 	box.Children(func() {
-		by(func() song { lines, loaded := a.shownLyrics(); return song{sliceID(lines), loaded} }, func(key song) {
+		by(func() song { lines, loaded := a.shownLyrics(); return song{tr().Key(), sliceID(lines), loaded} }, func(key song) {
 			lines, _ := a.shownLyrics()
 			if lyrics.IsPlain(lines) {
 				ui.Column().Style(fills, style.PaddingX(func() float32 { return max(24, w()*0.12) })).Children(func() {
-					ui.DynamicOn(size, func(f float32) { a.plainLyrics("plain-stage", lines, min(34, f*0.6), true) })
+					a.plainLyrics(lines, func() float32 { return min(34, size()*0.6) }, true)
 				})
 				return
 			}
@@ -127,45 +128,16 @@ func (a *app) stage(tr func() *music.Track, accent func() style.Color) {
 			playing := func() bool {
 				return visible() && a.pl.Playing()
 			}
-			quiet, wake := ui.NewSignal[*music.Comment](nil), ui.NewSignal(0)
-			cancel := func() {}
-			ui.OnCleanup(func() { cancel() })
-			l := here()
-			ui.Effect(func() {
-				l.rev.Get()
-				wake.Get()
-				cancel()
-				cm, next := a.quietComment(tr(), lines, key.loaded, a.pl.Position())
-				if cm != nil {
-					a.quiet.cm = cm
-				}
-				quiet.Set(cm)
-				if playing() && next > 0 {
-					cancel = c.After(next+20*time.Millisecond, func() { wake.Update(func(n int) int { return n + 1 }) })
-				}
-			})
-			dim := ui.AnimateTo(func() float32 { return b2f(quiet.Get() != nil) }, ui.Animation{Duration: 600 * time.Millisecond})
-			ui.Watch(dim.Get, func(v, _ float32) {
+			q := a.quietShown(tr(), lines, key.loaded)
+			ui.Watch(q.dim, func(v, _ float32) {
 				a.scene.dim = v
 				if a.scene.repaint != nil {
 					a.scene.repaint()
 				}
 			})
-			under := style.Of(style.Invisible(func() bool { return dim.Get() > 0.98 }), ui.LiveOpacity(func() float32 {
-				if d := dim.Get(); d > 0.01 {
-					return 1 - (1-quietFaded)*d
-				}
-				return 1
-			}))
-			defer ui.Show(func() bool { return dim.Get() > 0.01 }, func() {
-				ui.DynamicOn(func() *music.Comment { quiet.Get(); return a.quiet.cm }, func(*music.Comment) {
-					ui.DynamicOn(w, func(width float32) {
-						ui.Box().Style(fills, ui.LiveOpacity(dim)).PassThrough(true).Children(func() { a.stageQuiet(1, min(64, max(36, width*0.045)), width) })
-					})
-				})
-			})
+			defer a.stageQuiet(q, size, w)
 			if len(lines) == 0 {
-				ui.Column().Style(fills, centered, under).Children(func() {
+				quietUnder(ui.Column(), q.dim).Style(fills, centered).Children(func() {
 					if !key.loaded {
 						by(playing, func(on bool) {
 							m := ui.Untrack(npShimmer)
@@ -183,11 +155,12 @@ func (a *app) stage(tr func() *music.Track, accent func() style.Color) {
 			pos := ui.NewMemo(now(func() time.Duration {
 				frame.Get()
 				visible()
-				quiet.Get()
+				q.on()
 				return a.lyricPos()
 			})).Get
 			cur := ui.NewMemo(func() int { return lyrics.Index(lines, pos()) }).Get
 			tick := func() { frame.Update(func(n int) int { return n + 1 }) }
+			l := here()
 			loop := ui.OnFrame(func(ui.Frame) bool { tick(); return true })
 			stop := func() {}
 			ui.OnCleanup(func() { stop() })
@@ -195,7 +168,7 @@ func (a *app) stage(tr func() *music.Track, accent func() style.Color) {
 				l.rev.Get()
 				frame.Get()
 				stop()
-				if !playing() || quiet.Get() != nil && dim.Get() > 0.98 {
+				if !playing() || q.on() && q.dim() > 0.98 {
 					loop.Stop()
 					return
 				}
@@ -224,7 +197,7 @@ func (a *app) stage(tr func() *music.Track, accent func() style.Color) {
 					loop.Start()
 				}
 			})
-			ui.Box().Style(fills, under).PassThrough(true).Children(func() {
+			quietUnder(ui.Box(), q.dim).Style(fills).PassThrough(true).Children(func() {
 				// Keep the same foot clear whether this line has a translation or not.
 				foot := now(func() float32 {
 					if a.settings.StageStyle == "partita" || a.settings.StageStyle == "cadenza" {

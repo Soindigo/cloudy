@@ -216,7 +216,7 @@ func (a *app) nowPlayingView() {
 		when(func() bool {
 			lines, _ := a.shownLyrics()
 			return a.sceneOn(lines)
-		}, func() { a.sceneStage(v.tr(), a.npArt, a.npArt, v.accent()) }, func() {
+		}, func() { a.sceneStage(v.tr, v.art(a), now(func() *artwork { return a.npArt }), v.accent) }, func() {
 			a.backdrop(now(func() *artwork { return a.npArt }), tint, func() float32 {
 				if glassy() {
 					return 0.53
@@ -302,7 +302,7 @@ func (a *app) nowPlayingBody(v *npView) {
 		case npStage:
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			a.stage(v.tr(), v.accent())
+			a.stage(v.tr, v.accent)
 			a.stageBar(v)
 		case npAnalysis:
 			a.analysisPane(v.tr, now(func() *artwork { return a.npArt }), v.accent, v.w, v.h, v.calm)

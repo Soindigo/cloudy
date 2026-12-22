@@ -39,10 +39,12 @@ type coverState struct {
 
 // A coverSlot is the cover of a song as it comes, stays and goes.
 type coverSlot struct {
-	tr       func() *music.Track
-	from, to float32 // where it comes in from and goes off to, in its size
-	flung    bool    // it comes in after one flung off, from as far
-	in, out  *ui.Animated
+	first bool    // it was there as the view opened
+	from  float32 // where it comes in from, in its size
+	flung bool    // it comes in after one flung off, from as far
+	// going has it go off, to to in its size.
+	going *ui.Signal[bool]
+	to    float32
 }
 
 // glareSource paints the glare as the shadow of a point, grown by Core
@@ -98,17 +100,14 @@ func (a *app) npCover(v *npView, size func() float32) {
 	// come puts the cover of what plays in, the one before going off, if it
 	// did not fly off already.
 	come := func(from float32, flung bool) {
-		slot := &coverSlot{tr: staying(v.tr), from: from, flung: flung, in: ui.NewAnimated(1, coverSlide), out: ui.NewAnimated(0, coverSlide)}
 		slots := cs.slots.Peek()
-		if last := len(slots) - 1; flung {
+		last := len(slots) - 1
+		slot := &coverSlot{first: last < 0, from: from, flung: flung, going: ui.NewSignal(false)}
+		if flung {
 			slots = slots[:last]
-			slot.in.Jump(0)
-			slot.in.Animate(1, coverSwing)
 		} else if last >= 0 {
 			slots[last].to = -from
-			slots[last].out.Set(1)
-			slot.in.Jump(0)
-			slot.in.Set(1)
+			slots[last].going.Set(true)
 		}
 		cs.slots.Set(append(slices.Clone(slots), slot))
 		cs.off.Set(ui.Point{})
@@ -118,7 +117,7 @@ func (a *app) npCover(v *npView, size func() float32) {
 	box := ui.Box().Style(square(size), s.Shrink(0), s.AlignSelf(s.Start))
 	a.npSpot.cover = a.flown(box)
 	box.Children(func() {
-		ui.For(cs.slots, func(slot *coverSlot) *coverSlot { return slot }, func(slot *coverSlot) { a.npCoverSlot(slot, size, come) })
+		ui.For(cs.slots, func(slot *coverSlot) *coverSlot { return slot }, func(slot *coverSlot) { a.npCoverSlot(slot, staying(v.tr), size, come) })
 	})
 	follow(func() music.TrackKey { return v.tr().Key() }, func(k, _ music.TrackKey) {
 		switch {
@@ -139,16 +138,23 @@ func (a *app) npCover(v *npView, size func() float32) {
 
 // npCoverSlot is one of the covers in the box of npCover: the last is the one
 // the pointer moves.
-func (a *app) npCoverSlot(slot *coverSlot, size func() float32, come func(from float32, flung bool)) {
+func (a *app) npCoverSlot(slot *coverSlot, tr func() *music.Track, size func() float32, come func(from float32, flung bool)) {
 	cs, pl, c := &a.npCoverState, a.pl, ui.Current()
 	mine := func() bool { slots := cs.slots.Get(); return slots[len(slots)-1] == slot }
 	shown, dragging := ui.NewSignal(ui.Point{}), ui.NewSignal(false)
+	how := coverSlide
+	if slot.flung {
+		how = coverSwing
+	}
+	coming := ui.NewAnimated(b2f(slot.first), how)
+	coming.Set(1)
+	out := ui.AnimateTo(func() float32 { return b2f(slot.going.Get()) }, coverSlide)
 	fling := func(dir int) ui.Point {
 		cs.flung = dir
 		return ui.Point{X: -float32(dir) * coverFar * ui.Untrack(size)}
 	}
 	wrap := ui.Box().Style(fills).Label("专辑封面").IgnoreInput(func() bool { return !mine() })
-	a.coverContext(wrap, slot.tr)
+	a.coverContext(wrap, tr)
 	wrap.Draggable(cs.off, ui.DraggableOptions{
 		Axis: s.Horizontal,
 		Snap: func(p ui.Point) ui.Point {
@@ -216,7 +222,7 @@ func (a *app) npCoverSlot(slot *coverSlot, size func() float32, come func(from f
 		}
 		come(float32(dir)*coverFar, true)
 	})
-	ui.Watch(func() bool { return slot.out.Get() == 1 }, func(gone, _ bool) {
+	ui.Watch(func() bool { return out.Get() == 1 }, func(gone, _ bool) {
 		if gone {
 			cs.slots.Set(slices.DeleteFunc(slices.Clone(cs.slots.Peek()), func(o *coverSlot) bool { return o == slot }))
 		}
@@ -272,22 +278,22 @@ func (a *app) npCoverSlot(slot *coverSlot, size func() float32, come func(from f
 		flown := min(abs32(shown.Get().X)/(coverFar*size()), 1)
 		in := float32(1)
 		if !slot.flung {
-			in = clamp01(slot.in.Get())
+			in = clamp01(coming.Get())
 		}
-		return (1 - 0.85*flown) * in * (1 - clamp01(slot.out.Get()))
+		return (1 - 0.85*flown) * in * (1 - clamp01(out.Get()))
 	}), ui.LivePose(func() s.Transform {
-		in, out := slot.in.Get(), slot.out.Get()
-		t := s.Transform{X: size() * (slot.from*(1-in) + slot.to*out), Scale: 1 - 0.08*out}
+		in, gone := coming.Get(), out.Get()
+		t := s.Transform{X: size() * (slot.from*(1-in) + slot.to*gone), Scale: 1 - 0.08*gone}
 		if !slot.flung {
 			t.Scale *= lerp(0.92, 1, in)
 		}
 		return t
 	}))
-	big := a.picture(coverOf{url: func() string { return slot.tr().Album.ImageURL }, px: just(600)})
+	big := a.picture(coverOf{url: func() string { return tr().Album.ImageURL }, px: just(600)})
 	in := nArtIn(func() bool { return big.Get() != nil })
 	// The bar's holds its place, for the flight to land on, until the
 	// larger one comes in over it.
-	small := now(func() *ui.Bitmap { return bitmap(a.art.peek(sizedImage(slot.tr().Album.ImageURL, 120))) })
+	small := now(func() *ui.Bitmap { return bitmap(a.art.peek(sizedImage(tr().Album.ImageURL, 120))) })
 	wrap.Children(func() {
 		ui.Box().Style(fills, s.Radius(14), s.Background(func() s.Color {
 			if in.Get() < 1 && small() == nil {
