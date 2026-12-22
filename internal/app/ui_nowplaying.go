@@ -1489,7 +1489,9 @@ func (a *app) timedLine(i int, l lyrics.Line, at func() sungAt, style func() lin
 		ui.LiveOpacity(func() float32 { _, light := place(); return light }),
 		ui.LivePose(func() s.Transform {
 			at, _ := place()
-			at.Scale *= scale.Get()
+			// The pose scales how far it is moved along with it.
+			k := scale.Get()
+			at.Scale, at.X, at.Y = at.Scale*k, at.X*k, at.Y*k
 			return at
 		}))
 	// far is how many lines away it is from the one sung, for its blur and
