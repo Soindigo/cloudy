@@ -100,17 +100,13 @@ func TestNowPlayingSettingsAtTheCorner(t *testing.T) {
 		a.redraw()
 		tt.MoveTo(ui.Point{X: 600, Y: 400})
 		settle(tt)
-		gear, ok := tt.Find("设置")
 		full, fullOK := tt.Find("全屏 (F11)")
-		if !ok || !fullOK {
-			t.Fatalf("pane %d: settings %v, full screen %v", tc.pane, ok, fullOK)
+		if !fullOK {
+			t.Fatalf("pane %d: no full screen button", tc.pane)
 		}
-		if gear.X <= full.X || gear.Y != full.Y {
-			t.Errorf("pane %d: settings at %+v, full screen at %+v; want settings right of it", tc.pane, gear, full)
-		}
-		if err := tt.Click("设置"); err != nil {
-			t.Fatal(err)
-		}
+		// The settings are right of it. The main window's gear, unpainted
+		// below, goes by the same name: the click is where it must be.
+		tt.ClickAt(ui.Point{X: full.X + full.W + npTopGap + npTopButton/2, Y: full.Y + full.H/2})
 		settle(tt)
 		if !a.settingsView.open || a.settingsView.tab != tc.want {
 			t.Errorf("pane %d: settings open %v on %v, want %v", tc.pane, a.settingsView.open, a.settingsView.tab, tc.want)

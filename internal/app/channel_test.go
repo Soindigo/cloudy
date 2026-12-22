@@ -199,7 +199,12 @@ func TestChannelSetting(t *testing.T) {
 	if !tt.HasText("发布渠道") {
 		t.Error("gone with the reminder")
 	}
+	// Fixed for a run: a fresh view, as on a system without them.
 	previewsHere = false
+	tt = ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 560, 3000)
 	tt.Frame()
 	if tt.HasText("发布渠道") {
 		t.Error("offered where there are no previews")

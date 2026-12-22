@@ -76,7 +76,7 @@ func (a *app) pluginRow(k *settingsKit, p installedPlugin) {
 			r.desc = "已安装，未启用：网易云只能由官方插件提供"
 		}
 	}
-	r.opens = &rowOpens{key: "plugin-" + id, name: name, open: just(false), toggle: func() { a.showPlugin(id) }}
+	r.opens = &rowOpens{key: "plugin-" + id, name: just(name), open: just(false), toggle: func() { a.showPlugin(id) }}
 	k.rowOf(r, func() {
 		if p.Update != nil {
 			ui.Text("有新版本 "+p.Update.Version).Style(s.FontSize(13), s.TextColor(k.ink.muted))

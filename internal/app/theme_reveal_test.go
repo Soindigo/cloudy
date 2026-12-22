@@ -34,6 +34,9 @@ func TestThemeRevealGrowsFromTheControl(t *testing.T) {
 	if r.old == nil {
 		t.Fatal("the window as it was is not kept")
 	}
+	// A window draws the canvas with its frame; the tester only as it is
+	// asked for an image, and from what the layers hold then.
+	tt.Image()
 	// What post would run, with a window.
 	r.applied = testerNow(tt)
 	r.apply()
