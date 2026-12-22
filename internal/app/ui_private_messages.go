@@ -201,8 +201,10 @@ func (a *app) privateChatBody() {
 			t := c.Theme()
 			return s.Of(s.Padding(t.Space(1.5), t.Space(2.5)), s.Height(80), s.MinHeight(t.Space(20)), s.Radius(14), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border), s.FontSize(13))
 		}))
-		follow(func() *int { return d.stickers.emojiCaret }, func(caret, _ *int) {
-			if caret != nil {
+		// After the frame, when the field has the draft with the face in it:
+		// set sooner, the caret is held within the draft before it.
+		ui.AfterFrame(func() {
+			if caret := d.stickers.emojiCaret; caret != nil {
 				composer.SetTextSelection(*caret, *caret)
 				d.stickers.emojiCaret = nil
 			}
