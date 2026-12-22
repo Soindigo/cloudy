@@ -158,7 +158,18 @@ func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.E
 
 // pillButton is a rounded button with an icon and a label.
 func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := pillBase(c, bg, fg)
+	return pillWords(pillBase(c, bg, fg), c, icon, label)
+}
+
+// softPill is a pillButton for what a page offers beside its main button:
+// a veil the page's backdrop shows through, as the list's search and sort
+// are, not a solid grey, which sat on a colored backdrop like a patch.
+func softPill(c *ui.Context, icon *ui.SVG, label string, p palette, fg ui.Color) ui.Element {
+	return pillWords(softBase(c, p, fg), c, icon, label)
+}
+
+// pillWords puts icon and label on b, a pill.
+func pillWords(b ui.Element, c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	b.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).Size(14, 14)
@@ -170,17 +181,41 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 
 // pillIcon is a pillButton with no words, round, label its tooltip.
 func pillIcon(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := pillBase(c, bg, fg).PaddingX(0).Width(36).Justify(ui.Center).Shrink(0).Label(label).Tooltip(label)
+	return roundPill(pillBase(c, bg, fg), c, icon, label)
+}
+
+// roundPill makes b, a pill, a round one with icon alone.
+func roundPill(b ui.Element, c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	b.PaddingX(0).Width(36).Justify(ui.Center).Shrink(0).Label(label).Tooltip(label)
 	b.Children(func() { ui.Icon(c, icon).Size(14, 14) })
 	return b
 }
 
 // pillBase is the capsule of a pillButton, with nothing on it yet.
 func pillBase(c *ui.Context, bg, fg ui.Color) ui.Element {
+	return pillFilled(c, bg, bg.Mix(ui.RGB(255, 255, 255), 0.12), fg)
+}
+
+// softBase is the capsule of a softPill.
+func softBase(c *ui.Context, p palette, fg ui.Color) ui.Element {
+	return pillFilled(c, p.hover, p.press, fg)
+}
+
+// bareBase is a capsule that shows under the pointer alone, or while what it
+// opens is out (on): for what matters least in a header.
+func bareBase(c *ui.Context, p palette, fg ui.Color, on bool) ui.Element {
+	if on {
+		return pillFilled(c, p.press, p.press, fg)
+	}
+	return pillFilled(c, p.hover.Alpha(0), p.hover, fg)
+}
+
+// pillFilled is a pill filled with bg, and with over under the pointer.
+func pillFilled(c *ui.Context, bg, over, fg ui.Color) ui.Element {
 	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
 	fill := bg
 	if b.Hovered() {
-		fill = bg.Mix(ui.RGB(255, 255, 255), 0.12)
+		fill = over
 	}
 	b.Background(b.AnimateColor("bg", fill, motionHover))
 	pose := ui.Pose{}

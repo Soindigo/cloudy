@@ -148,7 +148,7 @@ func (a *app) addSourcePage(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Margin(14, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("add-plugin"), iconPuzzle, "添加其他插件…", a.pal.hover.Over(a.pal.bg), a.pal.text).Clicked() {
+			if softPill(c.Key("add-plugin"), iconPuzzle, "添加其他插件…", a.pal, a.pal.text).Clicked() {
 				a.pluginUI.adding, a.pluginUI.asked = true, false
 			}
 		})

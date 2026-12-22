@@ -569,10 +569,10 @@ func (a *app) dailyPage(c *ui.Context) {
 					if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
 						a.playList(songs, false)
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+					if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 						a.playList(songs, true)
 					}
-					if pillButton(c.Key("history"), iconHistory, "历史日推", p.hover.Over(p.bg), p.text).Clicked() {
+					if softPill(c.Key("history"), iconHistory, "历史日推", p, p.text).Clicked() {
 						a.open(route{page: pageHistoryDaily})
 					}
 					a.batchEntry(c)

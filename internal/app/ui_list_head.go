@@ -50,7 +50,7 @@ func (a *app) listHeader(c *ui.Context, h listHead) {
 				ui.Text(c, h.hint).FontSize(12.5).TextColor(p.muted).Margin(10, 0, 0, 0)
 			} else {
 				tight := playlistTight(a.pageWidth(c))
-				buttons, _ := a.headRow(c, a.pageWidth(c), tight)
+				buttons, fit := a.headRow(c, a.pageWidth(c), tight)
 				a.loadedIn(buttons, 2)
 				buttons.Children(func() {
 					if len(h.tracks) > 0 {
@@ -65,7 +65,7 @@ func (a *app) listHeader(c *ui.Context, h listHead) {
 						h.buttons(c, !tight)
 					}
 					if h.more != nil {
-						more := iconButton(c.Key("more"), iconMore, 18, p.muted, "更多")
+						more := iconButton(c.Key("more"), iconMore, 18, p.text, "更多").Margin(0, 0, 0, fit.bareGap())
 						if more.Clicked() {
 							a.menuBelow(more, false, h.more(), nil)
 						}

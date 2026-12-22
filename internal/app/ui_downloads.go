@@ -134,7 +134,7 @@ func (a *app) downloadProgress(c *ui.Context) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconDownload).Size(13, 13).TextColor(p.accent)
 			ui.Text(c, "正在下载 · "+tr.Name).FontSize(12).FontWeight(600).TextColor(p.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			if pillButton(c.Key("download-cancel"), nil, "取消", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c.Key("download-cancel"), nil, "取消", p, p.text).Clicked() {
 				a.cancelDownload()
 			}
 		})
@@ -167,16 +167,16 @@ func (a *app) downloadsEmpty(c *ui.Context) {
 		ui.Text(c, "还没有下载歌曲").FontSize(15).FontWeight(600)
 		ui.Text(c, "在任意歌曲的右键菜单里选择「下载到本机」，也可以点歌曲旁的「更多」。下载会按设置里的音质保存到本机。").FontSize(12.5).TextColor(p.muted).MaxWidth(560).TextAlign(ui.Center)
 		ui.Row(c).Wrap().GapX(10).GapY(8).Children(func() {
-			if pillButton(c, iconFolder, "打开文件夹", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c, iconFolder, "打开文件夹", p, p.text).Clicked() {
 				a.openDownloadFolder()
 			}
-			if pillButton(c, iconFolder, "更换文件夹", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c, iconFolder, "更换文件夹", p, p.text).Clicked() {
 				a.pickDownloadFolder()
 			}
-			if pillButton(c, iconReload, "重新扫描", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c, iconReload, "重新扫描", p, p.text).Clicked() {
 				a.loadDownloads(true)
 			}
-			if pillButton(c, iconHome, "去为你推荐", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c, iconHome, "去为你推荐", p, p.text).Clicked() {
 				a.open(route{page: pageHome})
 			}
 		})

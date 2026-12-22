@@ -438,7 +438,7 @@ func (a *app) playlistHeader(c *ui.Context, ref music.Ref, pl *music.Playlist) {
 						if mine != nil {
 							label = "更多"
 						}
-						more := iconButton(c.Key("more"), iconMore, 18, p.muted, label)
+						more := iconButton(c.Key("more"), iconMore, 18, p.text, label).Margin(0, 0, 0, fit.bareGap())
 						if more.Clicked() {
 							a.menuBelow(more, false, a.playlistDetailsMenu(ref, pl), a.playlistDetailsHead(ref, pl))
 						}

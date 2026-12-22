@@ -122,7 +122,8 @@ func (a *app) albumHeader(c *ui.Context, d *albumData) {
 				case albumDownloading:
 					label = "下载中"
 				}
-				if b := pillIcon(c.Key("download"), icon, label, p.hover.Over(p.bg), color); b.Clicked() {
+				b := roundPill(bareBase(c.Key("download"), p, color, false), c, icon, label).Margin(0, 0, 0, fit.bareGap())
+				if b.Clicked() {
 					a.growFrom("download-confirm", b, 18)
 					a.confirmAlbumDownload(d.album)
 				}

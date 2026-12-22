@@ -373,7 +373,7 @@ func (a *app) podcastPage(c *ui.Context) {
 					if show.Subscribed {
 						icon, label = iconCheck, "已订阅"
 					}
-					if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+					if softPill(c.Key("subscribe"), icon, label, p, p.text).Clicked() {
 						a.toggleSubscribe(r.ref, d)
 					}
 					a.commentPill(c, show.Comments, fit)

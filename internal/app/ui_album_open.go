@@ -146,10 +146,10 @@ func (a *app) albumHead(c *ui.Context, g albumGroup, tracks []music.Track) {
 					if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
 						a.playList(tracks, false)
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+					if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 						a.playList(tracks, true)
 					}
-					if !g.album.IsZero() && pillButton(c.Key("netease"), iconAlbum, albumPageLabel(g.album), p.hover.Over(p.bg), p.text).Clicked() {
+					if !g.album.IsZero() && softPill(c.Key("netease"), iconAlbum, albumPageLabel(g.album), p, p.text).Clicked() {
 						a.open(route{page: pageAlbum, ref: g.album})
 					}
 				})

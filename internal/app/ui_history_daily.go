@@ -186,18 +186,20 @@ func (a *app) historyPage(c *ui.Context) {
 				if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
 					a.playHistory(h.songs, false)
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 					a.playHistory(h.songs, true)
 				}
 				a.batchEntry(c)
 			})
 			ui.ScrollHorizontal(c.Key("history-days")).TrackScroll(&h.scroll).Height(44).Gap(8).Children(func() {
 				for _, day := range h.days {
-					bg, fg := p.hover.Over(p.bg), p.text
+					var b ui.Element
 					if day == h.date {
-						bg, fg = p.accent, p.onAccent
+						b = pillButton(c.Key("day:"+day), nil, dayWord(day), p.accent, p.onAccent)
+					} else {
+						b = softPill(c.Key("day:"+day), nil, dayWord(day), p, p.text)
 					}
-					if pillButton(c.Key("day:"+day), nil, dayWord(day), bg, fg).Clicked() {
+					if b.Clicked() {
 						a.pickHistoryDay(day)
 					}
 				}

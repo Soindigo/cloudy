@@ -276,7 +276,7 @@ func TestShareIsAnIcon(t *testing.T) {
 	a := newTestApp()
 	n := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
+		ui.Row(c).Padding(0, 0, 0, 20).Children(func() {
 			a.sharePill(c, "歌单", "喜欢的音乐", "https://music.163.com/playlist?id=1", n, headFit{pad: 18, gap: 10})
 		})
 	}, 600, 200)

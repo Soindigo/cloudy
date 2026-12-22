@@ -361,14 +361,14 @@ func (a *app) stylePage(c *ui.Context) {
 					if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
 						a.playList(songs, false)
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+					if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 						a.playList(songs, true)
 					}
 					label := styleNames(s.songs.Picked)
 					if label == "" {
 						label = "选择风格"
 					}
-					if pillButton(c.Key("styles"), iconWand, label, p.hover.Over(p.bg), p.text).Label("选择风格：" + label).Clicked() {
+					if softPill(c.Key("styles"), iconWand, label, p, p.text).Label("选择风格：" + label).Clicked() {
 						a.openStylePicker()
 					}
 					a.batchEntry(c)

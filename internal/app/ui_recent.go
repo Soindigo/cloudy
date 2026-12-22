@@ -38,17 +38,17 @@ func (a *app) recentPage(c *ui.Context) {
 				if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
 					a.playList(tracks, false)
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 					a.playList(tracks, true)
 				}
 				if len(r.played) == 0 {
 					return
 				}
-				label, color := "清空记录", p.text
+				label := "清空记录"
 				if r.sure {
-					label, color = "再点一次清空", p.accent
+					label = "再点一次清空"
 				}
-				clear := pillButton(c.Key("clear"), iconTrash, label, p.hover.Over(p.bg), color)
+				clear := softPill(c.Key("clear"), iconTrash, label, p, p.text)
 				if clear.Clicked() {
 					if r.sure {
 						a.clearHistory()

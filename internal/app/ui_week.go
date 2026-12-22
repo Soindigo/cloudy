@@ -393,7 +393,7 @@ func (a *app) weekPlayButtons(c *ui.Context, tracks []music.Track) {
 		if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
 			a.playList(tracks, false)
 		}
-		if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+		if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 			a.playList(tracks, true)
 		}
 	})
@@ -566,7 +566,7 @@ func (a *app) weekPicker(c *ui.Context, weeks []time.Time, pick time.Time, r *we
 			if pillButton(c.Key("play"), iconPlay, "播放这一周", p.accent, p.onAccent).Clicked() {
 				a.playList(tracks, false)
 			}
-			if pillButton(c.Key("save"), iconListPlus, "存为歌单", p.hover.Over(p.bg), p.text).Clicked() {
+			if softPill(c.Key("save"), iconListPlus, "存为歌单", p, p.text).Clicked() {
 				a.newPlaylistOf(tracks)
 				if a.naming.open {
 					a.naming.name = "听歌周报 " + weekRange(pick)

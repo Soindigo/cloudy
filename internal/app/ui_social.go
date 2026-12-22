@@ -166,6 +166,10 @@ const (
 // them.
 type headFit struct{ pad, gap float32 }
 
+// bareGap is the margin before a button with no fill of its own at rest: its
+// padding reads as space, so it stands closer than the capsules do.
+func (fit headFit) bareGap() float32 { return min(0, 4-fit.gap) }
+
 // headFitFor is how close they are on a page w wide: in the narrowest
 // windows, all in a line still.
 func headFitFor(w float32, tight bool) headFit {
@@ -218,7 +222,7 @@ func (a *app) countPill(c *ui.Context, icon *ui.SVG, label string, n int, words 
 	if n > 0 {
 		name = fmt.Sprintf("%s，%d 首", label, n)
 	}
-	b := pillBase(c, p.hover.Over(p.bg), p.text).Gap(0).Label(name)
+	b := softBase(c, p, p.text).Gap(0).Label(name)
 	k := b2f(words)
 	if a.motion == motionFull {
 		k = b.AnimateTo("words", k, npDrawerMove)
@@ -387,12 +391,14 @@ func (a *app) pageDrawer(c *ui.Context, foreground float32) {
 // socialPill is a button of a page's header with how many did what it does:
 // the label where none did, or NetEase has not said, or its icon alone
 // where bare. what is said of the number as the pointer rests on it, as
-// 人收藏.
-func (a *app) socialPill(c *ui.Context, key string, icon *ui.SVG, label string, bare bool, n int, what string, fg ui.Color, on bool, fit headFit) ui.Element {
+// 人收藏. It has a softPill's veil where soft, its icon in the accent while
+// on; else none until the pointer is on it or what it opens is out (on).
+func (a *app) socialPill(c *ui.Context, key string, icon *ui.SVG, label string, bare bool, n int, what string, soft, on bool, fit headFit) ui.Element {
 	p, s := a.pal, &a.more.social
-	bg := p.hover.Over(p.bg)
-	if on {
-		bg = p.press.Over(p.bg)
+	fg, tint := p.text, p.text
+	if soft && on {
+		// The icon alone: words in the accent are lost on a backdrop near it.
+		tint = p.accent
 	}
 	if s.rolls == nil || s.rollsOf != a.route {
 		s.rolls, s.rollsOf = map[string]*rollState{}, a.route
@@ -402,7 +408,13 @@ func (a *app) socialPill(c *ui.Context, key string, icon *ui.SVG, label string, 
 		st = &rollState{n: n}
 		s.rolls[key] = st
 	}
-	b := pillBase(c.Key(key), bg, fg).Label(label)
+	var b ui.Element
+	if soft {
+		b = softBase(c.Key(key), p, fg)
+	} else {
+		b = bareBase(c.Key(key), p, fg, on).Margin(0, 0, 0, fit.bareGap())
+	}
+	b.Label(label)
 	if bare && n == 0 {
 		// A round button, as wide as it is high.
 		b.Width(36).PaddingX(0).Justify(ui.Center).Shrink(0)
@@ -411,7 +423,7 @@ func (a *app) socialPill(c *ui.Context, key string, icon *ui.SVG, label string, 
 	}
 	b.PaddingX(fit.pad)
 	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15)
+		ui.Icon(c, icon).Size(15, 15).TextColor(tint)
 		text := label
 		if n > 0 {
 			text = count(n)
@@ -441,14 +453,14 @@ func grouped(n int) string {
 
 // commentPill brings out the comments of the page, n of them.
 func (a *app) commentPill(c *ui.Context, n int, fit headFit) {
-	if a.socialPill(c, "comments", iconComment, "评论", false, a.pageCommentCount(n), "条评论", a.pal.text, a.ownCommentsOut(), fit).Clicked() {
+	if a.socialPill(c, "comments", iconComment, "评论", false, a.pageCommentCount(n), "条评论", false, a.ownCommentsOut(), fit).Clicked() {
 		a.togglePageComments()
 	}
 }
 
 // sharePill offers the link of a page, of kind, named name, shared n times.
 func (a *app) sharePill(c *ui.Context, kind, name, url string, n int, fit headFit) {
-	b := a.socialPill(c, "share", iconShare, "分享", true, n, "次分享", a.pal.text, false, fit)
+	b := a.socialPill(c, "share", iconShare, "分享", true, n, "次分享", false, false, fit)
 	if b.Clicked() {
 		a.menuBelow(b, false, [][]menuAction{a.linkActions(kind, name, url)}, nil)
 	}
@@ -456,11 +468,11 @@ func (a *app) sharePill(c *ui.Context, kind, name, url string, n int, fit headFi
 
 // savePill saves what the page shows or unsaves it, saved by n listeners.
 func (a *app) savePill(c *ui.Context, saved bool, n int, fit headFit) ui.Element {
-	label, icon, color, what := "收藏", iconHeart, a.pal.text, "人收藏"
+	label, icon, what := "收藏", iconHeart, "人收藏"
 	if saved {
-		label, icon, color, what = "已收藏", iconHeartFill, a.pal.accent, "人收藏，你已收藏"
+		label, icon, what = "已收藏", iconHeartFill, "人收藏，你已收藏"
 	}
-	return a.socialPill(c, "save", icon, label, false, n, what, color, false, fit)
+	return a.socialPill(c, "save", icon, label, false, n, what, true, saved, fit)
 }
 
 // linkActions are what there is to do with the link of a kind of page, as

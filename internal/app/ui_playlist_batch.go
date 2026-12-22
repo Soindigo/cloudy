@@ -297,7 +297,7 @@ func (a *app) batchEntry(c *ui.Context) {
 		return
 	}
 	p := a.pal
-	if pillButton(c.Key("batch-start"), iconCheck, "批量操作", p.hover.Over(p.bg), p.text).Clicked() {
+	if softPill(c.Key("batch-start"), iconCheck, "批量操作", p, p.text).Clicked() {
 		a.startSongsBatch()
 	}
 }

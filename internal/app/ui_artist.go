@@ -483,14 +483,14 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
 					a.playList(songs, false)
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if softPill(c.Key("shuffle"), iconShuffle, "随机播放", p, p.text).Clicked() {
 					a.playList(songs, true)
 				}
 				icon, label := iconPlus, "关注"
 				if ar.Following {
 					icon, label = iconCheck, "已关注"
 				}
-				if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+				if softPill(c.Key("follow"), icon, label, p, p.text).Clicked() {
 					a.toggleFollow(ref)
 				}
 			})
