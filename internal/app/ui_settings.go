@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -86,19 +89,79 @@ func (a *app) openSettingsAt(category settingsCategory) {
 
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
-	panicStub()
+	a.settings.save()
+	// Motion follows the settings in each window.
+	if a.win != nil {
+		// The theme source reaches the app's loop, which a view built in a
+		// test has none of.
+		a.settings.applyAppearance()
+		if material := a.settings.mainWindowMaterial(); material != a.windowMaterial {
+			a.windowMaterial = material
+			a.win.SetVibrancy(material)
+		}
+	}
+	if a.notch != nil {
+		a.notch.setEnabled(a.settings.Notch)
+	}
+	a.redraw()
 }
 
 // settingsPanel is the settings, a pane over the window while they are open.
 func (a *app) settingsPanel() {
-	panicStub()
+	v, c, ink := &a.settingsView, ui.Current(), a.inkOn(false)
+	follow(func() bool { return v.open && v.tab == settingsAccount && !installedSource(accountSource()) }, func(fallback, _ bool) {
+		if fallback {
+			v.tab = settingsPlayback
+			a.redraw()
+		}
+	})
+	a.dialogOf("settings", .3, &v.open, func(panel ui.Element, d *dialogCome) {
+		for i := range v.scroll {
+			if reflect.ValueOf(v.scroll[i]).IsZero() {
+				v.scroll[i] = *ui.NewScrollState()
+			}
+		}
+		if reflect.ValueOf(v.searchScroll).IsZero() {
+			v.searchScroll = *ui.NewScrollState()
+		}
+		v.drawn = true
+		ui.OnCleanup(func() { v.drawn = false })
+		panel.Style(style.Width(func() float32 { return min(940, c.Size().Get().Width-48) }), style.Height(func() float32 { return max(c.Size().Get().Height-72, 320) }), style.TextColor(ink.text)).Label("设置")
+		a.dialogPane(panel, 26, false)
+		panel.Children(func() {
+			dialogBody(d, func() {
+				ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() { a.settingsSidebar(); a.settingsBody() })
+				ui.Box().Style(style.Position(style.Absolute), style.Top(16), style.Right(16)).Children(func() {
+					fg := now(func() style.Color {
+						if a.previewPinned() {
+							return white
+						}
+						return ink.muted
+					})
+					bg := now(func() style.Color {
+						if a.previewPinned() {
+							return style.RGBA(0, 0, 0, .28)
+						}
+						if a.settingsScrolled() {
+							return a.settingsPlate()
+						}
+						return ink.hover
+					})
+					iconButton(iconX, 14, fg, "关闭").Style(style.Background(bg), turnColors).OnClick(func() { v.open = false })
+				})
+			})
+		})
+	})
 }
 
 // settingsScrolled reports whether the page shown is scrolled off its top.
 func (a *app) settingsScrolled() bool {
-	panicStub()
-	var r0 bool
-	return r0
+	v := &a.settingsView
+	switch {
+	case v.searching():
+		return v.searchScroll.Y() > 8
+	}
+	return v.scroll[v.tab].Y() > 8
 }
 
 // settingsPlate is a small control's fill over what scrolls under it.
@@ -110,20 +173,124 @@ func (a *app) settingsPlate() style.Color {
 }
 
 func (a *app) globalGlassDialog() {
-	panicStub()
+	sv := &a.settingsView
+	follow(func() bool { return sv.open }, func(open, _ bool) {
+		if !open && sv.confirmGlass {
+			sv.confirmGlass = false
+			a.redraw()
+		}
+	})
+	a.dialog("confirm-global-glass", 0.25, &sv.confirmGlass, func(panel ui.Element) {
+		ink := a.inkOn(false)
+		panel.Style(style.Width(410)).Style(style.TextColor(ink.text)).Label("全局液态玻璃确认")
+		a.dialogPane(panel, 26, false)
+		panel.Children(func() {
+			dialogHeader(ink, "开启全局液态玻璃？", "", func() { sv.confirmGlass = false })
+			ui.Row().Style(style.PaddingX(28)).Style(style.Gap(8)).Style(style.Align(style.Start)).Children(func() {
+				ui.Icon(iconWarn).Style(style.Width(16), style.Height(16)).Style(style.Shrink(0)).Style(style.TextColor(warnColor))
+				ui.Text("实时折射会增加性能开销，部分背景下文字可能略难读。").Style(style.FontSize(13)).Style(style.LineHeight(1.4)).Style(style.TextColor(ink.muted)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+			})
+			dialogFooter(func() {
+				settingButton(ink, "取消", nil, false, false).OnClick(func() {
+					sv.confirmGlass = false
+				})
+				primaryButton("确认开启", nil).OnClick(func() {
+					sv.confirmGlass = false
+					a.settings.GlobalGlass = true
+					a.leavePowerSaver()
+					a.changed()
+				})
+			})
+		})
+	})
 }
 
 // settingsSidebar keeps the destinations, and the search over all of them,
 // visible while their contents scroll.
 func (a *app) settingsSidebar() {
-	panicStub()
+	ink := a.inkOn(false)
+	v := &a.settingsView
+	line := ink.line
+	ui.Column().Style(style.Width(224)).Style(style.Shrink(0)).Style(style.Padding(22, 12, 16, 14)).Style(style.Gap(2)).Label("设置分类").Draw(func(p *ui.Painter, r ui.Rect) {
+		// A hairline between it and what it lists.
+		p.Fill(ui.Rect{X: r.X + r.W - 1, Y: r.Y + 20, W: 1, H: r.H - 40}, line, 0)
+	}).Children(func() {
+		field := ui.Row().Style(style.Height(34)).Style(style.PaddingX(10)).Style(style.Gap(8)).Style(style.Radius(8)).Style(style.Align(style.Center)).Style(style.Background(ink.hover)).Style(style.Margin(0, 0, 12, 0))
+		field.Children(func() {
+			ui.Icon(iconSearch).Style(style.Width(15), style.Height(15)).Style(style.Shrink(0)).Style(style.TextColor(ink.muted))
+			in := ui.TextInputBase(a.typed(func() *string { return &v.query })).Placeholder("搜索").OnChange(func() { v.searchScroll.ScrollTo(0, 0) })
+			v.searchBox = in.Element.Style(style.Grow(1), style.MinWidth(0), style.FontSize(13)).Label("搜索设置")
+			when(func() bool { return v.query != "" }, func() {
+				iconButton(iconX, 11, ink.muted, "清除搜索").Style(square(22)).OnClick(func() { v.query = "" })
+			})
+		})
+		ui.ScrollView().Style(style.Grow(1)).Style(style.MinHeight(0)).Style(style.Gap(2)).Style(style.Margin(0, -6, 0, -6)).Style(style.Padding(0, 6)).Children(func() {
+			by(func() [3]string {
+				name, url := "", ""
+				if a.profile != nil {
+					name, url = a.profile.Name, a.profile.ImageURL
+				}
+				return [3]string{name, url, accountSourceName()}
+			}, func([3]string) { a.settingsNavItems(ink) })
+		})
+	})
 }
 
 // settingsNavItems are the categories: who listens first, as a card,
 // then the rest, each with its icon on a small square, the accent's
 // where it is the one chosen.
-func (a *app) settingsNavItems(ink paneInk, searching bool) {
-	panicStub()
+func (a *app) settingsNavItems(ink paneInk) {
+	for i, category := range settingsCategories {
+		selected := now(func() bool { return a.settingsView.tab == settingsCategory(i) && !a.settingsView.searching() })
+		account := settingsCategory(i) == settingsAccount
+		if account && !installedSource(accountSource()) {
+			continue
+		}
+		button := ui.ButtonBase().Style(style.Gap(10)).Style(style.Align(style.Center)).Style(style.Justify(style.Start)).FocusRing(false).Label("设置分类：" + category.label).Selected(selected)
+		if account {
+			button.Style(style.Padding(8, 10)).Style(style.Radius(14)).Style(style.Margin(0, 0, 12, 0))
+		} else {
+			button.Style(style.Height(36)).Style(style.PaddingX(8)).Style(style.Radius(8))
+			if category.gap {
+				button.Style(style.Margin(12, 0, 0, 0))
+			}
+		}
+		button.Style(style.Hover(style.Background(ink.hover.Alpha(.6))), style.When(selected, style.Background(ink.press)), style.TextColor(ink.text))
+		button.Children(func() {
+			if account {
+				name, sub := "未登录", "登录"+accountSourceName()+"账号"
+				if a.profile != nil {
+					name, sub = a.profile.Name, accountSourceName()+"账号"
+					a.settingsAvatar(func() string {
+						if a.profile == nil {
+							return ""
+						}
+						return a.profile.ImageURL
+					}, 42, ink.press)
+				} else {
+					ui.Box().Style(style.Width(42), style.Height(42)).Style(style.Radius(999)).Style(centered).Style(style.Shrink(0)).Style(style.Background(ink.press)).Children(func() {
+						ui.Icon(iconUser).Style(style.Width(20), style.Height(20)).Style(style.TextColor(ink.muted))
+					})
+				}
+				ui.Column().Style(style.Grow(1)).Style(style.Shrink(1)).Style(style.MinWidth(0)).Style(style.Gap(2)).Children(func() {
+					ui.Text(name).Style(style.FontSize(15)).Style(style.FontWeight(600)).Style(style.SingleLine(true))
+					ui.Text(sub).Style(style.FontSize(12)).Style(style.TextColor(ink.muted)).Style(style.SingleLine(true))
+				})
+				return
+			}
+			// One color in the whole list: the accent, on the one chosen.
+			ui.Box().Style(style.Width(24), style.Height(24)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).Style(style.Background(ink.hover), style.When(selected, style.Background(pal.accent))).Children(func() {
+				ui.Icon(category.icon).Style(style.Width(15), style.Height(15)).Style(style.TextColor(ink.muted), style.When(selected, style.TextColor(white)))
+			})
+			ui.Text(category.label).Style(style.FontSize(14)).Style(style.When(selected, style.FontWeight(600)))
+		})
+		button.OnClick(func() {
+			a.settingsView.tab = settingsCategory(i)
+			a.keepNpGear(a.settingsView.tab)
+			a.settingsView.query = ""
+			a.support.page = false
+		})
+	}
 }
 
 // A settingsKit builds the rows of the settings: in groups, on cards, with
@@ -131,6 +298,22 @@ func (a *app) settingsNavItems(ink paneInk, searching bool) {
 // whose words match, and the groups and categories that have one; to know
 // which, a category is first run as a probe, which counts rows and builds
 // nothing.
+//
+// Controls run only for matches. Pass a pointer or getter to toggle, a
+// getter and a setter to pickIndex, and a string or getter to choose and menu.
+// A toggle saves after then. Other controls leave saving to their handler.
+// Use sub for a dependent row. Keep the probe free of elements and effects.
+//
+//	s := &a.settings
+//	k.group("播放", func() {
+//	    k.row("音量均衡", "按音源的响度调整音量", func() {
+//	        k.toggle("normalize", "音量均衡", &s.Normalize, false, nil)
+//	    })
+//	    k.row("单击歌曲时", "", func() {
+//	        k.pickIndex("click-adds", "单击歌曲时", func() int { return int(b2f(s.ClickAdds)) },
+//	            func(i int) { s.ClickAdds = i == 1; a.changed() }, "替换列表", "插播")
+//	    })
+//	})
 type settingsKit struct {
 	a     *app
 	c     *ui.Context
@@ -166,11 +349,11 @@ type settingRow struct {
 // a disclosure's row in System Settings: its chevron turns as it opens.
 type rowOpens struct {
 	key, name string // name is what it is called, as 管理台历内容
-	open      bool
+	open      func() bool
 	toggle    func()
-	hovered   bool        // whether the pointer is over it
-	lit       style.Color // its light under the pointer
-	at        ui.Rect     // where it is in the window, for what it opens to grow out of
+	hovered   func() bool       // whether the pointer is over it
+	lit       *ui.AnimatedColor // its light under the pointer
+	at        ui.Rect           // where it is in the window, for what it opens to grow out of
 }
 
 func (k *settingsKit) match(texts ...string) bool {
@@ -198,7 +381,32 @@ func (k *settingsKit) count(rows func()) int {
 // group is a titled card of rows. A search matching its title shows all of
 // them.
 func (k *settingsKit) group(title string, rows func()) {
-	panicStub()
+	q := k.query
+	defer func() { k.query = q }()
+	if q != "" && k.match(title) {
+		k.query = ""
+	}
+	if k.probe {
+		if q != "" && k.query == "" {
+			k.hits++
+			return
+		}
+		rows()
+		return
+	}
+	if k.query != "" && k.count(rows) == 0 {
+		return
+	}
+	top := float32(18)
+	if k.plain {
+		top = 24
+	}
+	if title == "" {
+		ui.Box().Style(style.Height(top - 10)) // the about card heads its page, untitled
+	} else {
+		ui.Text(title).Style(style.FontSize(12.5)).Style(style.FontWeight(600)).Style(style.TextColor(k.ink.muted)).Style(style.Margin(top, 0, 8, 16))
+	}
+	k.card(rows)
 }
 
 // cardColors are the fill and edge of a card on the settings' pane.
@@ -210,7 +418,18 @@ func (a *app) cardColors() (fill, edge style.Color) {
 }
 
 func (k *settingsKit) card(rows func()) {
-	panicStub()
+	n := k.rows
+	k.rows = 0
+	fill := now(func() style.Color { v, _ := k.a.cardColors(); return v })
+	edge := now(func() style.Color { _, v := k.a.cardColors(); return v })
+	card := ui.Column().Style(style.Background(fill))
+	if k.plain {
+		card.Style(style.Radius(max(14, k.radius)))
+	} else {
+		card.Style(style.Radius(20)).Style(style.BorderWidth(0.5), style.BorderColor(edge))
+	}
+	card.Children(rows)
+	k.rows = n
 }
 
 // stateRow is a row whose desc says how things stand, not what it is.
@@ -224,15 +443,76 @@ func (k *settingsKit) row(label, desc string, control func()) {
 }
 
 // sub is a setting of the one above it, shown while that one is on.
-func (k *settingsKit) sub(label, desc string, on bool, control func()) {
-	if !on && !k.searching {
+func (k *settingsKit) sub(label, desc string, on any, control func()) {
+	r := settingRow{label: label, desc: desc, sub: true}
+	if k.searching || k.probe {
+		k.rowOf(r, control)
 		return
 	}
-	k.rowOf(settingRow{label: label, desc: desc, sub: true}, control)
+	first := k.rows == 0
+	k.rows++
+	when(said[bool](on), func() { k.plainRow(r, first, control) })
 }
 
 func (k *settingsKit) rowOf(r settingRow, control func()) {
-	panicStub()
+	if !k.match(r.label, r.desc, r.tip) {
+		return
+	}
+	if k.probe {
+		k.hits++
+		return
+	}
+	ink := k.ink
+	first := k.rows == 0
+	k.rows++
+	left := float32(20)
+	if r.sub {
+		left = 48
+	}
+	line := ink.line.Alpha(0.75)
+	sub := r.sub
+	if k.plain {
+		k.plainRow(r, first, control)
+		return
+	}
+	row := k.rowOpening(r.opens)
+	if r.opens != nil {
+		redrawn(row, func() { r.opens.lit.Get() })
+	}
+	row.Style(style.Padding(11, 20, 11, left)).Style(style.Gap(20)).Style(style.Align(style.Center)).Style(style.MinHeight(62)).Draw(func(p *ui.Painter, b ui.Rect) {
+		rowLit(p, b, r.opens)
+		if !first {
+			p.Fill(ui.Rect{X: b.X + 20, Y: b.Y, W: b.W - 40, H: 1}, line, 0)
+		}
+		if sub {
+			p.Fill(ui.Rect{X: b.X + 30, Y: b.Y + 16, W: 2, H: b.H - 32}, line, 1)
+		}
+	}).Children(func() {
+		ui.Column().Style(style.Grow(1)).Style(style.Shrink(1)).Style(style.MinWidth(0)).Style(style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(6)).Style(style.Align(style.Center)).Children(func() {
+				ui.Text(r.label).Style(style.FontSize(14)).Style(style.FontWeight(500)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+				if r.badge != "" {
+					ui.Box().Style(style.Height(20)).Style(style.PaddingX(8)).Style(style.Radius(999)).Style(centered).Style(style.Shrink(0)).Style(style.Background(ink.hover)).Style(style.BorderWidth(0.5), style.BorderColor(ink.line)).Children(func() {
+						ui.Text(r.badge).Style(style.FontSize(11)).Style(style.FontWeight(600)).Style(style.TextColor(ink.muted))
+					})
+				}
+				if r.tip != "" {
+					infoTip(r.tip, ink)
+				}
+			})
+			if r.desc != "" {
+				if r.warn {
+					ui.Row().Style(style.Gap(5)).Style(style.Align(style.Center)).Children(func() {
+						ui.Icon(iconWarn).Style(style.Width(13), style.Height(13)).Style(style.Shrink(0)).Style(style.TextColor(warnColor))
+						ui.Text(r.desc).Style(style.FontSize(12.5)).Style(style.TextColor(warnColor)).Style(style.LineHeight(1.4)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+					})
+				} else {
+					ui.Text(r.desc).Style(style.FontSize(12.5)).Style(style.TextColor(ink.muted)).Style(style.LineHeight(1.4))
+				}
+			}
+		})
+		ui.Row().Style(style.Gap(8)).Style(style.Align(style.Center)).Style(style.Shrink(0)).Children(control)
+	})
 }
 
 // subIndent is how far in a sub-row stands from the row it belongs to.
@@ -243,13 +523,68 @@ const subIndent = 18
 // only if that is a caution or how things stand, or while searching,
 // where it may be what was found.
 func (k *settingsKit) plainRow(r settingRow, first bool, control func()) {
-	panicStub()
+	ink := k.ink
+	line := ink.line.Alpha(0.75)
+	// A row of the one above it stands in from it, its hairline with it.
+	left := float32(16)
+	if r.sub {
+		left += subIndent
+	}
+	// Under its name only a caution, or anything while searching, where it
+	// may be what was found. How things stand is its value, at its end
+	// (keep); what it is, said as the pointer rests on its name.
+	said := r.desc != "" && (r.warn || k.searching)
+	state := r.keep && r.desc != "" && !said
+	row := k.rowOpening(r.opens)
+	if r.opens != nil {
+		redrawn(row, func() { r.opens.lit.Get() })
+	}
+	row.Style(style.Padding(4, 12, 4, left)).Style(style.Gap(16)).Style(style.Align(style.Center)).Style(style.MinHeight(48)).Draw(func(p *ui.Painter, b ui.Rect) {
+		rowLit(p, b, r.opens)
+		if !first {
+			p.Fill(ui.Rect{X: b.X + left, Y: b.Y, W: b.W - left, H: 1}, line, 0)
+		}
+	}).Children(func() {
+		// Three characters at least, whatever its control asks for.
+		ui.Column().Style(style.Grow(1)).Style(style.Shrink(1)).Style(style.MinWidth(44)).Style(style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(6)).Style(style.Align(style.Center)).Children(func() {
+				label := ui.Text(r.label).Style(style.FontSize(14)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+				// Said as the pointer rests on its name, not anywhere on
+				// the row; its ⓘ's words too, which has no ⓘ any more.
+				tip := r.tip
+				if r.desc != "" && !said && !state {
+					tip = strings.TrimSpace(r.desc + "\n" + r.tip)
+				}
+				if tip != "" {
+					label.Tooltip(tip)
+				}
+				if r.badge != "" {
+					ui.Box().Style(style.Height(20)).Style(style.PaddingX(8)).Style(style.Radius(999)).Style(centered).Style(style.Shrink(0)).Style(style.Background(ink.hover)).Children(func() {
+						ui.Text(r.badge).Style(style.FontSize(11)).Style(style.FontWeight(600)).Style(style.TextColor(ink.muted))
+					})
+				}
+			})
+			if said {
+				color := ink.muted
+				if r.warn {
+					color = warnColor
+				}
+				ui.Text(r.desc).Style(style.FontSize(12)).Style(style.TextColor(color)).Style(style.LineHeight(1.4))
+			}
+		})
+		ui.Row().Style(style.Gap(4)).Style(style.Align(style.Center)).Style(style.Shrink(1)).Style(style.MinWidth(0)).Children(func() {
+			if state {
+				ui.Text(r.desc).Style(style.FontSize(14)).Style(style.TextColor(ink.muted)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0)).Style(style.Margin(0, 6, 0, 0)).Tooltip(r.desc)
+			}
+			control()
+		})
+	})
 }
 
 // infoTip is an ⓘ that says tip as the pointer is over it.
 func infoTip(tip string, ink paneInk) {
 	ui.Box().Key("tip").Style(style.Width(16), style.Height(16), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Tooltip(tip).Label(tip).Children(func() {
-		// TODO(mygo 1.0): .TextColor(ink.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+
 		ui.Icon(iconInfo).Style(style.Width(14), style.Height(14), style.TextColor(ink.faint))
 	})
 }
@@ -272,10 +607,10 @@ func (k *settingsKit) block(words string, fn func()) {
 // grey, red under the pointer, for one that takes
 // something away (danger). A row has one control: a switch, a value with
 // its ⌄ (choose, menu) or this.
-func (k *settingsKit) button(key any, label string, icon *ui.SVG, disabled, danger bool) ui.Element {
-	// TODO(mygo 1.0): settingAction reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+func (k *settingsKit) button(key any, label any, icon *ui.SVG, disabled any, danger bool) ui.Element {
+
 	b := settingAction(k.ink, k.ink.text, label, icon, disabled, danger)
-	b.OnClick(func() {
+	b.OnPressInside(func() {
 		k.a.pressedFrom(b, 14) // what it opens flies out of it
 	})
 	return b
@@ -284,87 +619,268 @@ func (k *settingsKit) button(key any, label string, icon *ui.SVG, disabled, dang
 // settingAction is an action of the settings' rows (settingsKit.button), its
 // words in color. Of the icons only two show: a + before them, and the arrow
 // out after them.
-func settingAction(ink paneInk, color style.Color, label string, icon *ui.SVG, disabled, danger bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func settingAction(ink paneInk, color style.Color, label any, icon *ui.SVG, disabled any, danger bool) ui.Element {
+	words, off := now(saidText(label)), now(said[bool](disabled))
+	b := ui.ButtonBase().Style(style.Height(32), style.PaddingX(8), style.Gap(5), style.Radius(8), style.Align(style.Center), style.Shrink(0)).FocusRing(false).Label(words).Disabled(off)
+	if danger {
+		color = ink.muted
+		b.Style(style.Hover(style.TextColor(dangerColor)))
+	}
+	b.Style(style.TextColor(color), style.Hover(style.Background(ink.hover)), style.When(off, style.Opacity(.4)), turnColors)
+	b.Children(func() {
+		if icon == iconPlus {
+			ui.Icon(icon).Style(style.Width(13), style.Height(13))
+		}
+		ui.Text(words).Style(style.FontSize(14), style.FontWeight(500), style.SingleLine(true))
+		if icon == iconExternal {
+			ui.Icon(icon).Style(style.Width(12), style.Height(12)).Style(style.Shrink(0))
+		}
+	})
+	return b
 }
 
 // back is the way back from a page within a category, over its title.
 func (k *settingsKit) back(key, to string, run func()) {
-	panicStub()
+	ink := k.ink
+	b := ui.ButtonBase().Style(style.Height(28)).Style(style.Padding(0, 10, 0, 6)).Style(style.Gap(4)).Style(style.Radius(999)).Style(style.Align(style.Center)).Style(style.AlignSelf(style.Start)).FocusRing(false).Label("返回" + to).Style(style.Margin(0, 0, 6, -4))
+	b.Style(style.Hover(style.Background(ink.hover)), turnColors, style.TextColor(ink.muted)).Children(func() {
+		ui.Icon(iconBack).Style(style.Width(14), style.Height(14))
+		ui.Text(to).Style(style.FontSize(13))
+	})
+	b.OnClick(func() {
+		run()
+	})
 }
 
-// pick is a segmented control, for a choice of two or three short words
+// pickIndex is a segmented control, for a choice of two or three short words
 // (four characters at most, no membership tag): the rest are a value and
-// its ⌄ (choose). It reports a change.
-func (k *settingsKit) pick(key, label string, i *int, labels ...string) bool {
-	panicStub()
-	var r0 bool
-	return r0
+// its ⌄ (choose). It calls pick on a change.
+func (k *settingsKit) pickIndex(key, label string, at func() int, pick func(int), labels ...string) {
+	k.a.segmented(at, pick, labels...).Label(label)
 }
 
-// pickTips is pick with each of labels explained, as the pointer rests on
+// pickWithTips is pickIndex with each of labels explained, as the pointer rests on
 // it, by its tip.
-func (k *settingsKit) pickTips(key string, i *int, tips []string, labels ...string) bool {
-	panicStub()
-	var r0 bool
-	return r0
+func (k *settingsKit) pickWithTips(key string, at func() int, tips []string, pick func(int), labels ...string) {
+	k.a.segmentedTips(at, labels, tips, pick)
 }
 
 // pickIcons is pick of icons, named by labels, as 外观's sun, moon and
 // screen.
-func (k *settingsKit) pickIcons(key string, i *int, icons []*ui.SVG, labels ...string) bool {
-	panicStub()
-	var r0 bool
-	return r0
+func (k *settingsKit) pickIcons(key string, at func() int, icons []*ui.SVG, pick func(int), labels ...string) {
+	k.a.segmentedIcons(at, icons, labels, pick)
 }
 
 // menu is a value with what can be done with it, as a folder's path: its
 // ⌄ opens the actions, run with the one chosen.
-func (k *settingsKit) menu(key, label, value string, actions []string, run func(i int)) {
-	panicStub()
+func (k *settingsKit) menu(key, label string, value any, actions []string, run func(int)) {
+	k.choose(key, label, value, actions, run)
 }
 
 // confirm is an action that takes something away for good, as 清除: asked
 // once, it asks again, red, for a few seconds, and does it only then.
-func (k *settingsKit) confirm(key, label string, disabled bool, run func()) {
-	panicStub()
+func (k *settingsKit) confirm(key, label string, disabled any, run func()) {
+	v := &k.a.settingsView
+	asking := func() bool { return v.confirming == key && time.Since(v.confirmAt) < 4*time.Second }
+	by(asking, func(yes bool) {
+		words, ink := label, k.ink
+		if yes {
+			words = "确认" + label
+			ink.muted = dangerColor
+		}
+		settingAction(ink, ink.text, words, nil, disabled, true).OnClick(func() {
+			if asking() {
+				v.confirming = ""
+				run()
+				return
+			}
+			v.confirming, v.confirmAt = key, time.Now()
+			k.c.After(4*time.Second, k.a.redraw)
+		})
+	})
 }
 
 // addRow is a row that adds to the list over it, all of it a button: a +
 // and its words, at the start of the line.
 func (k *settingsKit) addRow(key, label string, run func()) {
-	panicStub()
+	if !k.match(label) {
+		return
+	}
+	if k.probe {
+		k.hits++
+		return
+	}
+	ink := k.ink
+	first := k.rows == 0
+	k.rows++
+	line := ink.line.Alpha(0.75)
+	b := ui.ButtonBase().Style(style.Padding(4, 12, 4, 16)).Style(style.Gap(8)).Style(style.MinHeight(48)).Style(style.Align(style.Center)).Style(style.Justify(style.Start)).FocusRing(false).Label(label)
+	hot := hovering(b)
+	redrawn(b, func() { hot.Get() })
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		if hot.Get() {
+			p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 2, W: r.W - 8, H: r.H - 4}, ink.hover, 8)
+		}
+		if !first {
+			p.Fill(ui.Rect{X: r.X + 16, Y: r.Y, W: r.W - 16, H: 1}, line, 0)
+		}
+	}).Style(style.TextColor(ink.text)).Children(func() {
+		ui.Icon(iconPlus).Style(style.Width(14), style.Height(14)).Style(style.Shrink(0))
+		ui.Text(label).Style(style.FontSize(14)).Style(style.FontWeight(500))
+	})
+	b.OnClick(func() {
+		run()
+	})
 }
 
-func settingButton(ink paneInk, label string, icon *ui.SVG, disabled, danger bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func settingButton(ink paneInk, label any, icon *ui.SVG, disabled any, danger bool) ui.Element {
+	words, off := now(saidText(label)), now(said[bool](disabled))
+	fg := ink.text
+	if danger {
+		fg = dangerColor
+	}
+	b := ui.ButtonBase().FocusRing(false).Label(words).Disabled(off).Style(style.Height(32), style.PaddingX(16), style.Gap(6), style.Radius(999), style.Align(style.Center), style.Shrink(0), style.Background(ink.hover), style.TextColor(fg), style.BorderWidth(.5), style.BorderColor(ink.line), style.Hover(style.Background(ink.press)), style.Pressed(style.Scale(.96)), style.When(off, style.Opacity(.45)), turnColors, ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+	b.Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(style.Width(14), style.Height(14))
+		}
+		ui.Text(words).Style(style.FontSize(13.5)).Style(style.FontWeight(500)).Style(style.SingleLine(true))
+	})
+	return b
 }
 
 // choose is a select of a setting among labels, calling pick with the one
 // chosen.
-func (k *settingsKit) choose(key, label, chosen string, labels []string, pick func(i int)) {
-	panicStub()
+func (k *settingsKit) choose(key, label string, chosen any, labels []string, pick func(int)) {
+	k.chooseLevel(key, label, chosen, labels, nil, pick)
 }
 
 // chooseLevel is choose for levels of audio, each marked with the membership
 // it needs.
-func (k *settingsKit) chooseLevel(key, label, chosen string, labels []string, needs []*music.Needs, pick func(i int)) {
-	panicStub()
+func (k *settingsKit) chooseLevel(key, label string, chosen any, labels []string, needs []*music.Needs, pick func(int)) {
+	o := choice{label: label, at: saidText(chosen), options: func() []string { return labels }, pick: func(s string) {
+		if i := slices.Index(labels, s); i >= 0 {
+			pick(i)
+		}
+	}}
+	if needs != nil {
+		o.needs = func(s string) *music.Needs {
+			if i := slices.Index(labels, s); i >= 0 && i < len(needs) {
+				return needs[i]
+			}
+			return nil
+		}
+	}
+	k.a.valueSelect(o)
 }
 
-// toggle is the switch of a setting, calling then as it changes.
-func (k *settingsKit) toggle(key, label string, on *bool, disabled bool, then func()) {
-	panicStub()
+// toggle writes a pointer before then runs. For a getter, then sets the new value.
+func (k *settingsKit) toggle(key, label string, on any, disabled any, then func()) {
+	settingSwitch(on, func() {
+		if then != nil {
+			then()
+		}
+		k.a.changed()
+	}).Label(label).Disabled(now(said[bool](disabled)))
 }
 
 // settingsBody shows one category, keeping its scroll position between
 // visits, or while the listener searches, what matches in all of them.
 func (a *app) settingsBody() {
-	panicStub()
+	v := &a.settingsView
+	type pageKey struct {
+		tab     settingsCategory
+		q       string
+		support bool
+	}
+	first := true
+	by(func() pageKey { return pageKey{v.tab, strings.TrimSpace(v.query), a.support.page} }, func(key pageKey) {
+		k := &settingsKit{a: a, c: ui.Current(), ink: a.inkOn(false), plain: true, query: strings.ToLower(strings.TrimSpace(a.settingsView.query))}
+		k.searching = k.query != ""
+		scroll, label := &a.settingsView.scroll[a.settingsView.tab], settingsCategories[a.settingsView.tab].label
+		if k.query != "" {
+			scroll, label = &a.settingsView.searchScroll, "搜索"
+		}
+		// It passes under the pane's own edges, not cut off short of them; its
+		// scroll bar alone keeps clear of the round corners. 播放页's keeps
+		// clear above, where its preview is pinned.
+		const clear = 22
+		top := float32(0)
+		if a.settingsView.tab == settingsNowPlaying && !k.searching {
+			top = clear
+		}
+		viewport := ui.Box().Style(style.Grow(1)).Style(style.Shrink(1)).Style(style.MinWidth(0)).Style(style.Margin(top, 0, 0, 0))
+		viewport.Draw(func(p *ui.Painter, r ui.Rect) { a.settingsView.viewTop = r.Y })
+		// Keep settings text on the final target. An edge Effect resamples the
+		// entire viewport, softening even the text well outside its fade band.
+		viewport.Children(func() {
+			page := ui.ScrollView().Label(label + "设置项").TrackScroll(scroll).Style(fills).Style(style.Padding(4+clear-top, 30, 12+clear, 26)).ScrollbarInsets(style.Pad(clear-top, 0, clear, 0))
+			swap := !first && key.q == "" && a.motion != motionOff
+			first = false
+			if swap {
+				a.enters(page, came{fade: true}, motionSwap)
+			}
+			body := func() {
+				if k.query == "" {
+					cat := settingsCategories[a.settingsView.tab]
+					if a.settingsView.tab == settingsAbout && a.support.page {
+						// 支持 Cloudy, in place of 关于's page, which it goes back to.
+						col := ui.Column()
+						if swap {
+							a.enters(col, came{y: 8}, motionSwap)
+						}
+						col.Children(func() { a.supportPage(k) })
+						return
+					}
+					col := ui.Column()
+					if swap {
+						// What it holds rises, only moved: a move the renderer
+						// folds into where it draws.
+						a.enters(col, came{y: 8}, motionSwap)
+					}
+					col.Children(func() {
+						ui.Text(cat.label).Style(style.FontSize(26)).Style(style.FontWeight(700)).Style(style.Margin(0, 40, 0, 4))
+						a.settingsPage(k, a.settingsView.tab)
+					})
+					return
+				}
+				ui.Text("搜索结果").Style(style.FontSize(26)).Style(style.FontWeight(700)).Style(style.Margin(0, 40, 0, 4))
+				found := false
+				for cat := settingsCategory(0); cat < settingsCategoryCount; cat++ {
+					if k.count(func() { a.settingsPage(k, cat) }) == 0 {
+						continue
+					}
+					found = true
+					ui.Column().Children(func() {
+						ui.Row().Style(style.Gap(8)).Style(style.Align(style.Center)).Style(style.Margin(22, 0, -10, 4)).Children(func() {
+							ui.Box().Style(style.Width(22), style.Height(22)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).Style(style.Background(k.ink.hover)).Children(func() {
+								ui.Icon(settingsCategories[cat].icon).Style(style.Width(14), style.Height(14)).Style(style.TextColor(k.ink.muted))
+							})
+							ui.Text(settingsCategories[cat].label).Style(style.FontSize(16)).Style(style.FontWeight(700))
+						})
+						a.settingsPage(k, cat)
+					})
+				}
+				if !found {
+					ui.Column().Style(style.Padding(80, 0)).Style(style.Gap(8)).Style(style.Align(style.Center)).Children(func() {
+						ui.Icon(iconSearch).Style(style.Width(28), style.Height(28)).Style(style.TextColor(k.ink.faint))
+						ui.Text("没有找到「" + strings.TrimSpace(a.settingsView.query) + "」相关的设置").Style(style.FontSize(14)).Style(style.TextColor(k.ink.muted))
+					})
+				}
+			}
+			page.Children(func() {
+				body()
+				when(a.previewPinned, func() {
+					// Scrolled past, Now Playing in small stays at the top of
+					// the view, where it stood as it reached it, over the
+					// settings passing under it: a scroll's absolute child
+					// stays where it is in it. In the scroll, not over it, so
+					// that the wheel over it scrolls the page.
+					ui.Column().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(26)).Style(style.Right(30)).Children(func() { a.nowPlayingPreview(true) })
+				})
+			})
+		})
+	})
 }
 
 // settingsPage is the groups of a category.
@@ -400,7 +916,29 @@ func (a *app) settingsPage(k *settingsKit, category settingsCategory) {
 
 // scrobbleRow is whether the plays count on NetEase, under the account.
 func (a *app) scrobbleRow(k *settingsKit) {
-	panicStub()
+	if accountExtensions().Scrobble == nil {
+		return
+	}
+	s := &a.settings
+	if !scrobbleWorks {
+		// Shown, but not to be turned on, while NetEase counts none of
+		// the plays told it: off whatever 1.2.0 kept.
+		k.rowOf(settingRow{label: "计入" + accountSourceName() + "听歌记录", badge: "未开放", desc: accountSourceName() + "目前不会计入第三方客户端发来的听歌记录，修好后再开放",
+			tip: "把听完或听满 30 秒的歌计入账号的听歌时长和排行"}, func() {
+			off := false
+			settingSwitch(&off).Label("计入" + accountSourceName() + "听歌记录（未开放）").Disabled(true)
+		})
+		return
+	}
+	row := settingRow{label: "计入" + accountSourceName() + "听歌记录", desc: "以" + accountSourceName() + " Mac 客户端的身份上报，理论上有账号风险，社区暂无封号案例",
+		tip: "听完或听满 30 秒的歌会计入最近播放、听歌排行和累计听歌，" + accountSourceName() + "几分钟后才显示。这是" + accountSourceName() + "未公开的接口，以官方 Mac 客户端的身份发送：理论上存在账号风险，目前社区里还没有因此被封号的案例；" + accountSourceName() + "也可能随时不再计入。默认关闭", warn: true}
+	if pairedScrobble() {
+		row.desc = "以" + accountSourceName() + " Windows 客户端的身份上报，理论上有账号风险，社区暂无封号案例"
+		row.tip = "每首歌开始和结束时，像官方 Windows 客户端一样上传加密的播放日志，计入最近播放、听歌足迹和累计听歌，不足 30 秒的由" + accountSourceName() + "自己标出。这是" + accountSourceName() + "未公开的接口：理论上存在账号风险，目前社区里还没有因此被封号的案例；" + accountSourceName() + "也可能随时不再计入。默认关闭"
+	}
+	k.rowOf(row, func() {
+		k.toggle("scrobble", "计入"+accountSourceName()+"听歌记录", &s.Scrobble, func() bool { return a.profile == nil }, nil)
+	})
 }
 
 // scaleChoices are sizes of lyrics, from small to large, in tenths.
@@ -423,25 +961,175 @@ func scaleLabel(v float64) string {
 // themeRows choose the theme, its colors, what the window is made of and
 // the app's icon.
 func (a *app) themeRows(k *settingsKit) {
-	panicStub()
+	ink, s := k.ink, &a.settings
+	k.row("深浅", "外观用浅色、深色，或跟着系统切换", func() {
+		modes := []string{"light", "dark", "system"}
+		k.pickIcons("appearance", func() int { return max(0, slices.Index(modes, s.Appearance)) }, []*ui.SVG{iconSun, iconMoon, iconMonitor}, func(i int) {
+			// The new theme grows out of the segment chosen: the choice
+			// is the setting's at once, the theme the window's once the
+			// window as it was is kept (applyAppearance, in changed).
+			s.Appearance = modes[i]
+			a.revealTheme(a.mk.segAt, a.changed)
+		}, "浅色", "深色", "跟随系统")
+	})
+	settingsBy(k, func() [16]bool {
+		return [16]bool{s.GlobalGlass, s.SidebarGlass, s.MainGlass, s.GlassPanels, s.LiquidGlass, s.MenuPlain, s.DialogPlain, s.AnalysisPlain, s.BarFrost, s.frosted(sceneMenu), s.frosted(sceneDialog), s.AnalysisFrost, a.pal.dark, a.sysOpaque, s.IgnoreSystemTransparency, s.BarDocked}
+	}, func(k *settingsKit) {
+		a.materialRow(k)
+		a.materialParts(k)
+	})
+	// One row for where the accent comes from: a color of ours, the
+	// desktop's, the cover's or one of the listener's own, a swatch
+	// each, the one chosen ringed.
+	k.row("主题色", "窗口和侧栏的底色、按钮与高亮都跟着它；也可以"+onSystem("跟随", "主题色")+"、当前歌曲的封面，或自己调一个颜色", func() {
+		by(func() [4]string {
+			return [4]string{fmt.Sprint(a.pal.dark, s.AccentCover), s.Accent, a.sysAccent, func() string { _, _, url := a.sampleSong(); return url }()}
+		}, func([4]string) {
+			dark := a.pal.dark
+			base := paletteFor(ui.Current().Theme())
+			cover := s.AccentCover
+			ui.Row().Style(style.Wrap(true)).Style(style.Gap(2)).Style(style.Justify(style.End)).Style(style.Align(style.Center)).Children(func() {
+				for _, ac := range accentColors {
+					fill := base.accent
+					if ac.hex != "" {
+						fill = accentFor(style.Hex(ac.hex), dark)
+					}
+					a.accentSwatch(ink, "主题色："+ac.label, !cover && s.Accent == ac.hex, func(b ui.Element) { b.Style(style.Background(fill)) }).OnClick(func() {
+						s.Accent, s.AccentCover = ac.hex, false
+						a.changed()
+					})
+				}
+				ui.Box().Style(style.Width(1), style.Height(16)).Style(style.Margin(0, 6)).Style(style.Background(ink.line))
+				if a.sysAccent != "" || s.Accent == accentSystem {
+					sys := base.accent
+					if a.sysAccent != "" {
+						sys = accentFor(style.Hex(a.sysAccent), dark)
+					}
+					a.accentSwatch(ink, onSystem("跟随", "主题色"), !cover && s.Accent == accentSystem, func(b ui.Element) {
+						b.Style(style.Background(sys)).Style(centered).Children(func() { ui.Icon(iconMonitor).Style(style.Width(11), style.Height(11)).Style(style.TextColor(white)) })
+					}).OnClick(func() {
+						s.Accent, s.AccentCover = accentSystem, false
+						a.changed()
+					})
+				}
+				art := ""
+				if tr := a.pl.Current(); tr != nil {
+					art = tr.Album.ImageURL
+				}
+				a.accentSwatch(ink, "跟随当前歌曲的封面", cover, func(b ui.Element) {
+					if art == "" {
+						b.Style(style.Background(ink.hover)).Style(centered).Children(func() { ui.Icon(iconDisc).Style(style.Width(12), style.Height(12)).Style(style.TextColor(ink.muted)) })
+						return
+					}
+					b.Children(func() { a.coverFill(just(art), 60, 11) })
+				}).OnClick(func() {
+					s.AccentCover = !cover
+					a.changed()
+				})
+				own := s.Accent != "" && s.Accent != accentSystem
+				for _, ac := range accentColors {
+					if ac.hex == s.Accent {
+						own = false
+					}
+				}
+				var wheel ui.Element
+				a.accentSwatch(ink, "自定义主题色", !cover && own, func(b ui.Element) {
+					wheel = b
+					b.Draw(func(pt *ui.Painter, r ui.Rect) { colorWheel(pt, r) })
+				}).OnClick(func() {
+					a.growFrom("accent", wheel, 11) // the picker flies out of the wheel
+					draft := base.accent
+					if hex := a.chosenAccent(); hex != "" {
+						draft = style.Hex(hex)
+					}
+					a.settingsView.accentDraft = accentPick{open: true, color: draft}
+					a.redraw()
+				})
+			})
+		})
+	})
+	// The app's icon as it runs: a preview of each, the one chosen
+	// ringed. The listener's own asks for a picture, and for another
+	// once it is the one chosen.
+	where := "任务栏"
+	if runtime.GOOS == "darwin" {
+		where = "程序坞"
+	}
+	k.row("应用图标", "Cloudy 开着时"+where+"里的图标，跟着浅色、深色换配色；桌面和开始菜单里的快捷方式不变", func() {
+		by(func() string { return fmt.Sprint(a.pal.dark, s.IconLook, a.customIconAt) }, func(string) {
+			dark := a.pal.dark
+			ui.Row().Style(style.Gap(4)).Style(style.Align(style.Center)).Children(func() {
+				for _, l := range iconLooks {
+					on := s.IconLook == l.id
+					var bmp *ui.Bitmap
+					label := "应用图标：" + l.label
+					tip := label
+					if l.id == "custom" {
+						_, bmp = readCustomIcon(a.customIconAt)
+						switch {
+						case bmp == nil:
+							label = "选一张图片做应用图标"
+						case on:
+							label = "换一张图片做应用图标"
+						}
+						tip = label + "\n" + customIconTip
+					} else {
+						bmp = brandBitmap(l.id, dark)
+					}
+					a.iconSwatch(ink, label, tip, on, bmp).OnClick(func() {
+						if l.id == "custom" && (bmp == nil || on) {
+							a.pickCustomIcon()
+							return
+						}
+						s.IconLook = l.id
+						a.changed()
+					})
+				}
+			})
+		})
+	})
 }
 
 // accentSwatch is a swatch of the accent row: a round of 22, filled by
 // fill, ringed 3 out while it is chosen and lifting a little under the
 // pointer. It reports a click.
-func (a *app) accentSwatch(ink paneInk, label string, on bool, fill func(dot ui.Element)) bool {
-	panicStub()
-	var r0 bool
-	return r0
+func (a *app) accentSwatch(ink paneInk, label string, on bool, fill func(dot ui.Element)) ui.Element {
+	// The ring is the swatch's outline, 2 wide, leaving 2 between it and
+	// the round: both laid out in the swatch and moved by its pose, so
+	// they stay on one center at any scale.
+	const box, dot = 30, 22
+	b := ui.ButtonBase().Style(style.Width(box), style.Height(box)).Style(style.Radius(999)).Style(centered).FocusRing(false).Label(label).Tooltip(label)
+	b.Style(style.When(just(!on), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
+	b.Children(func() {
+		if on {
+			ui.Box().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(0)).Style(style.Right(0)).Style(style.Bottom(0)).Style(style.Radius(999)).Style(style.BorderWidth(2), style.BorderColor(ink.text)).PassThrough(true)
+		}
+		d := ui.Box().Style(style.Width(dot), style.Height(dot)).Style(style.Radius(999)).Style(style.BorderWidth(0.5), style.BorderColor(ink.line))
+		fill(d)
+	})
+	return b
 }
 
 // iconSwatch is a preview of an app icon: the icon at 26, ringed while it
 // is chosen and lifting a little under the pointer, or a plus where there
 // is no picture yet. It reports a click.
-func (a *app) iconSwatch(ink paneInk, label, tip string, on bool, bmp *ui.Bitmap) bool {
-	panicStub()
-	var r0 bool
-	return r0
+func (a *app) iconSwatch(ink paneInk, label, tip string, on bool, bmp *ui.Bitmap) ui.Element {
+	const box, icon = 34, 26
+	b := ui.ButtonBase().Style(style.Width(box), style.Height(box)).Style(style.Radius(8)).Style(centered).FocusRing(false).Label(label).Tooltip(tip)
+	b.Style(style.When(just(!on), style.Hover(style.Scale(1.08))), turnCard, a.pressTo(.96))
+	b.Children(func() {
+		if on {
+			ui.Box().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(0)).Style(style.Right(0)).Style(style.Bottom(0)).Style(style.Radius(8)).Style(style.BorderWidth(2), style.BorderColor(ink.text)).PassThrough(true)
+		}
+		if bmp == nil {
+			ui.Box().Style(style.Width(icon-2), style.Height(icon-2)).Style(style.Radius(8)).Style(style.Background(ink.hover)).Style(centered).Children(func() {
+				ui.Icon(iconPlus).Style(style.Width(12), style.Height(12)).Style(style.TextColor(ink.muted))
+			})
+			return
+		}
+		ui.Image(bmp).Fit(ui.Contain).Style(style.Width(icon), style.Height(icon))
+	})
+	return b
 }
 
 // shortPath is a folder as a row's value says it: its last two names, the
@@ -475,7 +1163,55 @@ func cacheAmount(n int64) string {
 // said beside it. It keeps the settings as the pointer lets go, rather than
 // at each step of a drag.
 func (a *app) settingSlider(label string, v *float64, on bool, ink paneInk) {
-	panicStub()
+	opacity := float32(1)
+	if !on {
+		opacity = 0.4
+	}
+	ui.Row().Style(style.Gap(10)).Style(style.Align(style.Center)).Style(style.Opacity(opacity)).Children(func() {
+		value := ui.NewSignal(*v)
+		follow(func() float64 { return *v }, func(x, _ float64) { value.Set(x) })
+		slider := ui.SliderBase(value, 0, 1).Step(.01).FocusRing(false).Label(label).Disabled(!on).Style(style.Width(200), style.Height(22))
+		held, hot := pressing(slider), hovering(slider)
+		dirty := false
+		save := func() {
+			if dirty {
+				dirty = false
+				a.settings.save()
+			}
+		}
+		slider.OnChange(func() {
+			*v = value.Peek()
+			dirty = true
+			if !held.Peek() {
+				save()
+			}
+			a.redraw()
+		})
+		ui.Watch(held.Get, func(down, _ bool) {
+			if !down {
+				save()
+			}
+		})
+		ui.OnCleanup(save)
+		width := eased(func() float32 {
+			if held.Get() || hot.Get() {
+				return 5
+			}
+			return 4
+		}, ui.Snappy)
+		redrawn(slider, func() { width.Get(); value.Get() })
+		slider.Draw(func(p *ui.Painter, r ui.Rect) {
+			thick, at, accent := width.Get(), float32(value.Get()), a.pal.accent
+			y := r.Y + (r.H-thick)/2
+			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, ink.press, thick/2)
+			p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, r.W*at), H: thick}, accent, thick/2)
+			const knob = 18
+			k := ui.Rect{X: r.X + (r.W-knob)*at, Y: r.Y + (r.H-knob)/2, W: knob, H: knob}
+			p.Shadow(k, knob/2, 0, 1, 4, 0, style.RGBA(0, 0, 0, 0.3))
+			p.Fill(k, white, knob/2)
+		})
+		ui.Text(func() string { return fmt.Sprintf("%d%%", int(value.Get()*100+.5)) }).Style(style.FontSize(12)).Style(style.FontFeatures("tnum")).Style(style.TextColor(ink.muted)).Style(style.Width(36)).Style(style.TextAlign(style.End))
+	})
 }
 
 // searching reports whether the settings show what a search found.
@@ -540,4 +1276,50 @@ func (a *app) qualityFor(source string) string {
 		return ""
 	}
 	return qs[len(qs)/2].ID
+}
+
+// settingsAvatar bridges the old comments signature until that page lands.
+func (a *app) settingsAvatar(url func() string, size float32, empty style.Color) ui.Element {
+	return a.coverBox(coverOf{url: url, px: just(96)}, size, size/2).Style(style.Background(empty))
+}
+
+// The two callers in ui_plugins and channel still use their old signatures.
+// Do the work in the callbacks, leaving their immediate branches inactive.
+func (k *settingsKit) pick(key, label string, index *int, labels ...string) bool {
+	id := strings.TrimPrefix(strings.TrimPrefix(key, "source-state-list-"), "source-state-")
+	states := []sourceState{stateOn, stateMatching, stateOff}
+	if len(labels) == 2 {
+		states = []sourceState{stateOn, stateOff}
+	}
+	k.pickIndex(key, label, func() int { return max(0, slices.Index(states, sourceStateOf(id))) }, func(i int) {
+		if err := k.a.setSourceState(id, states[i]); err != nil {
+			k.a.say("plugin", pluginError(err))
+		}
+	}, labels...)
+	return false
+}
+
+func (k *settingsKit) pickTips(key string, index *int, tips []string, labels ...string) bool {
+	channels := updateChannels()
+	k.pickWithTips(key, func() int {
+		for i, ch := range channels {
+			if ch.channel == k.a.settings.UpdateChannel {
+				return i
+			}
+		}
+		return 0
+	}, tips, func(i int) { k.a.setUpdateChannel(channels[i].channel) }, labels...)
+	return false
+}
+
+// A probe needs the rows synchronously and must leave no binding behind.
+// Keep a group's query and its position on the card for later rebuilds.
+func settingsBy[T comparable](k *settingsKit, key func() T, rows func(*settingsKit)) {
+	if k.probe {
+		rows(k)
+		return
+	}
+	start := *k
+	by(key, func(_ T) { part := start; rows(&part) })
+	k.rows++
 }

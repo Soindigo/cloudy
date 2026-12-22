@@ -39,5 +39,71 @@ func (a *app) fontRows(k *settingsKit) {
 // picker of the system's. The first choice of the lyrics' Chinese follows
 // the app's font; that of another language follows Chinese.
 func (a *app) fontSelect(key, label string, lyric bool, lang int) {
-	panicStub()
+	id := a.fontSetting(lyric, lang)
+	by(func() string { return *id }, func(string) {
+		fonts := a.fontChoices()
+		// The font chosen in the picker shows among those on offer.
+		if cur := fontOf(*id); cur.custom() {
+			fonts = append(fonts[:len(fonts):len(fonts)], cur)
+		}
+		labels := make([]string, 0, len(fonts)+2)
+		chosen := fontOf(*id).label
+		follow := ""
+		switch {
+		case lang != langChinese:
+			follow = followChinese
+		case lyric:
+			follow = followUIFont
+		}
+		if follow != "" {
+			labels = append(labels, follow)
+			if *id == "" {
+				chosen = follow
+			}
+		}
+		for _, f := range fonts {
+			labels = append(labels, f.label)
+		}
+		labels = append(labels, moreFonts)
+		own := func(label string) string {
+			switch label {
+			case followUIFont:
+				return a.fontFamily()
+			case followChinese:
+				// The lyrics' Chinese, or the app's where they follow it.
+				return familyOf(*a.fontSetting(lyric && a.settings.LyricFont != "", langChinese))
+			}
+			for _, f := range fonts {
+				// A font that comes as a file shows in itself only once it is
+				// loaded: loading them all for the list would keep tens of MB
+				// for a font the listener never picks (loadFontOf).
+				if f.label == label && f.id != "" && a.fontsLoaded[f.id] {
+					return f.family
+				}
+			}
+			return defaultFontFamily()
+		}
+		a.valueSelect(choice{label: label, at: just(chosen), options: func() []string { return labels }, family: own, pick: func(chosen string) {
+			switch chosen {
+			case moreFonts:
+				a.openFontPicker(lyric, lang)
+				return
+			case follow:
+				*id = ""
+			default:
+				for _, f := range fonts {
+					if f.label == chosen {
+						*id = f.id
+						if follow != "" && f.id == "" {
+							// 默认 where "" follows: the default font, not the one
+							// followed.
+							*id = "default"
+						}
+					}
+				}
+			}
+			a.loadFont()
+			a.changed()
+		}})
+	})
 }

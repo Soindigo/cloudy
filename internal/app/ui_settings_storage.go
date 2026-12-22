@@ -1,11 +1,15 @@
 package app
 
 import (
+	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
 )
@@ -33,82 +37,188 @@ const (
 // shelf is a cache on its shelf: what stands on it, what it comes to of its
 // limit, that limit to choose, and 清除, which asks again.
 func (k *settingsKit) shelf(key, label, tip string, used int64, limitMB int, records bool, limits []string, chosen int, pick func(i int), clear func()) {
-	panicStub()
+	k.block(label+"上限 已用 清除 占用空间", func() {
+		a, ink := k.a, k.ink
+		first := k.rows == 1
+		n := shelfCovers
+		if records {
+			n = shelfRecords
+		}
+		full := 0
+		if used > 0 && limitMB > 0 {
+			full = int(math.Ceil(float64(used) / float64(int64(limitMB)<<20) * float64(n)))
+			full = max(1, min(full, n))
+		}
+		words := cacheAmount(max(used, 0))
+		switch {
+		case used < 0:
+			words = "正在计算…"
+		case limitMB == 0:
+			words += "，已关闭"
+		}
+		line := ink.line.Alpha(0.75)
+		dark := a.pal.dark
+		col := ui.Column().Style(style.Padding(16, 0, 6, 0)).Draw(func(p *ui.Painter, r ui.Rect) {
+			if !first {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, line, 0)
+			}
+		})
+		on := float32(full)
+
+		col.Children(func() {
+			ui.Box().Style(style.Height(shelfH + 7)).Label(label + " " + words).Draw(func(p *ui.Painter, r ui.Rect) {
+				edge := ink.line
+				stand := func(b ui.Rect, i int, radius float32) {
+					if float32(i) >= on {
+						p.Border(b, edge, 1, radius)
+						return
+					}
+					tint := shelfTint(i)
+					p.Fill(b, tint, radius)
+					if records {
+						// A spine is lit down its left and shaded down its right.
+						p.Fill(ui.Rect{X: b.X, Y: b.Y + radius, W: 1.5, H: b.H - radius}, white.Alpha(0.28), 0)
+						p.Fill(ui.Rect{X: b.X + b.W - 1.5, Y: b.Y + radius, W: 1.5, H: b.H - radius}, style.RGBA(0, 0, 0, 0.18), 0)
+					}
+				}
+				x, w, base := r.X+16, r.W-32, r.Y+shelfH
+				board := style.Hex(pick2(dark, "#5b4a44", "#c9aa91"))
+				p.Shadow(ui.Rect{X: r.X, Y: base, W: r.W, H: 7}, 0, 0, 5, 9, -2, style.RGBA(0, 0, 0, 0.22))
+				// What stands on it is cut off at the board: its foot is square.
+				p.Clip(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: shelfH}, 0, func() {
+					if records {
+						each := w / shelfRecords
+						for i := range n {
+							h := float32(88 + i*37%5*6)
+							stand(ui.Rect{X: x + float32(i)*each, Y: base - h, W: each - 2, H: h + 4}, i, 3)
+						}
+						return
+					}
+					each := (w + 4) / shelfAcross
+					for i := range n {
+						row, at := i/shelfAcross, i%shelfAcross
+						stand(ui.Rect{X: x + float32(at)*each, Y: base - 4 - float32(row+1)*36 + 4, W: each - 4, H: 32}, i, 4)
+					}
+				})
+				p.Fill(ui.Rect{X: r.X, Y: base, W: r.W, H: 7}, board, 0)
+			})
+			ui.Row().Style(style.MinHeight(48)).Style(style.Margin(6, 0, 0, 0)).Style(style.Padding(0, 12, 0, 16)).Style(style.Gap(8)).Style(style.Align(style.Center)).Children(func() {
+				ui.Text(label).Style(style.FontSize(14)).Style(style.FontWeight(600)).Style(style.Shrink(0)).Tooltip(tip)
+				ui.Text(words).Style(style.FontSize(13)).Style(style.FontFeatures("tnum")).Style(style.TextColor(ink.muted)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+				ui.Spacer()
+				ui.Text("上限").Style(style.FontSize(13)).Style(style.TextColor(ink.muted)).Style(style.Shrink(0)).Style(style.Margin(0, -4, 0, 0))
+				k.choose(key, label+"上限", limits[chosen], limits, pick)
+				k.confirm(key+"-clear", "清除", used <= 0, clear)
+			})
+		})
+	})
 }
 
 // pathChips is where the next song downloaded goes, a chip for each folder
 // on the way and one for the file.
 func (a *app) pathChips(k *settingsKit) {
-	panicStub()
+	ink := k.ink
+	folders := strings.Split(shortPath(a.downloadFolder()), " › ")
+	rel := strings.Split(filepath.ToSlash(a.downloadLayout().RelPath(downloadLayoutSample, "flac")), "/")
+	folders = append(folders, rel[:len(rel)-1]...)
+	file := rel[len(rel)-1]
+	fill, _ := a.cardColors()
+	ui.Row().Style(style.Wrap(true)).Style(style.GapX(8)).Style(style.GapY(8)).Style(style.Padding(16)).Style(style.Align(style.Center)).Label("新下载的歌会存成 " + strings.Join(rel, " / ")).Draw(func(p *ui.Painter, r ui.Rect) { a.barFill(p, r, ink, barFirst) }).Children(func() {
+		chip := func(key any, icon *ui.SVG, tint, bg style.Color, s string, weight int) {
+			ui.Row().Style(style.Height(36)).Style(style.Padding(0, 12, 0, 10)).Style(style.Gap(8)).Style(style.Radius(8)).Style(style.Align(style.Center)).Style(style.Background(bg)).Style(style.MaxWidth(300)).Children(func() {
+				ui.Icon(icon).Style(style.Width(16), style.Height(16)).Style(style.Shrink(0)).Style(style.TextColor(tint))
+				ui.Text(s).Style(style.FontSize(13.5)).Style(style.FontWeight(weight)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+			})
+		}
+		for i, f := range folders {
+			chip(i, iconDir, ink.muted, fill, f, 400)
+		}
+		chip("file", iconNote, a.pal.accent, a.pal.accent.Alpha(pick2(a.pal.dark, float32(0.2), 0.12)), file, 600)
+	})
 }
 
 // settingsStoragePage is 下载与缓存: the caches on their shelves, where
 // downloads go and as what, and the folders of local music.
 func (a *app) settingsStoragePage(k *settingsKit) {
 	s := &a.settings
-	k.lead("", func() {
-		labels, chosen := make([]string, len(cacheLimits)), 2
-		for i, l := range cacheLimits {
-			labels[i] = l.label
-			if l.mb == s.CacheMB {
-				chosen = i
-			}
-		}
-		k.shelf("cache", "歌曲缓存", "听过的歌保存在本机，再听不用等也不耗流量；满了先删最久没听的，下载的歌不算在里面", a.cacheUsed, s.CacheMB, true, labels, chosen, func(i int) {
-			s.CacheMB = cacheLimits[i].mb
-			a.changed()
-			a.applyCacheLimit()
-		}, a.clearCache)
-		if a.art.disk != nil {
-			labels, chosen := make([]string, len(otherCacheLimits)), 2
-			for i, l := range otherCacheLimits {
+	type caches struct {
+		used, other       int64
+		limit, otherLimit int
+		dir               string
+		dark              bool
+	}
+	settingsBy(k, func() caches {
+		return caches{a.cacheUsed, a.otherUsed, s.CacheMB, s.OtherCacheMB, s.CacheFolder, a.pal.dark}
+	}, func(k *settingsKit) {
+		k.lead("", func() {
+			labels, chosen := make([]string, len(cacheLimits)), 2
+			for i, l := range cacheLimits {
 				labels[i] = l.label
-				if l.mb == s.OtherCacheMB {
+				if l.mb == s.CacheMB {
 					chosen = i
 				}
 			}
-			k.shelf("other-cache", "图片缓存", "专辑封面、头像等图片保存在本机，翻页和下次启动时不用重新下载", a.otherUsed, s.OtherCacheMB, false, labels, chosen, func(i int) {
-				s.OtherCacheMB = otherCacheLimits[i].mb
+			k.shelf("cache", "歌曲缓存", "听过的歌保存在本机，再听不用等也不耗流量；满了先删最久没听的，下载的歌不算在里面", a.cacheUsed, s.CacheMB, true, labels, chosen, func(i int) {
+				s.CacheMB = cacheLimits[i].mb
 				a.changed()
-				a.applyOtherCacheLimit()
-			}, a.clearOtherCache)
-		}
-		where := songCacheDir(s.CacheFolder)
-		k.row("缓存位置", "缓存文件夹："+where+"；换位置时原来的缓存会被清除", func() {
-			actions := []string{"在资源管理器中打开", "更改位置…"}
-			if s.CacheFolder != "" {
-				actions = append(actions, "恢复默认位置")
-			}
-			k.menu("cache-folder", "缓存文件夹", shortPath(where), actions, func(i int) {
-				switch i {
-				case 0:
-					a.openCacheFolder()
-				case 1:
-					a.pickCacheFolder()
-				case 2:
-					a.setCacheFolder("")
+				a.applyCacheLimit()
+			}, a.clearCache)
+			if a.art.disk != nil {
+				labels, chosen := make([]string, len(otherCacheLimits)), 2
+				for i, l := range otherCacheLimits {
+					labels[i] = l.label
+					if l.mb == s.OtherCacheMB {
+						chosen = i
+					}
 				}
+				k.shelf("other-cache", "图片缓存", "专辑封面、头像等图片保存在本机，翻页和下次启动时不用重新下载", a.otherUsed, s.OtherCacheMB, false, labels, chosen, func(i int) {
+					s.OtherCacheMB = otherCacheLimits[i].mb
+					a.changed()
+					a.applyOtherCacheLimit()
+				}, a.clearOtherCache)
+			}
+			where := songCacheDir(s.CacheFolder)
+			k.row("缓存位置", "缓存文件夹："+where+"；换位置时原来的缓存会被清除", func() {
+				actions := []string{"在资源管理器中打开", "更改位置…"}
+				if s.CacheFolder != "" {
+					actions = append(actions, "恢复默认位置")
+				}
+				k.menu("cache-folder", "缓存文件夹", shortPath(where), actions, func(i int) {
+					switch i {
+					case 0:
+						a.openCacheFolder()
+					case 1:
+						a.pickCacheFolder()
+					case 2:
+						a.setCacheFolder("")
+					}
+				})
 			})
 		})
 	})
 	k.group("下载", func() {
-		if !k.searching {
-			a.pathChips(k)
+		if !k.searching && !k.probe {
+			by(func() [3]string { return [3]string{s.DownloadDirs, s.DownloadName, s.DownloadFolder} }, func([3]string) { a.pathChips(k) })
 		}
 		a.downloadLayoutRows(k)
 		if sourceExtensions(music.Ref{Source: music.NetEase}).Download != nil {
 			k.row("下载音质", "可以和播放音质不同，只用于网易云的歌，其他音源的歌按各自的播放音质下载；无损、Hi-Res 与超清母带占用的空间大得多", func() {
 				labels, needs := make([]string, len(downloadLevels)), make([]*music.Needs, len(downloadLevels))
 				levels := levelsOf(music.NetEase)
-				chosen := downloadLevels[0].label
+				chosen := func() string {
+					for _, d := range downloadLevels {
+						if d.level == s.DownloadQuality {
+							return d.label
+						}
+					}
+					return downloadLevels[0].label
+				}
 				for i, d := range downloadLevels {
 					labels[i] = d.label
 					if at := slices.IndexFunc(levels, func(q music.Quality) bool { return q.ID == d.level }); at >= 0 {
 						needs[i] = levels[at].Needs
 					}
-					if d.level == s.DownloadQuality {
-						chosen = d.label
-					}
+
 				}
 				k.chooseLevel("download-quality", "下载音质", chosen, labels, needs, func(i int) {
 					s.DownloadQuality = downloadLevels[i].level
@@ -116,18 +226,20 @@ func (a *app) settingsStoragePage(k *settingsKit) {
 				})
 			})
 		}
-		folder := a.downloadFolder()
-		k.row("存放位置", "下载文件夹："+folder+"\n歌名、歌手、封面和歌词会写进 MP3 和 FLAC；歌词另存一份同名的 .lrc", func() {
-			k.menu("download-folder", "下载文件夹", shortPath(folder), []string{"在资源管理器中打开", "更改位置…"}, func(i int) {
-				if i == 0 {
-					a.openDownloadFolder()
-				} else {
-					a.pickDownloadFolder()
-				}
+		settingsBy(k, a.downloadFolder, func(k *settingsKit) {
+			folder := a.downloadFolder()
+			k.row("存放位置", "下载文件夹："+folder+"\n歌名、歌手、封面和歌词会写进 MP3 和 FLAC；歌词另存一份同名的 .lrc", func() {
+				k.menu("download-folder", "下载文件夹", shortPath(folder), []string{"在资源管理器中打开", "更改位置…"}, func(i int) {
+					if i == 0 {
+						a.openDownloadFolder()
+					} else {
+						a.pickDownloadFolder()
+					}
+				})
 			})
 		})
 	})
-	a.localMusicGroup(k)
+	settingsBy(k, func() string { return fmt.Sprint(s.LocalFolders, a.openWithOn != nil && *a.openWithOn) }, a.localMusicGroup)
 }
 
 // localMusicGroup is the folders of local music, and what is done with
