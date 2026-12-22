@@ -155,10 +155,13 @@ func TestGlobalGlassWindowCoverage(t *testing.T) {
 	}
 	coverage(false)
 	a.settings.SidebarGlass = true
+	a.redraw()
 	coverage(false)
 	a.settings.SidebarGlass, a.settings.MainGlass = false, true
+	a.redraw()
 	coverage(true)
 	a.settings.MainGlass, a.settings.GlobalGlass = false, true
+	a.redraw()
 	coverage(true)
 	// The two rounded panels used to leave thinner glass at the seam
 	// and in all four corners.
@@ -174,6 +177,7 @@ func TestGlobalGlassWindowCoverage(t *testing.T) {
 		}
 	}
 	a.nowPlaying = true
+	a.redraw()
 	coverage(true)
 }
 
@@ -228,6 +232,7 @@ func TestOpaqueDesktopMakesGlassSolid(t *testing.T) {
 	a.settings.LiquidGlass, a.settings.GlassPanels = true, true
 	tt := ui.NewTester(a.view, 1100, 700)
 	a.sysOpaque = true
+	a.redraw()
 	tt.Frame()
 	if a.settings.playerGlass() || a.settings.panelGlass() || a.liquidOK() {
 		t.Error("glass with the desktop asking for opaque surfaces")
@@ -240,6 +245,7 @@ func TestOpaqueDesktopMakesGlassSolid(t *testing.T) {
 		t.Error("the desktop's preference was saved with the settings")
 	}
 	a.sysOpaque = false
+	a.redraw()
 	tt.Frame()
 	if !a.settings.playerGlass() || !a.settings.panelGlass() {
 		t.Error("the glass did not come back with transparency on")

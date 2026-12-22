@@ -59,6 +59,7 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 				t.Fatal("a failed refresh removed a message")
 			}
 			chat.arriving = map[privateMessageIdentity]*privateBubbleEntrance{privateMessageID(middle): {}}
+			a.redraw()
 			if !reply(page, nil) || chat.historyRows != nil || len(chat.arriving) != 0 || len(chat.messages) != 2 {
 				t.Fatal("deleting B did not invalidate rows and discard only its entrance")
 			}
@@ -72,6 +73,7 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 			page.Items = page.Items[:1]
 			// Simulate unread remaining on the deleted tail (user had not read it locally).
 			chat.unread, chat.readAt, chat.serverUnreadAt = 1, 0, last.Time
+			a.redraw()
 			reply(page, nil)
 			preview := slices.IndexFunc(a.dm.contacts, func(item music.Conversation) bool { return item.User.ID == user.ID })
 			if a.dm.contacts[preview].Summary != first.Text || a.dm.contacts[preview].Time != first.Time {

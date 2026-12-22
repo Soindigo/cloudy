@@ -113,6 +113,7 @@ func TestPrivateCoverPlayInteraction(t *testing.T) {
 		t.Fatal("play click repeated or triggered a chat/profile action")
 	}
 	a.privatePlayAnswered(req, nil, errors.New("offline"))
+	a.redraw()
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	if !bytes.Equal(hover, privateViewPixels(tt, cover)) {
@@ -127,6 +128,7 @@ func TestPrivateCoverPlayInteraction(t *testing.T) {
 		old := a.dm.chats["90002"].messages[0]
 		msg.ID, msg.Key, msg.Time, msg.From, msg.To = old.ID, old.ID, old.Time, old.From, old.To
 		a.dm.chats["90002"].messages[0] = msg
+		a.redraw()
 		tt.Frame()
 		if tt.Click("播放分享专辑") == nil || a.dm.play != nil || calls.Load() != 1 {
 			t.Fatal("plain text or ID-less share exposed a play action")
@@ -176,6 +178,7 @@ func TestPrivateCoverPlayKeyboardAndMotion(t *testing.T) {
 			t.Fatalf("%v did not start playback lookup", key)
 		}
 		a.privatePlayAnswered(a.dm.play, nil, errors.New("offline"))
+		a.redraw()
 		tt.Frame()
 	}
 }

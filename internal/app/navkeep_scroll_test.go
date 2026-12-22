@@ -25,6 +25,7 @@ func TestBackKeepsPlaylistScroll(t *testing.T) {
 	}
 	a.trackList.ScrollTo(80, s.Start)
 	for range 5 {
+		a.redraw()
 		tt.Frame()
 	}
 	first, _ := a.trackList.Visible()
@@ -33,10 +34,12 @@ func TestBackKeepsPlaylistScroll(t *testing.T) {
 	}
 	a.open(route{page: pageAlbum, ref: neteaseRef(99)})
 	for range 3 {
+		a.redraw()
 		tt.Frame()
 	}
 	a.back()
 	for range 6 {
+		a.redraw()
 		tt.Frame()
 	}
 	back, _ := a.trackList.Visible()

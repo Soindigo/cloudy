@@ -125,6 +125,7 @@ func TestFirstUseFrames(t *testing.T) {
 	}
 
 	a.picked = pickedUp{song: neteaseRef(7), heard: "3分钟前在手机上听过"}
+	a.redraw()
 	main.Advance(time.Second)
 	main.Frame()
 	save("pickup-bar", main)
@@ -174,12 +175,14 @@ func TestNotchPlayer(t *testing.T) {
 	}
 	a.pl.Clear()
 	n.live.changed()
+	a.redraw()
 	tt.Advance(time.Second)
 	if !tt.HasText("未在播放") {
 		t.Errorf("with nothing to play it shows %q", tt.Texts())
 	}
 	n.open = false
 	n.live.changed()
+	a.redraw()
 	tt.Advance(2 * time.Second)
 	if tt.HasText("未在播放") {
 		t.Error("closed, it still shows what it opened on")

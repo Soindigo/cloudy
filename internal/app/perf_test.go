@@ -63,6 +63,7 @@ func BenchmarkNowPlayingTransition(b *testing.B) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()
@@ -171,6 +172,7 @@ func playingApp() (*app, *ui.Tester, *int) {
 // second, with playback held at pos.
 func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	a.pl.Seek(pos)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -190,6 +192,7 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 func TestBarDiscFrames(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.pl.TogglePlay()
+	a.redraw()
 	tt.Frame()
 	if !a.pl.Playing() {
 		t.Skip("the fixture doesn't play")
@@ -244,8 +247,10 @@ func TestBackdropFadeEnds(t *testing.T) {
 	a.art.art[picture.Sized("b", 600)+"#backdrop"] = &artwork{tint: style.RGB(40, 40, 200)}
 	q := a.pl.Queue()
 	q[1].Album.ImageURL, q[2].Album.ImageURL = "a", "b"
+	a.redraw()
 	tt.Frame()
 	a.pl.Next()
+	a.redraw()
 	tt.Frame()
 	if a.backdropCache.before == nil {
 		t.Fatal("the backdrop changed songs without fading")
@@ -268,6 +273,7 @@ func TestFMCoverRestFrames(t *testing.T) {
 	}, 360, 300)
 	tt.Frame()
 	a.pl.Next()
+	a.redraw()
 	tt.Frame()
 	tt.Advance(3 * time.Second)
 	tt.Frame()

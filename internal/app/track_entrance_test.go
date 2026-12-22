@@ -146,9 +146,11 @@ func TestTrackVisibleEntranceLifecycle(t *testing.T) {
 	}
 	off := min(last+8, len(tracks))
 	a.trackList.ScrollTo(off, style.Start)
+	a.redraw()
 	tt.Frame()
 	there(off)
 	a.trackList.ScrollTo(0, style.Start)
+	a.redraw()
 	tt.Frame()
 	there(15)
 	if y := rowY(t, tt, songName(15)); abs(y-settled) > 0.5 {
@@ -197,10 +199,12 @@ func TestTrackVisibleEntranceGroupsAndOff(t *testing.T) {
 	still("ReduceMotion")
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	a.settings.Motion = "lite"
+	a.redraw()
 	list(13, "Lite Playlist")
 	still("motionLite")
 	// Back navigation skips the entrance even in motionFull.
 	a.settings.Motion = "full"
 	a.back()
+	a.redraw()
 	still("back navigation")
 }

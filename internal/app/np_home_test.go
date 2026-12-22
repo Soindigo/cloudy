@@ -27,6 +27,7 @@ func TestClosingPlaybackRestoresHomeCards(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.pageScroll.ScrollTo(0, 250)
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	y := a.pageScroll.Y()

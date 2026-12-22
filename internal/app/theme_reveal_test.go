@@ -29,6 +29,7 @@ func TestThemeRevealGrowsFromTheControl(t *testing.T) {
 
 	r := &themeReveal{a: a, origin: ui.Point{X: 40, Y: 640}, dark: true, apply: func() { tt.SetDark(false) }}
 	a.reveal = r
+	a.redraw()
 	tt.Frame() // keeps the window as it was
 	if r.old == nil {
 		t.Fatal("the window as it was is not kept")
@@ -36,6 +37,7 @@ func TestThemeRevealGrowsFromTheControl(t *testing.T) {
 	// What post would run, with a window.
 	r.applied = testerNow(tt)
 	r.apply()
+	a.redraw()
 	tt.Frame()
 	if r.start.IsZero() {
 		t.Fatal("the reveal did not start as the theme changed")

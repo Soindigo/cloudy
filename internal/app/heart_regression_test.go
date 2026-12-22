@@ -172,6 +172,7 @@ func TestUnlikeRowsGlideIntoGap(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			a.trackList.ScrollTo(25, style.Start)
+			a.redraw()
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -190,6 +191,7 @@ func TestUnlikeRowsGlideIntoGap(t *testing.T) {
 			name := pl.Tracks[index+1].Name
 			e := a.newLikeEdit(&pl.Tracks[index])
 			a.applyLike(e, false)
+			a.redraw()
 			tt.Frame()
 			start, _ := tt.Find(name)
 			tt.Advance(60 * time.Millisecond)

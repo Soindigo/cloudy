@@ -54,6 +54,7 @@ func TestSeekKeysEverywhere(t *testing.T) {
 	}
 	// Now Playing, the focus on a button, then on nothing.
 	a.nowPlaying = true
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("播放/暂停"); err != nil {
@@ -73,6 +74,7 @@ func TestSeekKeysEverywhere(t *testing.T) {
 	}
 	a.nowPlaying = false
 	a.settingsView.open = true
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	start = at()

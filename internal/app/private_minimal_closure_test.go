@@ -145,6 +145,7 @@ func TestPrivateClosureOffscreenAvatars(t *testing.T) {
 	}
 
 	a.dm.listScroll.ScrollTo(0, a.dm.listScroll.MaxY())
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Millisecond)
 	select {
@@ -197,6 +198,7 @@ func testPrivateClosureEmptyHistoryRetry(t *testing.T, alreadyLoaded bool) {
 		t.Fatal("clicking refresh during retry started another history request")
 	}
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, user.ID, gen, 0, music.HistoryPage{}, nil)
+	a.redraw()
 	tt.Frame()
 	if _, found := tt.Find("暂无消息"); !found || chat.loading {
 		t.Fatal("successful retry did not bring back the empty history state")

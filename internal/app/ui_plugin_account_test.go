@@ -184,6 +184,7 @@ export const signIn = ({method}) => host.webSignIn({
 		t.Error("not kept", a.settings.SignInMethods)
 	}
 	a.openPluginLogin(p) // another day
+	a.redraw()
 	starts("wechat")
 
 	// Gone through, the switch does nothing more.

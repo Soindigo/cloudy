@@ -88,24 +88,29 @@ func TestPrivateReadConversation(t *testing.T) {
 		t.Fatal("old read reply cleared or confirmed a newer unread message")
 	}
 	a.selectPrivateChat(chat.user)
+	a.redraw()
 	load()
 	tt.Frame()
 	tt.Frame()
 	second := request()
 	a.privateReadAnswered(a.accountGen, "90002", second, context.DeadlineExceeded)
 	for range 3 {
+		a.redraw()
 		tt.Frame()
 	}
+	a.redraw()
 	noRequest()
 	if *chat.read.confirmed == privateMessageID(fresh) {
 		t.Fatal("failed request was treated as server-confirmed")
 	}
 	a.loadPrivateHistory(false)
+	a.redraw()
 	load()
 	tt.Frame()
 	retry := request() // A new successful load permits one retry after failure.
 	a.closePrivateMessages()
 	a.openPrivateMessages(nil)
+	a.redraw()
 	load()
 	tt.Frame()
 	tt.Frame()
@@ -115,6 +120,7 @@ func TestPrivateReadConversation(t *testing.T) {
 		t.Fatal("closed panel's reply completed the new read")
 	}
 	a.privateReadAnswered(a.accountGen, "90002", latest, nil)
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	noRequest()
@@ -122,11 +128,13 @@ func TestPrivateReadConversation(t *testing.T) {
 		t.Fatal("latest read did not confirm once and settle")
 	}
 	a.loadPrivateHistory(false)
+	a.redraw()
 	load()
 	tt.Frame()
 	noRequest() // A successful business ACK survives a later refresh.
 	a.closePrivateMessages()
 	a.openPrivateMessages(nil)
+	a.redraw()
 	load()
 	tt.Frame()
 	tt.Frame()
@@ -143,6 +151,7 @@ func TestPrivateReadConversation(t *testing.T) {
 			From: music.User{ID: sid(a.uid())}, Text: "合成跨端发送", EchoText: "合成跨端发送"})
 	}
 	a.updatePrivateHistory("90002", 0, music.HistoryPage{Items: items}, true, -1)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(20 * time.Millisecond)
 	got := request()
@@ -157,6 +166,7 @@ func TestPrivateReadConversation(t *testing.T) {
 	sameMsSmaller.ID, sameMsSmaller.Key = "98", "98" // Smaller than delayed.ID (100) and distinct from fresh.ID (99).
 	sameMsSmaller.Text, sameMsSmaller.EchoText = "同毫秒较小 ID 来信", "同毫秒较小 ID 来信"
 	a.updatePrivateHistory("90002", 0, music.HistoryPage{Items: []music.PrivateMessage{sameMsSmaller, delayed}}, true, -1)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

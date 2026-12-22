@@ -54,11 +54,13 @@ func TestPlaylistFilterNavigation(t *testing.T) {
 		}
 		list := music.Playlist{ID: fmt.Sprint(100 + filter), Name: fmt.Sprintf("分类歌单 %d", filter)}
 		a.playlistFilterAnswered(a.accountGen, filter, a.filteredPlaylists[filter], []music.Playlist{list}, nil)
+		a.redraw()
 		tt.Frame()
 		if a.playlistFilter != filter {
 			t.Fatal("the category selection changed while its response arrived")
 		}
 		a.playlists[accountRef(list.ID)] = &list
+		a.redraw()
 		if err := tt.Click(list.Name); err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +136,7 @@ func TestPlaylistFilterRetry(t *testing.T) {
 		t.Fatal("retry did not request playlists")
 	}
 	a.playlistFilterAnswered(a.accountGen, 7, a.filteredPlaylists[7], nil, nil)
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	select {

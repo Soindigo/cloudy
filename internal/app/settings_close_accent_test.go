@@ -30,6 +30,7 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		settle(tt)
 		closed := accent
 		a.settingsView.open = true
+		a.redraw()
 		settle(tt)
 		settle(tt)
 		open := accent
@@ -38,6 +39,7 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		}
 		a.settingsView.open = false
 		for _, step := range []time.Duration{0, 30 * time.Millisecond, 60 * time.Millisecond, 120 * time.Millisecond} {
+			a.redraw()
 			tt.Advance(step)
 			tt.Frame()
 			if _, shown := tt.Find("外观"); shown && accent != open {
@@ -45,12 +47,14 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 			}
 		}
 		for i := 0; i < 60; i++ {
+			a.redraw()
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 		}
 		if _, shown := tt.Find("外观"); shown {
 			t.Fatalf("follow=%v: the pane never went", follow)
 		}
+		a.redraw()
 		tt.Frame()
 		if accent != closed {
 			t.Errorf("follow=%v: closed, the accent is %v, was %v before", follow, accent, closed)

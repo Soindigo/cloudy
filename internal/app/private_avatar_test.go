@@ -370,6 +370,7 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 			a.art.limit = len(keys) * len(data)
 			now = now.Add(time.Second)
 			for _, name := range []string{"cover-one", "cover-two", "cover-three"} {
+				a.redraw()
 				addArt(name)
 			}
 			for _, key := range keys {
@@ -378,6 +379,7 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 				}
 			}
 			runtime.GC()
+			a.redraw()
 			tt.Frame()
 			if n := countAvatars(); n != len(keys) || len(a.art.busy) != 0 {
 				reloads := len(a.art.busy)
@@ -395,6 +397,7 @@ func TestPrivateVisibleAvatarsSurviveCachePressure(t *testing.T) {
 				t.Fatalf("eviction painted %d/%d, started %d reloads and recovered to %d/%d", n, len(keys), reloads, countAvatars(), len(keys))
 			}
 			a.closePrivateMessages()
+			a.redraw()
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()

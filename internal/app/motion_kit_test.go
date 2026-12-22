@@ -285,6 +285,7 @@ func TestDialogOpensAgainWithMotion(t *testing.T) {
 	for round := range 3 {
 		a.growFromRect("effects", ui.Rect{X: 900, Y: 400, W: 60, H: 30}, 14)
 		a.openEffects()
+		a.redraw()
 		tt.Frame()
 		g := a.growKeep("effects")
 		if g.opens != round+1 || !g.use {
@@ -366,6 +367,7 @@ func TestSettingsRowOpensAsAWhole(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	a.openSettings()
 	a.settingsView.query = "台历"
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

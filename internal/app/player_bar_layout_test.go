@@ -167,6 +167,7 @@ func TestPlayerBarCompactActions(t *testing.T) {
 	// Let the menu's close guard expire on the test clock by reopening via
 	// a context-independent frame, rather than relying on a wall-clock wait.
 	a.menu.closedAt = time.Time{}
+	a.redraw()
 	if err := tt.Click("歌曲详情"); err != nil {
 		t.Fatal(err)
 	}
@@ -184,6 +185,7 @@ func TestPlayerBarCompactActions(t *testing.T) {
 		t.Fatal("playlist action lost the current song")
 	}
 	a.naming.open = false
+	a.redraw()
 	tt.Frame()
 	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)

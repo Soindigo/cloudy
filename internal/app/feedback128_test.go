@@ -521,6 +521,7 @@ func TestCalendarBookmarks(t *testing.T) {
 	a.deck.editing = false
 	a.openSettings()
 	a.settingsView.query = "台历"
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("5 页：风格 · 日推 · 雷达 · 周报 · FM") || tt.HasText("最近 7 天听得最多的歌") {

@@ -24,6 +24,11 @@ func newTestApp() *app {
 		// The F11 bubble showed long ago, not to count in what tests see.
 		fullHintAt: time.Unix(1, 0),
 	}
+	// The settings' scrolls, made as the settings first show.
+	for i := range a.settingsView.scroll {
+		a.settingsView.scroll[i] = *ui.NewScrollState()
+	}
+	a.settingsView.searchScroll = *ui.NewScrollState()
 	a.art = newArtCache(func(func()) {})
 	albumCounts = func(music.Ref, string) (music.Counts, error) { return music.Counts{}, os.ErrNotExist }
 	// No chorus is asked of NetEase.
@@ -51,6 +56,9 @@ func (a *app) liveHere() {
 		a.live = newLive()
 	}
 	livesIn(a.live)
+	if a.wc == nil {
+		a.wc = ui.Current()
+	}
 }
 
 // testFlight sends a cover of url off from a card at from, as flyFrom does.

@@ -88,6 +88,7 @@ func TestAlbumCommentsApartFromTheSong(t *testing.T) {
 	a.comments = commentState{track: neteaseKey(5), thread: "R_SO_4_5", loaded: true, total: 1, latest: []music.Comment{{ID: "9"}}}
 	a.more.social = pageSocial{out: true, at: a.route, gen: a.accountGen,
 		cs: commentState{source: music.NetEase, thread: "R_AL_3_7", loaded: true, total: 292, latest: []music.Comment{own, other}}}
+	a.redraw()
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()

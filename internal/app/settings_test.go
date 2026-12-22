@@ -91,6 +91,7 @@ func TestSettingsCategoryNavigation(t *testing.T) {
 	wasAccent := a.settings.AccentCover
 	a.settings.AccentCover = !wasAccent
 	pane, _ := tt.Find("外观设置项")
+	a.redraw()
 	tt.Scroll(ui.Point{X: pane.X + 40, Y: pane.Y + pane.H/2}, 0, 320)
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -286,6 +287,7 @@ func TestSettingsSearch(t *testing.T) {
 	search := func(q string) {
 		t.Helper()
 		a.settingsView.query = q
+		a.redraw()
 		tt.Frame()
 		tt.Frame()
 	}

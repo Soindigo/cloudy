@@ -71,6 +71,7 @@ func TestQueueRowLeaves(t *testing.T) {
 	if !ok {
 		t.Fatal("no row of 第 3 首")
 	}
+	a.redraw()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if err := tt.Click("从待播清单移除"); err != nil {
@@ -121,6 +122,7 @@ func TestQueueRowLeaveFrames(t *testing.T) {
 	a, tt := queueApp(7)
 	a.motion = motionFull
 	r, _ := tt.Find("第 3 首")
+	a.redraw()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	tt.Click("从待播清单移除")
@@ -153,6 +155,7 @@ func TestPlaylistSongLeaves(t *testing.T) {
 	}
 	next, _ := tt.Find("歌 1")
 	a.removeFrom(neteaseRef(10), &pl.Tracks[1])
+	a.redraw()
 	tt.Frame()
 	if g, ok := tt.Find("宝船"); !ok || abs(g.Y-was.Y) > 4 {
 		t.Fatalf("its row does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
@@ -209,6 +212,7 @@ func TestPlaylistSongLeaveFrames(t *testing.T) {
 		a.removeFrom(neteaseRef(10), &pl.Tracks[1])
 		theme := map[bool]string{false: "light", true: "dark"}[dark]
 		for i := range 12 {
+			a.redraw()
 			tt.Frame()
 			f, _ := os.Create(filepath.Join(dir, fmt.Sprintf("%s-list-%02d.png", theme, i)))
 			png.Encode(f, tt.Image())
@@ -234,6 +238,7 @@ func TestDeletedCommentLeaves(t *testing.T) {
 		latest: []music.Comment{own, other}}
 	a.comments.newest = true
 	a.npComments = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

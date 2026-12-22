@@ -27,6 +27,7 @@ func TestPlaylistTopCentresItsButton(t *testing.T) {
 	}, 600, 160)
 	tt.Frame()
 	a.pageScroll.ScrollTo(0, 1000)
+	a.redraw()
 	tt.Frame()
 	a.redraw()
 	tt.Advance(time.Second)

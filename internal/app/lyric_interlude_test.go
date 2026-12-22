@@ -81,9 +81,11 @@ func TestInterludeDotsGiveWay(t *testing.T) {
 			}
 			if through {
 				a.pl.Seek(31 * time.Second)
+				a.redraw()
 				settle()
 				_, closed := apart()
 				a.pl.Seek(20 * time.Second)
+				a.redraw()
 				settle()
 				_, open := apart()
 				want := interludeHeight(linesStyle{size: 30 * a.lyricScale() * npLyricGrow(a.more.npPaneW)}) + interludeGap
@@ -93,6 +95,7 @@ func TestInterludeDotsGiveWay(t *testing.T) {
 				}
 			}
 			a.pl.Seek(31 * time.Second)
+			a.redraw()
 			settle()
 			return apart()
 		}

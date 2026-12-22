@@ -25,6 +25,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	tt := ui.NewTester(a.view, 1180, 780)
 	a.openPrivateMessages(&chat.user)
 	epoch := a.dm.epoch
+	a.redraw()
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	if a.dm.presentation.contents || !a.dm.messagesIn.pending || !chat.bottom {
@@ -47,6 +48,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 		t.Fatal("stale close reply replaced cached contacts")
 	}
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	if !a.dm.presentation.contents || !a.dm.presentation.chat {
@@ -57,6 +59,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	}
 	at := a.dm.contactsIn.at
 	a.privateContactsAnswered(a.accountGen, a.dm.epoch, 0, music.ConversationsPage{Items: append([]music.Conversation{}, a.dm.contacts...)}, nil)
+	a.redraw()
 	tt.Frame()
 	if at.IsZero() || a.dm.contactsIn.at != at {
 		t.Fatal("late contact refresh replayed cached entrance")
@@ -70,6 +73,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	started := out.at
 	a.requestPrivateClose()
 	epoch = a.dm.epoch
+	a.redraw()
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	settings := newTestApp()
@@ -85,6 +89,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	st.Frame()
 	st.Advance(time.Second)
 	settings.settingsView.open = false
+	settings.redraw()
 	st.Frame()
 	st.Advance(50 * time.Millisecond)
 	want, settingsVisible := st.Find("设置")
@@ -98,6 +103,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 		t.Fatal("content vanished before exit fade")
 	}
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	if !tt.Focused("私信内容") || chat.draft != "阶段草稿" {
@@ -118,9 +124,11 @@ func TestPrivateStagedPresentation(t *testing.T) {
 		t.Fatal("the closed pane retained its content")
 	}
 	a.openPrivateMessages(nil)
+	a.redraw()
 	tt.Frame()
 	privateShowContents(tt)
 	a.resetPrivateMessages()
+	a.redraw()
 	tt.Frame()
 	if _, ok := tt.Find("阶段测试正文"); ok {
 		t.Fatal("forced close retained prior account content")
@@ -132,12 +140,14 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	c.loaded = false
 	u := ui.NewTester(b.view, 1180, 780)
 	b.openPrivateMessages(&c.user)
+	b.redraw()
 	u.Frame()
 	privateShowContents(u)
 	if len(c.messages) != 0 || !c.history.AtEnd() || !b.dm.messagesIn.pending {
 		t.Fatal("empty pending history changed geometry or consumed entrance")
 	}
 	b.privateHistoryAnswered(b.accountGen, b.dm.epoch, "90002", c.gen, 0, music.HistoryPage{Items: chat.messages}, nil)
+	b.redraw()
 	u.Frame()
 	u.Advance(35 * time.Millisecond)
 	if b.dm.messagesIn.pending {
@@ -146,8 +156,10 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	}
 	u.SetPreferences(ui.Preferences{ReduceMotion: true})
 	b.closePrivateMessages()
+	b.redraw()
 	u.Frame()
 	b.openPrivateMessages(nil)
+	b.redraw()
 	u.Frame()
 	if !b.dm.presentation.chat {
 		t.Fatal("ReduceMotion retained staged waiting")
@@ -156,6 +168,7 @@ func TestPrivateStagedPresentation(t *testing.T) {
 	b.settings.Motion = "lite"
 	u.SetPreferences(ui.Preferences{})
 	b.openPrivateMessages(nil)
+	b.redraw()
 	u.Frame()
 	privateShowContents(u)
 	if !b.dm.presentation.chat {
