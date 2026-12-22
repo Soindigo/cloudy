@@ -154,6 +154,7 @@ func TestCoverFlight(t *testing.T) {
 	tt.Frame()
 	testFlight(a, a.playlists[neteaseRef(7)].ImageURL, ui.Rect{X: 300, Y: 300, W: 200, H: 200})
 	a.route = route{page: pagePlaylist, ref: neteaseRef(7)}
+	a.redraw()
 	tt.Frame()
 	tt.Frame()
 	if !a.flight.to.Valid() || a.flight.to.Bounds().W == 0 {

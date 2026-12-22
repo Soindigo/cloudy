@@ -81,7 +81,7 @@ func TestSongMenuPlaylists(t *testing.T) {
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt) // the menu's first page comes back in
 	if !tt.HasText("复制歌名") || tt.HasText("钢琴曲") {
 		t.Errorf("back did not show the menu: %q", tt.Texts())
 	}
