@@ -164,7 +164,7 @@ func TestRemoveSongFromPlaylist(t *testing.T) {
 	if err := chooseItem(tt, "从歌单中移除"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Texts())
 	}
-	tt.Frame()
+	settle(tt) // the menu that goes still names the song
 	if got := <-calls; got != (del{10, 2}) {
 		t.Errorf("removed %+v, want song 2 from playlist 10", got)
 	}

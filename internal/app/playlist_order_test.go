@@ -91,7 +91,7 @@ func dragSong(t *testing.T, tt *ui.Tester, from, to string) {
 func TestDragSongInPlaylist(t *testing.T) {
 	a, calls, answers := orderTestApp(t)
 	tt := ui.NewTester(a.view, 1200, 900)
-	tt.Frame()
+	settle(tt) // the rows come in, and Find gives them where they show
 	dragSong(t, tt, "歌曲 1", "歌曲 3")
 	if got := listed(a); !slices.Equal(got, []int64{2, 3, 1, 4, 5}) {
 		t.Fatalf("listed %v %+v", got, a.songDrag)
@@ -109,7 +109,7 @@ func TestDragChosenSongs(t *testing.T) {
 	a.startBatch(neteaseRef(10))
 	a.batch.selected = map[music.TrackKey]bool{neteaseKey(1): true, neteaseKey(3): true}
 	tt := ui.NewTester(a.view, 1200, 900)
-	tt.Frame()
+	settle(tt) // the rows come in, and Find gives them where they show
 	dragSong(t, tt, "歌曲 3", "歌曲 4")
 	if got := listed(a); !slices.Equal(got, []int64{2, 4, 1, 3, 5}) {
 		t.Fatalf("listed %v", got)
@@ -141,7 +141,7 @@ func TestOrderLikedSongs(t *testing.T) {
 		t.Error("no 调整顺序")
 	}
 	tt := ui.NewTester(a.view, 1200, 900)
-	tt.Frame()
+	settle(tt) // the rows come in, and Find gives them where they show
 	dragSong(t, tt, "歌曲 1", "歌曲 3")
 	wantCall(t, calls, []int64{1}, 4)
 	answers <- errors.New("refused")
@@ -183,7 +183,7 @@ func TestNotOrderable(t *testing.T) {
 func TestDragGivenUp(t *testing.T) {
 	a, calls, _ := orderTestApp(t)
 	tt := ui.NewTester(a.view, 1200, 900)
-	tt.Frame()
+	settle(tt) // the rows come in, and Find gives them where they show
 	f, _ := tt.Find("歌曲 1")
 	tt.Press(ui.Point{X: f.X, Y: f.Y + 8}, 0)
 	tt.MoveTo(ui.Point{X: f.X, Y: f.Y + 20})

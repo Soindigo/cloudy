@@ -279,6 +279,7 @@ type app struct {
 	npScrub          scrubState
 	glowColor        s.Color       // the color of Now Playing's glow, from the cover's
 	menu             paneMenu      // the menu open, if one is (ui_pane.go)
+	menuPressed      bool          // a right click has its menu already
 	barBox           ui.Element    // the player bar, which Now Playing grows from
 	barSpot, npSpot  flightSpot    // what stays as it grows, in the bar and in the view
 	npK              *ui.Animated  // how far Now Playing has opened (npAt)

@@ -167,6 +167,7 @@ func TestPlaylistBatchRemove(t *testing.T) {
 		}
 		replies <- err
 		wait(t, posted, "the removal result")()
+		a.redraw()
 		if err != nil && (!a.batch.on || len(pl.Tracks) != 3 || a.toast != "移除失败，请稍后再试") {
 			t.Fatalf("failed removal: batch %v, tracks %v, toast %q", a.batch.on, pl.Tracks, a.toast)
 		}

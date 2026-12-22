@@ -74,6 +74,16 @@ func TestQueueRowLeaves(t *testing.T) {
 	a.redraw()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
+	for _, n := range []string{"第 2 首", "第 3 首", "第 4 首"} {
+		row, _ := tt.Find(n)
+		t.Logf("before: %s %+v", n, row)
+	}
+	defer func() {
+		for _, n := range []string{"第 2 首", "第 3 首", "第 4 首"} {
+			row, ok := tt.Find(n)
+			t.Logf("end: %s %+v %v", n, row, ok)
+		}
+	}()
 	if err := tt.Click("从待播清单移除"); err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +261,13 @@ func TestDeletedCommentLeaves(t *testing.T) {
 	}
 	wait(t, asked, "the delete")
 	tt.Frame()
+	defer func() {
+		for _, n := range []string{"我的", "好听", "别人", "删除评论", "确认删除评论"} {
+			row, ok := tt.Find(n)
+			t.Logf("end: %s %+v %v; was %+v", n, row, ok, was)
+		}
+		t.Logf("latest %d, texts %q", len(a.comments.latest), tt.Texts())
+	}()
 	if g, ok := tt.Find("我的"); !ok || abs(g.Y-was.Y) > 4 {
 		t.Fatalf("the comment does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
 	}

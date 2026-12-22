@@ -305,6 +305,13 @@ func (a *app) menuBelow(b ui.Element, onDark bool, groups [][]menuAction, head f
 // contextMenu opens a menu where the secondary button presses el.
 func (a *app) contextMenu(el ui.Element, onDark bool, groups func() [][]menuAction, head func(ink paneInk)) {
 	el.ContextMenu(noMenu).OnMenuPress(func(at ui.Point) {
+		// A press reaches the handlers of every element around the one
+		// pressed, innermost first: only that one's menu is meant.
+		if a.menuPressed {
+			return
+		}
+		a.menuPressed = true
+		ui.AfterFrame(func() { a.menuPressed = false })
 		// A second right click closes the menu open, wherever it lands, rather
 		// than open another (1.3.12, the user's ask): the press closed it as a
 		// press outside, just now, or it is still open.
