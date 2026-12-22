@@ -8,7 +8,6 @@ import (
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // moreState holds what 1.2.13's additions keep between frames.
 type moreState struct {
 	npCalm npCalmState // how long Now Playing has been left alone

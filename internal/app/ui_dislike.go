@@ -36,7 +36,6 @@ func (a *app) npAddButton(tr *music.Track, size float32, color s.Color) {
 	// In a slot as wide as the heart's and the comments', which it stands
 	// by, at the same steps.
 	ui.Box().Key("add-slot").Style(s.Width(countSlot(size, true)), s.NoShrink(true)).Children(func() {
-		// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
 		b := iconButton(iconBarAdd, size, color, "添加到歌单").Style(s.Width(size+16), s.Height(size+16))
 		b.OnClick(func() {
 			a.addToPlaylistMenu(b, tr)

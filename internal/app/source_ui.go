@@ -66,7 +66,6 @@ func (a *app) missingPage(r route) string {
 }
 
 func (a *app) addSourceButton() {
-	// TODO(mygo 1.0): this handler changes a.npComments, a.more.social.out, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	ui.Button("添加音源").OnClick(func() {
 		a.npComments, a.more.social.out = false, false
 		a.open(route{page: pageHome})

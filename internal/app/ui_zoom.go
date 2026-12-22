@@ -37,9 +37,3 @@ func (a *app) zoomBy(by float64) {
 	a.settings.UIZoom = z
 	a.changed()
 }
-
-// zoom zooms the main window as chosen, and takes Ctrl+= and Ctrl+- (⌘ on
-// macOS) to zoom it in and out, and Ctrl+0 back, as browsers do.
-func (a *app) zoom() {
-	panicStub()
-}
