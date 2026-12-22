@@ -142,15 +142,17 @@ func (k *settingsKit) bare(title, words string, fn func()) {
 
 // title is the quiet title over a card.
 func (k *settingsKit) title(s string) {
-	panicStub()
+	ui.Text(s).Style(style.FontSize(12.5)).Style(style.FontWeight(600)).Style(style.TextColor(k.ink.muted)).Style(style.Margin(24, 0, 8, 16))
 }
 
 // heroButton is a capsule on a picture: fill and its words' color are the
 // picture's own.
 func heroButton(label string, fill, fg style.Color) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+	b := ui.ButtonBase().Style(style.Height(36)).Style(style.PaddingX(18)).Style(style.Radius(999)).Style(centered).Style(style.Shrink(0)).FocusRing(false).Label(label)
+	b.Style(style.Background(fill), style.TextColor(fg), style.Hover(style.Background(fill.Mix(fg, .1))), turnColors, style.Pressed(style.Scale(.96)), turnCard).Children(func() {
+		ui.Text(label).Style(style.FontSize(14)).Style(style.FontWeight(600)).Style(style.SingleLine(true))
+	})
+	return b
 }
 
 // wave is how far along, from 0 to 1, something that repeats every period
