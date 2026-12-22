@@ -257,7 +257,7 @@ func TestHomeCalendar(t *testing.T) {
 	if err := tt.Click("翻到风格推荐"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(120 * time.Millisecond)
+	tt.Advance(80 * time.Millisecond)
 	shot("deck-flip-1")
 	if !a.deck.flipping || a.deck.front != deckStyle {
 		t.Fatalf("flipping %v, front %v", a.deck.flipping, a.deck.front)

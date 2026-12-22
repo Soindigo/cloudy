@@ -152,6 +152,8 @@ func TestSettingsFlyFromTheGear(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
+	// Before the settings, which go by the gear's name too.
+	gear, _ := tt.Find("设置")
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +162,6 @@ func TestSettingsFlyFromTheGear(t *testing.T) {
 		t.Fatal("the gear did not open the settings")
 	}
 	g := a.growKeep("settings")
-	gear, _ := tt.Find("设置")
 	if !g.use || abs(g.from.X-gear.X) > 1 || abs(g.from.Y-gear.Y) > 1 {
 		t.Errorf("the settings fly from %v (%v), not the gear at %v", g.from, g.use, gear)
 	}

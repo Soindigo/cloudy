@@ -156,7 +156,7 @@ func (a *app) homeSummary() string {
 func (a *app) homeSettings(k *settingsKit) {
 	open := func() bool { return a.homeDrawer }
 	settingsBy(k, a.homeSummary, func(k *settingsKit) {
-		k.opens("home-manage", "管理首页模块", "首页模块", a.homeSummary(), open, func() { a.homeDrawer = !a.homeDrawer })
+		k.opens("home-manage", managing(open, "首页模块"), "首页模块", a.homeSummary(), open, func() { a.homeDrawer = !a.homeDrawer })
 	})
 	if k.probe {
 		return
