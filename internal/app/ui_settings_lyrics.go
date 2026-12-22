@@ -247,7 +247,7 @@ func (a *app) lyricPicture(k *settingsKit) {
 				row.Style(style.When(on, style.Background(ink.text.Alpha(pick2(a.pal.dark, float32(.05), .07)))), turnColors)
 
 				row.Children(func() {
-					b := ui.ButtonBase().Style(style.Grow(1)).Style(style.MinWidth(0)).Style(style.Padding(0, 0, 0, 16)).Style(style.Justify(style.Start)).Style(style.Align(style.Center)).FocusRing(false).Label("歌词位置："+name).Selected(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.muted), style.Hover(style.TextColor(ink.text)), style.When(on, style.TextColor(ink.text)), turnColors)
+					b := ui.ButtonBase().Style(style.Grow(1)).Style(style.MinWidth(0)).Style(style.Padding(0, 0, 0, 16)).Style(style.Justify(style.Start)).Style(style.Align(style.Center)).FocusRing(false).Label("歌词位置："+name).Checked(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.muted), style.Hover(style.TextColor(ink.text)), style.When(on, style.TextColor(ink.text)), turnColors)
 					b.Children(func() {
 						ui.Text(name).Style(style.FontSize(14)).Style(style.FontWeight(600)).Style(style.SingleLine(true))
 					})
@@ -387,7 +387,7 @@ func (a *app) deskStyleRow(k *settingsKit) {
 		for i, d := range deskStyles {
 			look := a.deskLookOf(d.id)
 			on := s.DeskStyle == d.id || i == 0 && s.DeskStyle == ""
-			b := ui.ButtonBase().Style(style.Width(62), style.Height(40)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).FocusRing(false).Label("桌面歌词样式：" + d.label).Tooltip(d.label).Selected(on).Style(style.Background(style.Hex("#6f5580")))
+			b := ui.ButtonBase().Style(style.Width(62), style.Height(40)).Style(style.Radius(8)).Style(centered).Style(style.Shrink(0)).FocusRing(false).Label("桌面歌词样式：" + d.label).Tooltip(d.label).Checked(on).Style(style.Background(style.Hex("#6f5580")))
 			ring := b2f(on)
 			b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				if ring > 0.01 {

@@ -83,18 +83,14 @@ func (a *app) queueRows(look queueLook, rowH, coverSize float32) {
 		return keys
 	}, slices.Equal[[]music.TrackKey])
 	built := map[music.TrackKey]func() *music.Track{}
-	ui.Effect(func() {
-		keys := keys.Get()
-		ui.Untrack(func() bool {
-			rows.set(keys, true, func(k music.TrackKey) (float32, func()) {
-				tr, ok := built[k]
-				if !ok {
-					return 0, nil // out of view: nothing to see go
-				}
-				gone := *tr()
-				return rowH, func() { a.queueGhost(&gone, look, rowH, coverSize) }
-			})
-			return true
+	ui.Watch(func() listID { return sliceID(keys.Get()) }, func(_, _ listID) {
+		rows.set(keys.Peek(), true, func(k music.TrackKey) (float32, func()) {
+			tr, ok := built[k]
+			if !ok {
+				return 0, nil // out of view: nothing to see go
+			}
+			gone := *ui.Untrack(tr)
+			return rowH, func() { a.queueGhost(&gone, look, rowH, coverSize) }
 		})
 	})
 

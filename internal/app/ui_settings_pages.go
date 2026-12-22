@@ -34,7 +34,7 @@ func (a *app) choiceCards(key, what string, labels []string, chosen, perRow int,
 						continue
 					}
 					l, on := labels[i], i == chosen
-					card := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(4)).Style(style.Radius(14)).FocusRing(false).Label(what + "：" + l).Selected(on).Style(style.Background(style.Transparent))
+					card := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(4)).Style(style.Radius(14)).FocusRing(false).Label(what + "：" + l).Checked(on).Style(style.Background(style.Transparent))
 					card.Style(style.Hover(style.Scale(1.04)), turnCard, a.pressTo(.97))
 					card.Draw(func(p *ui.Painter, r ui.Rect) {
 						if on {

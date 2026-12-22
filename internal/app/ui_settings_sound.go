@@ -150,7 +150,7 @@ func (a *app) soundChain(k *settingsKit) {
 		ui.Row().Style(style.Align(style.Stretch)).Children(func() {
 			for i, n := range nodes {
 				on := n.id == chosen.id
-				b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(14, 0, 12, 0)).FocusRing(false).Label(n.name + "，" + n.value).Selected(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.text))
+				b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(14, 0, 12, 0)).FocusRing(false).Label(n.name + "，" + n.value).Checked(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.text))
 				hot := hovering(b)
 				strength := eased(func() float32 { return pick2(on, float32(1), pick2(hot.Get(), float32(.4), 0)) }, motionHover)
 				redrawn(b, func() { strength.Get() })
@@ -278,7 +278,7 @@ func (a *app) qualityLadder(k *settingsKit, srcs []qualityChoice) {
 				rate = strings.Trim(label[len(name):], "（）")
 			}
 			on := i == q.chosen
-			b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(0, 4, 0, 4)).Style(style.Align(style.End)).FocusRing(false).Label("播放音质：" + label).Selected(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.text))
+			b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(0, 4, 0, 4)).Style(style.Align(style.End)).FocusRing(false).Label("播放音质：" + label).Checked(on).Style(style.Background(style.Transparent)).Style(style.TextColor(ink.text))
 			if n := q.needs[i]; n != nil {
 				b.Tooltip("需要" + needsName(n))
 			}
@@ -434,7 +434,7 @@ func (a *app) transitionPane(k *settingsKit) {
 	ui.Row().Style(style.Padding(16, 16, 12, 16)).Style(style.Gap(10)).Children(func() {
 		for i, name := range transitionLabels {
 			on := i == now
-			b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(12)).Style(style.Radius(14)).FocusRing(false).Label("歌曲过渡：" + name).Selected(on).Tooltip(transitionTips[i]).Style(style.Background(fill)).Style(style.TextColor(ink.text))
+			b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(12)).Style(style.Radius(14)).FocusRing(false).Label("歌曲过渡：" + name).Checked(on).Tooltip(transitionTips[i]).Style(style.Background(fill)).Style(style.TextColor(ink.text))
 			color := pick2(on, a.pal.accent, ink.muted)
 			if !on {
 				b.Style(style.Hover(style.Background(ink.hover)), turnColors)
@@ -519,7 +519,7 @@ func (a *app) outputPane(k *settingsKit) {
 		grid(just(3)).Style(style.Gap(10)).Style(style.Padding(16, 16, 12, 16)).Children(func() {
 			for _, o := range cards {
 				on := o.id == s.OutputDevice
-				b := ui.ButtonBase().Style(style.MinHeight(80)).Style(style.MinWidth(0)).Style(style.Padding(12, 14)).Style(style.Radius(14)).FocusRing(false).Style(style.Justify(style.Start)).Style(style.Align(style.Start)).Label("输出设备：" + o.name).Selected(on).Tooltip(o.name).Style(style.Background(fill)).Style(style.TextColor(ink.text))
+				b := ui.ButtonBase().Style(style.MinHeight(80)).Style(style.MinWidth(0)).Style(style.Padding(12, 14)).Style(style.Radius(14)).FocusRing(false).Style(style.Justify(style.Start)).Style(style.Align(style.Start)).Label("输出设备：" + o.name).Checked(on).Tooltip(o.name).Style(style.Background(fill)).Style(style.TextColor(ink.text))
 				if !on {
 					b.Style(style.Hover(style.Background(ink.hover)), turnColors)
 				}

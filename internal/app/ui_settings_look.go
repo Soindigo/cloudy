@@ -355,7 +355,7 @@ func (a *app) homePicture(k *settingsKit) {
 				n    int
 			}{{partSide, "侧栏", len(side)}, {partDeck, "台历", len(a.deckKept())}, {partSections, "首页模块", sections}} {
 				on := now(func() bool { return a.homePart == t.at })
-				b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Height(48)).Style(style.Padding(0, 16)).Style(style.Gap(8)).Style(style.Justify(style.Start)).Style(style.Align(style.Center)).FocusRing(false).Label(t.name + "内容").Selected(on).Style(style.Background(style.Transparent))
+				b := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Height(48)).Style(style.Padding(0, 16)).Style(style.Gap(8)).Style(style.Justify(style.Start)).Style(style.Align(style.Center)).FocusRing(false).Label(t.name + "内容").Checked(on).Style(style.Background(style.Transparent))
 				b.Style(style.TextColor(ink.muted), style.Hover(style.TextColor(ink.text)), style.When(on, style.TextColor(ink.text), style.Background(ink.text.Alpha(pick2(dark, float32(.05), .07)))), turnColors)
 
 				b.Children(func() {

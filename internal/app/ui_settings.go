@@ -246,7 +246,7 @@ func (a *app) settingsNavItems(ink paneInk) {
 		if account && !installedSource(accountSource()) {
 			continue
 		}
-		button := ui.ButtonBase().Style(style.Gap(10)).Style(style.Align(style.Center)).Style(style.Justify(style.Start)).FocusRing(false).Label("设置分类：" + category.label).Selected(selected)
+		button := ui.ButtonBase().Style(style.Gap(10)).Style(style.Align(style.Center)).Style(style.Justify(style.Start)).FocusRing(false).Label("设置分类：" + category.label).Checked(selected)
 		if account {
 			button.Style(style.Padding(8, 10)).Style(style.Radius(14)).Style(style.Margin(0, 0, 12, 0))
 		} else {
