@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"testing"
 	"time"
 
@@ -50,29 +51,107 @@ func rowY(t *testing.T, tt *ui.Tester, name string) float32 {
 	return r.Y
 }
 
-// A tall track list comes in row by row, every song visible at first beyond
-// 14 (including after an empty async state), and never replays on scroll.
-func TestTrackVisibleEntranceLifecycle(t *testing.T) {
-	a, tracks := songApp(7, false, 40)
-	tt := ui.NewTester(a.view, 1200, 1600)
-	tt.Frame()
+func songName(i int) string { return fmt.Sprintf("Track %03d", i) }
+
+// lastShown is the last of n songs whose row shows wholly in a window h tall.
+func lastShown(tt *ui.Tester, n int, h float32) int {
+	last := 0
+	for i := 1; i <= n; i++ {
+		if r, ok := tt.Find(songName(i)); ok && r.Y >= 0 && r.Y+r.H <= h {
+			last = i
+		}
+	}
+	return last
+}
+
+// inked counts the pixels of r, in a window w wide, that are not its
+// corner's: how much of a name shows.
+func inked(tt *ui.Tester, r ui.Rect, w int) (n int) {
+	img := tt.Image()
+	k := float32(img.Bounds().Dx()) / float32(w)
+	at := image.Rect(int(r.X*k), int(r.Y*k), int((r.X+r.W)*k), int((r.Y+r.H)*k))
+	back := img.RGBAAt(at.Min.X, at.Min.Y)
+	for y := at.Min.Y; y < at.Max.Y; y++ {
+		for x := at.Min.X; x < at.Max.X; x++ {
+			p := img.RGBAAt(x, y)
+			if abs(float32(p.R)-float32(back.R))+abs(float32(p.G)-float32(back.G))+abs(float32(p.B)-float32(back.B)) > 24 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// cameIn checks that the list just shown, its first frame drawn, brings in
+// every song of n that shows in a window h tall, more than 14 of them, out
+// of sight at first and one after another, and returns the last of them.
+func cameIn(t *testing.T, tt *ui.Tester, n int, h float32) int {
+	t.Helper()
 	if !tt.Animating() {
 		t.Fatal("active entrance should keep requesting frames")
 	}
-	first, fifteenth := rowY(t, tt, "Track 001"), rowY(t, tt, "Track 015")
+	came := map[int]ui.Rect{}
+	for i := 1; i <= n; i++ {
+		if r, ok := tt.Find(songName(i)); ok {
+			came[i] = r
+		}
+	}
+	unseen := inked(tt, came[1], 1200)
+	tt.Advance(150 * time.Millisecond)
+	mid := map[int]float32{}
+	for i := range came {
+		mid[i] = rowY(t, tt, songName(i))
+	}
 	tt.Advance(1500 * time.Millisecond)
-	settledFirst, settled := rowY(t, tt, "Track 001"), rowY(t, tt, "Track 015")
-	if first <= settledFirst+1 || fifteenth <= settled+1 {
-		t.Fatalf("songs 1 and 15 came at %v and %v, not from under their places %v and %v", first, fifteenth, settledFirst, settled)
+	last := lastShown(tt, n, h)
+	if last <= 15 {
+		t.Fatalf("only %d songs show", last)
+	}
+	if seen := inked(tt, came[1], 1200); unseen > seen/10 {
+		t.Errorf("the first frame flashes the songs: %d pixels of %d", unseen, seen)
+	}
+	for _, i := range []int{1, 15, last} {
+		if y := rowY(t, tt, songName(i)); came[i].Y <= y+1 {
+			t.Fatalf("song %d did not come in: at %v, then %v", i, came[i].Y, y)
+		}
+	}
+	if first, end := mid[1]-rowY(t, tt, songName(1)), mid[last]-rowY(t, tt, songName(last)); first >= end {
+		t.Errorf("not one after another: song 1 has %v to go, song %d %v", first, last, end)
 	}
 	if tt.Animating() {
 		t.Fatal("settled list kept requesting frames")
 	}
-	a.trackList.ScrollTo(30, style.Start)
+	return last
+}
+
+// A tall track list comes in row by row, every song visible at first beyond
+// 14 (including after an empty async state), and never replays on scroll,
+// nor plays for the songs that were off the window.
+func TestTrackVisibleEntranceLifecycle(t *testing.T) {
+	a, tracks := songApp(7, false, 40)
+	tt := ui.NewTester(a.view, 1200, 1600)
 	tt.Frame()
+	last := cameIn(t, tt, len(tracks), 1600)
+	settled := rowY(t, tt, songName(15))
+	// The entrance is timed by the computer's clock, not the Tester's.
+	time.Sleep(150 * time.Millisecond)
+	// there checks song i is where it stays as soon as it shows.
+	there := func(i int) {
+		t.Helper()
+		at := rowY(t, tt, songName(i))
+		tt.Advance(time.Second)
+		if y := rowY(t, tt, songName(i)); abs(y-at) > 0.5 {
+			t.Fatalf("scrolled into view, song %d moves: %v, then %v", i, at, y)
+		}
+	}
+	off := min(last+8, len(tracks))
+	a.trackList.ScrollTo(off, style.Start)
+	tt.Frame()
+	there(off)
 	a.trackList.ScrollTo(0, style.Start)
 	tt.Frame()
-	if y := rowY(t, tt, "Track 015"); abs(y-settled) > 0.5 {
+	there(15)
+	if y := rowY(t, tt, songName(15)); abs(y-settled) > 0.5 {
 		t.Fatalf("scrolling replayed the entrance: song 15 at %v, settled at %v", y, settled)
 	}
 
@@ -86,11 +165,7 @@ func TestTrackVisibleEntranceLifecycle(t *testing.T) {
 	a.playlists[neteaseRef(8)].TrackCount = len(tracks)
 	a.redraw()
 	tt.Frame()
-	came := rowY(t, tt, "Track 015")
-	tt.Advance(1500 * time.Millisecond)
-	if y := rowY(t, tt, "Track 015"); came <= y+1 {
-		t.Fatalf("songs loaded later did not come in: song 15 at %v, then %v", came, y)
-	}
+	cameIn(t, tt, len(tracks), 1600)
 }
 
 // Grouped lists bring in every visible song; ReduceMotion, motion lite and
@@ -100,11 +175,7 @@ func TestTrackVisibleEntranceGroupsAndOff(t *testing.T) {
 	a.plView = plView{route: a.route, sort: sortAlbum}
 	tt := ui.NewTester(a.view, 1200, 1800)
 	tt.Frame()
-	came := rowY(t, tt, "Track 015")
-	tt.Advance(1500 * time.Millisecond)
-	if y := rowY(t, tt, "Track 015"); came <= y+1 {
-		t.Fatalf("grouped song 15 did not come in: at %v, then %v", came, y)
-	}
+	cameIn(t, tt, len(tracks), 1800)
 
 	// still checks the songs are where they stay as soon as they show.
 	still := func(why string) {

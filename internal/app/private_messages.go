@@ -67,16 +67,18 @@ type privateMessagesState struct {
 	play                        *privatePlayRequest
 	contactsIn, messagesIn      privateRowEntrance
 	searchBox                   ui.Element
-	composer                    *ui.TextAreaElement
-	stickers                    privateStickerPicker
-	client                      privateMessageBackend
-	ctx                         context.Context
-	cancel                      context.CancelFunc
-	presentation                privatePresentation
-	inbox                       *privateInbox
-	retryAt                     time.Time
-	failures                    int
-	rateLimits                  int
+	// listScroll is where the contacts are scrolled to, kept while closed.
+	listScroll   *ui.ScrollState
+	composer     *ui.TextAreaElement
+	stickers     privateStickerPicker
+	client       privateMessageBackend
+	ctx          context.Context
+	cancel       context.CancelFunc
+	presentation privatePresentation
+	inbox        *privateInbox
+	retryAt      time.Time
+	failures     int
+	rateLimits   int
 	// shown is whether the panel was built: once its exit ends, what it
 	// held is given back (releaseSoon).
 	shown bool

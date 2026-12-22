@@ -17,7 +17,10 @@ func TestNotchSettingsTurnItOff(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.settingsView.tab = settingsSystem
-	tt := ui.NewTester(a.settingsBody, 640, 3000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 640, 3000)
 	tt.Frame()
 	if tt.HasText("显示刘海播放器") {
 		t.Fatal("notch rows without a notch player")
@@ -25,6 +28,7 @@ func TestNotchSettingsTurnItOff(t *testing.T) {
 
 	a.notch = &notch{a: a} // no window, as in tests
 	a.settings.Notch = true
+	a.redraw()
 	tt.Frame()
 	for _, s := range []string{"刘海播放器", "显示刘海播放器", "播放时显示封面和波形", "在没有刘海的屏幕上常驻"} {
 		if !tt.HasText(s) {
@@ -58,6 +62,7 @@ func TestNotchSettingsTurnItOff(t *testing.T) {
 
 	// Listeners call it the Dynamic Island: a search by that name finds it.
 	a.settingsView.query = "灵动岛"
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText("显示刘海播放器") {
 		t.Error("a search for 灵动岛 does not find it")
@@ -105,6 +110,7 @@ func TestNotchSettingsFrames(t *testing.T) {
 			f.Close()
 			if on && !dark {
 				a.settingsView.query = "灵动岛"
+				a.redraw()
 				for range 20 {
 					tt.Frame()
 				}
@@ -123,6 +129,6 @@ func clickSwitch(tt *ui.Tester, label string) error {
 	if !ok {
 		return fmt.Errorf("no row %q", label)
 	}
-	tt.ClickAt(570, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: 570, Y: r.Y + r.H/2})
 	return nil
 }

@@ -182,17 +182,9 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	tt.Scroll(ui.Point{X: first.X + 20, Y: first.Y + 20}, 0, 1100)
 	tt.Frame()
 	tt.Advance(time.Second)
-	// top is where the first contact is, above the list once it scrolls.
-	top := func() float32 {
-		r, ok := tt.Find("会话：contact00")
-		if !ok {
-			t.Fatal("no first contact")
-		}
-		return r.Y
-	}
-	y := top()
-	if y > first.Y-500 {
-		t.Fatalf("fixture failed to scroll: %v from %v", y, first.Y)
+	y := a.dm.listScroll.Y()
+	if y < 500 {
+		t.Fatalf("fixture failed to scroll: %v", y)
 	}
 	if err := tt.Click("私信内容"); err != nil {
 		t.Fatal(err)
@@ -213,7 +205,7 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	a.openPrivateMessages(nil)
 	tt.Frame()
 	privateShowContents(tt)
-	if top() != y {
+	if a.dm.listScroll.Y() != y {
 		t.Fatal("reopening did not restore the scrolled contact viewport")
 	}
 	checkPrivateContactEntrance(t, tt, a, &viewport)
@@ -234,7 +226,7 @@ func TestPrivateScrolledContactReopen(t *testing.T) {
 	a.settings.Motion = "off"
 	a.openPrivateMessages(nil)
 	tt.Frame()
-	if top() == first.Y || len(a.dm.contactsIn.order) != 0 || a.dm.contactsIn.pending {
+	if a.dm.listScroll.Y() == 0 || len(a.dm.contactsIn.order) != 0 || a.dm.contactsIn.pending {
 		t.Fatal("no-motion reopen changed scroll or delayed display")
 	}
 }

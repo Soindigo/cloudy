@@ -347,7 +347,7 @@ func (a *app) lyricChip(says string, wide float32, set, chosen func() bool, do f
 	b := ui.ButtonBase().FocusRing(false).Label(says)
 	b.Style(s.Width(wide), s.Height(26), s.Radius(999), centered, s.FontWeight(600), s.TextColor(white.Alpha(0.55)),
 		s.Background(white.Alpha(0)), s.Hover(s.TextColor(white)),
-		ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
+		turnColors)
 	if set != nil {
 		b.Style(s.When(now(set), s.TextColor(white.Alpha(0.85))))
 	}
