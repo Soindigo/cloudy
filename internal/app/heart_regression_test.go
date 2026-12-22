@@ -194,6 +194,12 @@ func TestUnlikeRowsGlideIntoGap(t *testing.T) {
 			a.redraw()
 			tt.Frame()
 			start, _ := tt.Find(name)
+			if reduced {
+				// A list moves its rows, at once too, from the frame after
+				// the one that reads them again.
+				tt.Frame()
+				start, _ = tt.Find(name)
+			}
 			tt.Advance(60 * time.Millisecond)
 			tt.Frame()
 			middle, _ := tt.Find(name)
