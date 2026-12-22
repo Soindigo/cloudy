@@ -37,7 +37,8 @@ func TestListFloats(t *testing.T) {
 		t.Fatal("the song playing is out of view and no button goes to it")
 	}
 	tt.ClickAt(ui.Point{X: locate.X + locate.W/2, Y: locate.Y + locate.H/2})
-	for range 15 {
+	// A quarter second, by frames of which Advance and Frame make two.
+	for range 7 {
 		tt.Advance(time.Second / 60)
 		tt.Frame()
 	}

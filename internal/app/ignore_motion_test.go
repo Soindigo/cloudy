@@ -53,7 +53,6 @@ func TestIgnoreSystemMotion(t *testing.T) {
 	}
 	tt.SetPreferences(ui.Preferences{})
 	tt.Frame()
-	tt.Frame() // what the change left to be read again is shown a frame on
 	if _, ok := tt.Find("无视系统动效设置"); ok {
 		t.Error("无视系统动效设置 shown where it changes nothing")
 	}

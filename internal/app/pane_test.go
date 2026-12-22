@@ -166,6 +166,7 @@ func TestCoverFlight(t *testing.T) {
 		t.Error("the cover did not land")
 	}
 	a.route = route{page: pageCharts}
+	a.redraw()
 	tt.Frame()
 	testFlight(a, "nowhere", ui.Rect{W: 100, H: 100})
 	tt.Frame()

@@ -144,11 +144,13 @@ func TestWallFindKeys(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Frame()
 	a.npPane = paneLyrics
+	a.redraw()
 	tt.Frame()
 	if a.wallState.find.open {
 		t.Error("the search outlived the wall")
 	}
 	a.npPane = paneWall
+	a.redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

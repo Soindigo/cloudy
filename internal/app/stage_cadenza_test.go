@@ -197,7 +197,8 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 	l := cadenzaTestLine("晚风把路灯一盏一盏点亮", 10*time.Second)
 	moment := l.Words[5].Start + 120*time.Millisecond
 	// frame plays path, waiting on its last moment for as many frames as n
-	// takes: what moves on its own is then as far along in each.
+	// takes: what moves on its own is then as far along in each. Then it
+	// waits a few more, for text whose scale changed to settle on the pixels.
 	frame := func(path []time.Duration, n int) []byte {
 		for len(path) < n {
 			path = append(path[:len(path):len(path)], path[len(path)-1])
@@ -207,6 +208,9 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 		for _, pos := range path {
 			a.pl.Hold(pos)
 			a.redraw()
+			tt.Frame()
+		}
+		for range 8 {
 			tt.Frame()
 		}
 		var b bytes.Buffer

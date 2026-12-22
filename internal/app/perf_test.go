@@ -92,10 +92,12 @@ func TestNowPlayingRestoresHiddenPlaylist(t *testing.T) {
 	}
 	for _, wait := range []time.Duration{120 * time.Millisecond, time.Second} {
 		a.nowPlaying = true
+		a.redraw()
 		tt.Frame()
 		tt.Advance(wait)
 		tt.Frame()
 		a.nowPlaying = false
+		a.redraw()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -105,16 +107,20 @@ func TestNowPlayingRestoresHiddenPlaylist(t *testing.T) {
 	}
 	// Reverse a closing animation while the playlist is still invisible.
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	a.nowPlaying = false
+	a.redraw()
 	tt.Frame()
 	tt.Advance(80 * time.Millisecond)
 	a.nowPlaying = true
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	// A different track and zoom rebuild the playback layout while covered.
 	a.pl.Next()
+	a.redraw()
 	tt.SetZoom(1.1)
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)

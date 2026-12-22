@@ -96,7 +96,9 @@ func cameIn(t *testing.T, tt *ui.Tester, n int, h float32) int {
 			came[i] = r
 		}
 	}
-	unseen := inked(tt, came[1], 1200)
+	// A row a few down: a Tester's frame moves its clock, and the first row
+	// has begun to show by the time it is drawn.
+	unseen := inked(tt, came[5], 1200)
 	tt.Advance(150 * time.Millisecond)
 	mid := map[int]float32{}
 	for i := range came {
@@ -107,7 +109,7 @@ func cameIn(t *testing.T, tt *ui.Tester, n int, h float32) int {
 	if last <= 15 {
 		t.Fatalf("only %d songs show", last)
 	}
-	if seen := inked(tt, came[1], 1200); unseen > seen/10 {
+	if seen := inked(tt, came[5], 1200); unseen > seen/10 {
 		t.Errorf("the first frame flashes the songs: %d pixels of %d", unseen, seen)
 	}
 	for _, i := range []int{1, 15, last} {

@@ -76,6 +76,7 @@ func TestWallPlaysTheCoverClicked(t *testing.T) {
 func TestWallPlaysTheCoverSwaying(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
 	a.pl.Hold(0) // playing
+	a.redraw()
 	for range 8 {
 		tt.Advance(time.Second)
 		tt.Frame()

@@ -528,11 +528,11 @@ func TestEpisodeOpensPodcast(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 	// The host, as Now Playing credits them, not the podcast's.
-	r, ok := tt.Find(d.show.Publisher)
-	if !ok {
-		t.Fatal("no host")
+	// The podcast's page, kept under Now Playing, names them too: the click
+	// goes to the one it reaches.
+	if err := tt.Click(d.show.Publisher); err != nil {
+		t.Fatal(err)
 	}
-	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.nowPlaying || a.route != (route{page: pagePodcast, ref: neteaseRef(5)}) {
 		t.Fatalf("Now Playing open %v over %+v", a.nowPlaying, a.route)
