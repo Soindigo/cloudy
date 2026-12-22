@@ -100,17 +100,27 @@ func TestSceneSameFrame(t *testing.T) {
 	}
 	var sp sceneSprites
 	at, group, still, off := 0.0, 0, false, false
+	var box ui.Element
+	draws := 0
 	tt := ui.NewTester(func() {
-		ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).Draw(func(p *ui.Painter, r ui.Rect) {
+		box = ui.Box()
+		box.Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).Draw(func(p *ui.Painter, r ui.Rect) {
 			plan.size(float64(r.W), float64(r.H), "", 1)
 			g := &sceneG{p: p, W: float64(r.W), H: float64(r.H), a: 1, t: at, still: still, off: off,
 				plan: plan, group: group, from: group, lyricA: 1, pal: scenePalette(mygostyle.RGB(90, 140, 220)), art: &artwork{}, sp: &sp, beat: 1}
+			draws++
 			g.frame()
 		})
 	}, 480, 320)
 	frame := func(t float64) *image.RGBA {
 		at = t
+		// What it draws from is plain variables: have it drawn again.
+		drawn := draws
+		box.Repaint()
 		tt.Frame()
+		if draws == drawn {
+			panic("the stage was not drawn again")
+		}
 		im := *tt.Image()
 		im.Pix = bytes.Clone(im.Pix)
 		return &im
@@ -153,6 +163,7 @@ func TestSceneMenu(t *testing.T) {
 	a.nowPlaying, a.npPane = true, paneStage
 	a.settings.StageStyle = "scene"
 	a.more.wiki = wikiState{track: neteaseRef(7)} // none to fetch
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -218,12 +229,14 @@ func BenchmarkSceneFrame(b *testing.B) {
 			a.settings.StageStyle = style
 			a.more.wiki = wikiState{track: neteaseRef(7)} // none to fetch
 			a.pl.Seek(12 * time.Second)
+			a.redraw()
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
 			b.ResetTimer()
 			for i := range b.N {
 				a.pl.Seek(12*time.Second + time.Duration(i%60)*50*time.Millisecond)
+				a.redraw()
 				tt.Frame()
 			}
 		})
@@ -249,16 +262,25 @@ func TestSceneEdges(t *testing.T) {
 		}
 		var sp sceneSprites
 		at := 0.0
+		var box ui.Element
+		draws := 0
 		tt := ui.NewTester(func() {
-			ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).Draw(func(pt *ui.Painter, r ui.Rect) {
+			box = ui.Box()
+			box.Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).Draw(func(pt *ui.Painter, r ui.Rect) {
 				p.size(float64(r.W), float64(r.H), "", 1)
 				g := &sceneG{p: pt, W: float64(r.W), H: float64(r.H), a: 1, t: at, plan: p, lyricA: 1,
 					pal: scenePalette(mygostyle.RGB(200, 80, 90)), art: &artwork{}, sp: &sp, beat: 1}
+				draws++
 				g.frame()
 			})
 		}, 240, 160)
 		for _, at = range []float64{0, 0.5, 1, 1.5, 1.99, 2} {
+			drawn := draws
+			box.Repaint()
 			tt.Frame()
+			if draws == drawn {
+				t.Fatalf("%.2f s was not drawn", at)
+			}
 		}
 	}
 	a, _, _ := playingApp()

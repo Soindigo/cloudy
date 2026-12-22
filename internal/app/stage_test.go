@@ -40,6 +40,7 @@ func TestStageIntensityMenu(t *testing.T) {
 	a.pl.Cue([]music.Track{fixtureSong(7)})
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	tt := ui.NewTester(func() {
+		a.liveHere()
 		ui.Row().Children(func() { a.stageStyleButton() })
 		a.menuOverlay()
 	}, 960, 640)
@@ -47,6 +48,7 @@ func TestStageIntensityMenu(t *testing.T) {
 	wantChecked := "标准"
 	for i, style := range stageStyles {
 		a.settings.StageStyle = style.id
+		a.redraw()
 		settle(tt)
 		if err := tt.Click("律动效果"); err != nil {
 			t.Fatal(err)
@@ -83,6 +85,7 @@ func TestStageStyleMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	a.pl.Seek(2 * time.Second)
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -107,6 +110,7 @@ func TestStageSparksMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	a.settings.StageStyle = "tilt"
+	a.redraw()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
