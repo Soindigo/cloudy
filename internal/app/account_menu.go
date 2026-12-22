@@ -1,6 +1,9 @@
 package app
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,10 +30,24 @@ var (
 
 // accountMenuK is how far the account menu has grown out of row: 0 put
 // away, 1 open, a little over on the way.
-func (a *app) accountMenuK(row ui.Element) float32 {
-	panicStub()
-	var r0 float32
-	return r0
+func (a *app) accountMenuK() func() float32 {
+	k := ui.NewAnimated(0, accountOpening)
+	follow(func() [2]int { return [2]int{int(b2f(a.accountOpen)), a.motion} }, func(v, _ [2]int) {
+		target := float32(v[0])
+		anim := accountClosing
+		if a.accountOpen {
+			anim = accountOpening
+		}
+		if a.motion == motionLite {
+			anim = accountLite
+		}
+		if a.motion == motionOff {
+			k.Jump(target)
+		} else {
+			k.Animate(target, anim)
+		}
+	})
+	return k.Get
 }
 
 // accountFull is where the open account menu is, h tall, over row: its foot
@@ -56,6 +73,66 @@ func accountShown(k float32, open bool) float32 {
 
 // accountMenu builds the account menu over row while it shows, k of the
 // way out of it.
-func (a *app) accountMenu(row ui.Element, k float32) {
-	panicStub()
+func (a *app) accountMenu(row ui.Element, k func() float32) {
+	prof := a.profile
+	open := now(func() bool { return a.accountOpen })
+	when(func() bool { return (a.accountOpen || k() > accountGone) && row.LayoutBounds().W > 0 }, func() {
+		ui.Overlay(func() {
+			bounds := ui.NewSignal(row.LayoutBounds())
+			ui.AfterFrame(func() { bounds.Set(row.LayoutBounds()) })
+			r := bounds.Get
+			h := ui.NewSignal(a.accountMenuH)
+			if h.Peek() <= 0 {
+				h.Set(accountGuess)
+			}
+			full := func() ui.Rect { return accountFull(r(), h.Get()) }
+			shape := func() ui.Rect { v, _ := accountShape(r(), full(), k()); return v }
+			pane := ui.Box().Key("account-pane").Style(at(shape), s.Overflow(s.Clip))
+			a.paneGrowing(pane, false, func() float32 { v := full(); return min(v.W, v.H) })
+			pane.Style(s.Radius(func() float32 { _, radius := accountShape(r(), full(), k()); return radius }))
+			pane.Style(ui.LiveOpacity(func() float32 { return smoothstep(0, .18, k()) }))
+			pane.Children(func() {
+				shown := func() float32 { return accountShown(k(), open()) }
+				menu := ui.Column().Key("account-menu").Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label("账户").Style(s.Position(s.Absolute), s.Left(func() float32 { return full().X - shape().X }), s.Top(func() float32 { return full().Y - shape().Y }), s.Width(func() float32 { return full().W }), s.Padding(accountPad), s.Gap(1), s.TextColor(pal.text), ui.LiveOpacity(shown), s.Blur(now(func() float32 {
+					if a.motion == motionFull {
+						return (1 - shown()) * 6
+					}
+					return 0
+				})))
+				menu.Children(func() {
+					a.accountItems()
+					ui.Box().Key("account-room").Style(s.Height(func() float32 { return r().H }))
+				})
+				ui.Watch(func() float32 { return menu.Size().Get().Height }, func(v, _ float32) {
+					if v > 0 {
+						a.accountMenuH = v
+						h.Set(v)
+					}
+				})
+			})
+			c := ui.Current()
+			here := ui.ButtonBase().Key("account-here").Style(at(r), s.Padding(0, 8), s.Gap(10), s.Radius(func() float32 { return lerp(8, 14, clamp01(k())) }), s.Align(s.Center), s.Justify(s.Start), s.TextColor(pal.text)).FocusRing(false).Label(prof.Name).Expanded(open)
+			hover := hovering(here)
+			here.Style(s.Background(now(func() s.Color {
+				if !hover.Get() {
+					return s.Transparent
+				}
+				p := a.pal.hover
+				return p.Alpha(float32(p.A) / 255 * (1 - smoothstep(0, .35, k())))
+			}))).Children(func() { a.accountRowContent(prof) })
+			closeMenu := func() {
+				if a.accountOpen {
+					a.accountOpen, a.accountShut = false, c.Now()
+				}
+			}
+			pane.OnPressOutside(closeMenu).OverlayShortcut(0, ui.KeyEscape, closeMenu)
+			here.OnClick(func() {
+				if a.accountOpen {
+					a.accountOpen = false
+				} else if c.Now().Sub(a.accountShut) > 300*time.Millisecond {
+					a.accountOpen = true
+				}
+			})
+		})
+	})
 }
