@@ -506,7 +506,7 @@ func (a *app) loginDoneFace(g func() time.Duration, tileY, ph float32) {
 	}
 	landed := func() float32 { return part(g(), 200*ms, 640*ms, easeOutQuint) }
 	ui.Row().Style(style.Position(style.Absolute), style.Left(280), style.Top(ph/2-47), style.Height(94), style.Gap(22), style.Align(style.Center)).Children(func() {
-		pic := ui.Box().Key("login-done-pic").Style(square(94), style.Radius(47), style.Background(white), centered, style.Shrink(0), style.Shadow(func() []style.BoxShadow {
+		pic := ui.Box().Key("login-done-pic").Style(square(94), style.Radius(94/2), style.Background(white), centered, style.Shrink(0), style.Shadow(func() []style.BoxShadow {
 			k := landed()
 			return []style.BoxShadow{{Y: lerp(30, 14, k), Blur: lerp(56, 30, k), Spread: -8, Color: style.RGBA(0, 0, 0, lerp(.2, .4, k))}}
 		}), ui.LiveOpacity(now(func() float32 {
@@ -525,14 +525,14 @@ func (a *app) loginDoneFace(g func() time.Duration, tileY, ph float32) {
 		pic.Children(func() {
 			a.accountPicture(d.picture, d.letter, d.color, 88)
 			ping := func() float32 { return part(g(), 520*ms, 960*ms, linear) }
-			ui.Box().Style(style.Position(style.Absolute), square(94), style.Radius(47), style.BorderWidth(1.5), style.BorderColor(white.Alpha(.5)), ui.LiveOpacity(func() float32 {
+			ui.Box().Style(style.Position(style.Absolute), square(94), style.Radius(94/2), style.BorderWidth(1.5), style.BorderColor(white.Alpha(.5)), ui.LiveOpacity(func() float32 {
 				if ping() == 0 {
 					return 0
 				}
 				return 1 - ping()
 			}), ui.LivePose(func() style.Transform { return style.Transform{Scale: lerp(1, 1.7, ping())} }))
 			tick := func() float32 { return part(g(), 560*ms, 740*ms, easeOutQuint) * words() }
-			ui.Box().Style(style.Position(style.Absolute), style.Right(-6), style.Bottom(-6), square(32), style.Radius(16), style.Background(d.color), centered, ui.LiveOpacity(tick), ui.LivePose(func() style.Transform { return style.Transform{Scale: lerp(.5, 1, tick())} })).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Right(-6), style.Bottom(-6), square(32), style.Radius(32/2), style.Background(d.color), centered, ui.LiveOpacity(tick), ui.LivePose(func() style.Transform { return style.Transform{Scale: lerp(.5, 1, tick())} })).Children(func() {
 				ui.Box().Style(square(26), style.Radius(13), style.Background(white), centered).Children(func() { ui.Icon(iconCheck).Style(square(14), style.TextColor(d.color.Mix(style.RGB(0, 0, 0), .15))) })
 			})
 		})
@@ -767,7 +767,7 @@ func (a *app) scannedFaceOf(ink style.Color, picture, name string) {
 			box.Children(func() { artImage(pic.Get, 36, nArtIn(func() bool { return pic.Get() != nil })) })
 		})
 	} else {
-		ui.Box().Style(square(64), style.Radius(32), centered, style.Background(ink.Alpha(.14))).Children(func() { ui.Icon(iconPhone).Style(square(28), style.TextColor(ink)) })
+		ui.Box().Style(square(64), style.Radius(64/2), centered, style.Background(ink.Alpha(.14))).Children(func() { ui.Icon(iconPhone).Style(square(28), style.TextColor(ink)) })
 	}
 	if name != "" {
 		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true), style.MaxWidth(180))
