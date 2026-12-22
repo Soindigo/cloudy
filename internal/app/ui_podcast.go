@@ -463,9 +463,5 @@ func (a *app) podcastsPage() {
 // listener subscribes to, its newest episode; for the others, why to
 // listen.
 func (a *app) podcastCard(pod *music.Show) {
-	sub := cmp.Or(pod.LastEpisode, pod.Note, pod.Publisher)
-	ref := music.Ref{Source: publicSource("podcasts"), ID: pod.ID}
-	if a.coverCard(pod.Name, pod.ImageURL, pod.PlayCount, sub, func() { a.playPodcast(ref) }) {
-		a.open(route{page: pagePodcast, ref: ref})
-	}
+	panicStub()
 }

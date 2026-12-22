@@ -29,32 +29,31 @@ func npDrawerWidth(w float32) float32 {
 
 // commentDrawer is the drawer of tr's comments, as far out as a.npDrawer
 // says, in a view w wide.
-func (a *app) commentDrawer(tr *music.Track, w float32) {
-	if a.npDrawer <= 0.001 {
-		return
-	}
-	a.drawComments(commentDrawerLook{
-		key: "comment-drawer", k: a.npDrawer, opacity: 1, out: a.npCommentsOut(),
-		w: npDrawerWidth(w), top: topBar() + 4, bottom: 16,
-		// The count rolls as it changes, from one song's to the next, and
-		// holds the last song's while the next one's loads.
-		cs: a.commentsFor(tr), count: a.commentCount(), roll: &a.tabCount, close: func() { a.npComments = false },
+func (a *app) commentDrawer(tr func() *music.Track, w func() float32) {
+	ui.Show(now(func() bool { return a.npDrawer.Get() > 0.001 }), func() {
+		a.drawComments(commentDrawerLook{
+			key: "comment-drawer", k: a.npDrawer.Get, opacity: just(float32(1)), out: now(a.npCommentsOut),
+			w: func() float32 { return npDrawerWidth(w()) }, top: topBar() + 4, bottom: just(float32(16)),
+			// The count rolls as it changes, from one song's to the next, and
+			// holds the last song's while the next one's loads.
+			cs: a.commentsFor(tr()), count: now(a.commentCount), close: func() { a.npComments = false },
+		})
 	})
 }
 
 // commentDrawerLook is where a drawer of comments is, and whose they are.
 type commentDrawerLook struct {
-	key         string
-	k, opacity  float32 // how far out it is, and how opaque the view is it is over
-	out         bool
-	still       bool // it fades where it is rather than come from the side
-	w           float32
-	top, bottom float32
-	cs          *commentState
-	count       int
-	about       string // whose comments they are, under the title: a song's
-	roll        *rollState
-	close       func()
+	key        string
+	k, opacity func() float32 // how far out it is, and how opaque the view is it is over
+	out        func() bool
+	still      bool // it fades where it is rather than come from the side
+	w          func() float32
+	top        float32
+	bottom     func() float32
+	cs         *commentState
+	count      func() int
+	about      func() string // whose comments they are, under the title: a song's
+	close      func()
 }
 
 // drawComments is a drawer of comments at the right of a view.

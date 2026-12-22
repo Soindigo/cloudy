@@ -355,7 +355,7 @@ func (a *app) menuOverlay() {
 			if !anchor.Valid() {
 				// Out of the pointer: a little of itself round it. Risen, it
 				// grows up out of where it rose from.
-				at, oy := full(), y
+				at, oy := ui.Untrack(full), y
 				top := at.Y
 				if rise {
 					oy, top = up, at.H-tall
@@ -671,7 +671,8 @@ func (a *app) valueSelect(o choice) ui.Element {
 // paneToasts has the window's toasts be panes, above the player.
 func (a *app) paneToasts() {
 	ui.ToastViewportBase(func(v ui.Element) {
-		v.Style(fills, s.Padding(0, 0, playerBarHeight+10, 0), s.Align(s.Center), s.Justify(s.End), s.Gap(8))
+		// Over the whole window, it takes the pointer only where a toast is.
+		v.PassThrough(true).Style(fills, s.Padding(0, 0, playerBarHeight+10, 0), s.Align(s.Center), s.Justify(s.End), s.Gap(8))
 	}, func(t ui.ToastParts) {
 		a.pane(t.Root, 20, a.nowPlaying).Style(s.Direction(s.Horizontal), s.Padding(10, 16), s.TextColor(a.inkOn(a.nowPlaying).text),
 			ui.Animate(&ui.Transition{Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(8)), s.Exit(s.Opacity(0)))

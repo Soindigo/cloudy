@@ -16,17 +16,17 @@ import (
 
 // listHead is what a page of the listener's own songs says at its head.
 type listHead struct {
-	kind, title string
-	meta        string
-	warn        string // what went wrong, under meta, in the accent
-	cover       string
-	covers      []string // stacked on the right, as a playlist's are
-	tracks      []music.Track
+	kind        string
+	title, meta func() string
+	warn        func() string // what went wrong, under meta, in the accent
+	cover       func() string
+	covers      func() []string // stacked on the right, as a playlist's are
+	tracks      func() []music.Track
 	// hint takes the buttons' place while songs are being chosen.
-	hint string
+	hint func() string
 	// buttons are the page's own, after 播放 and 随机播放; words says
 	// whether they keep theirs.
-	buttons func(words bool)
+	buttons func(words func() bool)
 	// more is what the ⋯ at the row's end opens; none, no ⋯.
 	more func() [][]menuAction
 	// below is under the buttons: a download on its way.
@@ -35,51 +35,41 @@ type listHead struct {
 
 // listHeader draws h as the head of a page of songs.
 func (a *app) listHeader(h listHead) {
-	p := a.pal
 	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 26, 0)).Children(func() {
 		a.headCover(h.cover)
 		info := ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8))
 		a.loadedIn(info, 0)
 		info.Children(func() {
-			// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(h.kind).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.accent))
-			ui.Text(h.title).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
-			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(h.meta).Style(s.FontSize(13), s.TextColor(p.muted))
-			if h.warn != "" {
-				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(h.warn).Style(s.FontSize(12.5), s.TextColor(p.accent))
+			ui.Text(h.kind).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(pal.accent))
+			ui.Text(now(h.title)).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
+			ui.Text(now(h.meta)).Style(s.FontSize(13), s.TextColor(pal.muted))
+			if h.warn != nil {
+				when(func() bool { return h.warn() != "" }, func() { ui.Text(now(h.warn)).Style(s.FontSize(12.5), s.TextColor(pal.accent)) })
 			}
-			if h.hint != "" {
-				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(h.hint).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Margin(10, 0, 0, 0))
-			} else {
-				tight := playlistTight(a.pageWidth())
-				buttons, _ := a.headRow(a.pageWidth(), tight)
+			hint := h.hint
+			if hint == nil {
+				hint = just("")
+			}
+			when(func() bool { return hint() != "" }, func() {
+				ui.Text(now(hint)).Style(s.FontSize(12.5), s.TextColor(pal.muted), s.Margin(10, 0, 0, 0))
+			}, func() {
+				words := now(func() bool { return !playlistTight(a.pageWidth()) })
+				buttons, _ := a.headRow(func() bool { return !words() })
 				a.loadedIn(buttons, 2)
 				buttons.Children(func() {
-					if len(h.tracks) > 0 {
-						// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-						pillButton(iconPlay, "播放", p.accent, p.onAccent).OnClick(func() {
-							a.playList(h.tracks, false)
-						})
-						// TODO(mygo 1.0): wordPill no longer takes a context: give the key to the element it makes with .Key
-						a.wordPill(iconShuffle, "随机播放", !tight).OnClick(func() {
-							a.playList(h.tracks, true)
-						})
-					}
+					when(func() bool { return len(h.tracks()) > 0 }, func() {
+						pillButton(iconPlay, "播放", pal.accent, pal.onAccent).OnClick(func() { a.playList(h.tracks(), false) })
+						a.wordPill(iconShuffle, just("随机播放"), words).OnClick(func() { a.playList(h.tracks(), true) })
+					})
 					if h.buttons != nil {
-						h.buttons(!tight)
+						h.buttons(words)
 					}
 					if h.more != nil {
-						// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
-						more := iconButton(iconMore, 18, p.muted, "更多")
-						more.OnClick(func() {
-							a.menuBelow(more, false, h.more(), nil)
-						})
+						more := iconButton(iconMore, 18, pal.muted, "更多")
+						more.OnClick(func() { a.menuBelow(more, false, h.more(), nil) })
 					}
 				})
-			}
+			})
 			if h.below != nil {
 				h.below()
 			}

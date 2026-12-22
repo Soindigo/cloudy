@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -67,7 +69,18 @@ func (a *app) switchView(grid bool) {
 // switch does: the grid from the right, where its button is, and the songs
 // from the left, fading in as they come.
 func (a *app) slideIn(e ui.Element, grid bool) {
-	panicStub()
+	if a.motion == motionOff || time.Since(a.more.switchedAt) > 600*time.Millisecond {
+		return
+	}
+	dx := float32(56)
+	if !grid {
+		dx = -56
+	}
+	if a.more.slideX != 0 {
+		// An album opening, or closing (albumSlide).
+		dx = a.more.slideX
+	}
+	a.enters(e, came{x: dx, fade: true}, viewSlide)
 }
 
 // viewSlide is how the rows slide in as the view switches.
@@ -78,27 +91,56 @@ var viewSlide = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Milli
 // capsule that slides to the other as it changes, as the segmented
 // controls of the settings do.
 func (a *app) albumViewSwitch() {
-	panicStub()
+	a.segmentedIcons(func() int { return int(b2f(a.settings.AlbumGrid)) }, []*ui.SVG{iconViewList, iconViewGrid}, []string{"列表视图", "网格视图"}, func(i int) {
+		if grid := i == 1; grid != a.settings.AlbumGrid {
+			a.switchView(grid)
+		}
+	})
 }
 
-// albumGridLine is a line of the grid of albums: the cards of groups from
-// line×cols on.
-func (a *app) albumGridLine(line, cols int, groups []albumGroup, tracks []music.Track) {
-	ui.Box().Key(line).Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20), s.Padding(0, 12, 28, 12)).Children(func() {
-		for k := line * cols; k < min(len(groups), (line+1)*cols); k++ {
-			// TODO(mygo 1.0): albumGroupCard no longer takes a context: give the key to the element it makes with .Key
-			a.albumGroupCard(groups[k], tracks)
+// albumGridLine is a line of the grid of albums of l: the cards of the
+// groups from line×cols on.
+func (a *app) albumGridLine(l *trackList, line int) {
+	cols := l.cols
+	grid(just(cols)).Style(s.GapX(20), s.Padding(0, 12, 28, 12)).Children(func() {
+		groups := func() []albumGroup {
+			from := min(line*cols, len(l.groups))
+			return l.groups[from:min(len(l.groups), from+cols)]
 		}
+		ui.For(ui.NewMemoFunc(now(groups), slices.Equal[[]albumGroup]), func(g albumGroup) string { return g.key }, func(g albumGroup) {
+			a.albumGroupCard(g, func() []music.Track { return l.tracks })
+		})
 	})
 }
 
 // albumGroupCard is an album of the listener's songs as a card: its cover,
 // lifting under the pointer, a button over it playing the album, and its
 // name and what it holds. A click shows its songs.
-func (a *app) albumGroupCard(g albumGroup, tracks []music.Track) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) albumGroupCard(g albumGroup, tracks func() []music.Track) ui.Element {
+	card := ui.ButtonBase().FocusRing(false).Label(g.name).Style(s.Direction(s.Vertical), s.Gap(10), s.Align(s.Stretch), s.Justify(s.Start), s.MinWidth(0))
+	hovered := hovering(card).Get
+	var art ui.Element
+	card.Children(func() {
+		art = a.cardArt(card, hovered, -3, func() {
+			if g.cover != "" {
+				a.coverFill(just(g.cover), 400, 14)
+			} else {
+				ui.Box().Style(fills, s.Radius(14), s.Background(pal.hover), centered).Children(func() {
+					ui.Icon(iconAlbum).Style(square(40), s.TextColor(pal.muted))
+				})
+			}
+			a.coverPlayButton(hovered, func() {
+				if t := tracks(); g.start+g.n <= len(t) {
+					a.playList(t[g.start:g.start+g.n], false)
+				}
+			})
+		})
+		// Its cover flies back here as its album closes.
+		a.landBack(art, g.cover)
+		ui.Text(g.name).Style(s.FontSize(13), s.FontWeight(500), s.MaxLines(2), s.LineHeight(1.35))
+		ui.Text(fmt.Sprintf("%s · %d 首", g.artist, g.n)).Style(s.FontSize(12), s.TextColor(pal.muted), s.SingleLine(true), s.Margin(-6, 0, 0, 0))
+	})
+	return card.OnClick(func() { a.openAlbum(g.key, g.cover, art.Bounds()) })
 }
 
 var (

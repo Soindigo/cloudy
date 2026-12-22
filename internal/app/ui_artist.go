@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -14,51 +15,82 @@ import (
 // with album, a link to its album. An artist NetEase has no page for,
 // credited by name alone, is plain text. An episode's host and podcast,
 // in its artists' and album's place, link to the podcast's page.
-func (a *app) artistLinks(tr func() *music.Track, color, hover style.Color, album ...bool) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) artistLinks(tr func() *music.Track, color, hover s.Color, album ...bool) ui.Element {
+	return ui.RichText(func() {
+		by(func() creditsKey { return creditsOf(tr()) }, func(creditsKey) {
+			tr := ui.Untrack(tr)
+			if tr == nil {
+				return
+			}
+			var show music.Ref
+			if tr.ShowID != "" {
+				show = music.Ref{Source: tr.Source, ID: tr.ShowID}
+			}
+			a.creditLinks(color, hover, len(tr.Artists), func(i int) (string, music.Ref) {
+				ar := tr.Artists[i]
+				if ar.ID == "" {
+					return ar.Name, music.Ref{}
+				}
+				return ar.Name, music.Ref{Source: tr.Source, ID: ar.ID}
+			}, show, tr.Album.Name, albumRef(tr), len(album) > 0 && album[0])
+		})
+	}).Style(s.TextColor(color))
 }
 
-func (a *app) creditLinks(color, hover style.Color, n int, artist func(int) (string, music.Ref), show music.Ref, title string, record music.Ref, album bool) ui.Element {
+// creditsKey is what the credits of a track are made from: another of it,
+// and they are made anew.
+type creditsKey struct {
+	track music.TrackKey
+	names string
+	album string
+	show  string
+	ids   string
+}
+
+func creditsOf(tr *music.Track) creditsKey {
+	if tr == nil {
+		return creditsKey{}
+	}
+	k := creditsKey{track: tr.Key(), names: tr.ArtistNames(), album: tr.Album.ID + "|" + tr.Album.Name, show: tr.ShowID}
+	for _, ar := range tr.Artists {
+		k.ids += ar.ID + "|"
+	}
+	return k
+}
+
+// creditLinks are the runs of artistLinks, inside a RichText.
+func (a *app) creditLinks(color, hover s.Color, n int, artist func(int) (string, music.Ref), show music.Ref, title string, record music.Ref, album bool) {
 	podcast := route{page: pagePodcast, ref: show}
-	return ui.RichText(func() {
-		for i := range n {
-			name, ref := artist(i)
-			if i > 0 {
-				ui.Text(", ")
-			}
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch {
-			case !show.IsZero():
-				// TODO(mygo 1.0): link no longer takes a context: give the key to the element it makes with .Key
-				a.link(name, color, hover, podcast)
-			case !ref.IsZero():
-				// TODO(mygo 1.0): link no longer takes a context: give the key to the element it makes with .Key
-				a.link(name, color, hover, route{page: pageArtist, ref: ref})
-			default:
-				ui.Text(name)
-			}
+	for i := range n {
+		name, ref := artist(i)
+		if i > 0 {
+			ui.Text(", ")
 		}
-		if album && title != "" {
-			ui.Text(" — ")
-			switch {
-			case !show.IsZero():
-				// TODO(mygo 1.0): link no longer takes a context: give the key to the element it makes with .Key
-				a.link(title, color, hover, podcast)
-			case !record.IsZero():
-				// TODO(mygo 1.0): link no longer takes a context: give the key to the element it makes with .Key
-				a.link(title, color, hover, route{page: pageAlbum, ref: record})
-			default:
-				ui.Text(title)
-			}
+		switch {
+		case !show.IsZero():
+			a.link(name, color, hover, podcast)
+		case !ref.IsZero():
+			a.link(name, color, hover, route{page: pageArtist, ref: ref})
+		default:
+			ui.Text(name)
 		}
-	}).Style(style.TextColor(color))
+	}
+	if album && title != "" {
+		ui.Text(" — ")
+		switch {
+		case !show.IsZero():
+			a.link(title, color, hover, podcast)
+		case !record.IsZero():
+			a.link(title, color, hover, route{page: pageAlbum, ref: record})
+		default:
+			ui.Text(title)
+		}
+	}
 }
 
 // link is text in a RichText that opens a page.
-func (a *app) link(text string, color, hover style.Color, r route) {
-	panicStub()
+func (a *app) link(text string, color, hover s.Color, r route) ui.Element {
+	return ui.Link(text, "").Style(s.TextColor(color), s.Underline(false), s.Hover(s.TextColor(hover))).OnClick(func() { a.openPage(r) })
 }
 
 // openPage opens a page in the main window, from wherever a link to it
@@ -356,11 +388,8 @@ func (a *app) artistPage() {
 	panicStub()
 }
 
-// scrollPage scrolls a page of cards and rows, inset as one of tracks is:
-// a tab of a page that lists tracks puts its header in the same place.
-func (a *app) scrollPage(content func()) {
-	panicStub()
-}
+// scrollPage is a page that scrolls as a whole.
+func (a *app) scrollPage(content func()) { a.pageScroller(pagePad, 32, content) }
 
 // empty says a list has nothing in it.
 func (a *app) empty(msg string) {

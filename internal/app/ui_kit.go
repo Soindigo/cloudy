@@ -65,6 +65,10 @@ type palette struct {
 	// grey, lifted in the dark and dipped in the light, in the color the
 	// listener chose (themeAccent).
 	pane s.Color
+	// solid and solidDown are hover and press over the page, opaque: a
+	// button's fill and one held, over a cover's light. solidLit is solid
+	// under the pointer.
+	solid, solidDown, solidLit s.Color
 }
 
 func paletteFor(t *ui.Theme) palette {
@@ -118,6 +122,10 @@ var pal = palette{
 	onAccent:  s.Palette.AccentText,
 	cardShade: s.LightDark(paletteFor(&ui.Theme{}).cardShade, paletteFor(&ui.Theme{Dark: true}).cardShade),
 	pane:      s.Palette.Surface,
+	// Colors of the theme the app has no other use for.
+	solid:     s.Palette.Warning,
+	solidLit:  s.Palette.Success,
+	solidDown: s.Palette.BorderStrong,
 }
 
 // themed is t in the colors of p, for pal to name.
@@ -126,6 +134,8 @@ func (p palette) themed(t *ui.Theme) *ui.Theme {
 	n.Background, n.Text, n.TextMuted, n.Border = p.bg, p.text, p.muted, p.hairline
 	n.Surface, n.SurfaceHover, n.SurfacePressed = p.pane, p.hover, p.press
 	n.Accent, n.AccentText = p.accent, p.onAccent
+	n.Warning, n.BorderStrong = p.hover.Over(p.bg), p.press.Over(p.bg)
+	n.Success = n.Warning.Mix(white, 0.12)
 	n.AccentHover, n.AccentPressed = p.accent.Mix(white, 0.12), p.accent
 	n.Selection = p.accent.Alpha(0.3)
 	return &n
@@ -133,8 +143,11 @@ func (p palette) themed(t *ui.Theme) *ui.Theme {
 
 // lighter is a button's fill under the pointer.
 func lighter(fill s.Color) s.Color {
-	if fill == pal.accent {
+	switch fill {
+	case pal.accent:
 		return s.Palette.AccentHover
+	case pal.solid, pal.solidDown:
+		return pal.solidLit
 	}
 	return fill.Mix(white, 0.12)
 }
@@ -589,4 +602,22 @@ func (a *app) pageFoot(pg func() *paged, next func()) {
 			next()
 		}
 	})
+}
+
+// grid lays its children out in cols columns of one width.
+func grid(cols func() int) ui.Element {
+	return ui.Box().Style(s.Columns(func() s.TrackList { return s.Repeat(max(cols(), 1), s.Fr(1)) }))
+}
+
+// hoverOr is whether the pointer is over el, or its menu open.
+func (a *app) hoverOr(el ui.Element, also ...func() bool) func() bool {
+	in, held := hovering(el), now(func() bool { return a.menuHeld(el) })
+	return func() bool {
+		for _, f := range also {
+			if f() {
+				return true
+			}
+		}
+		return in.Get() || held()
+	}
 }

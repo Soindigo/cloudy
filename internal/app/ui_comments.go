@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -145,34 +147,85 @@ func (a *app) commentsTab() string {
 func (a *app) commentCount() int {
 	switch cs := &a.comments; {
 	case cs.loaded:
-		return cs.total
+		a.tabCount = cs.total
 	case cs.err != "":
-		return 0
+		a.tabCount = 0
 	}
-	return a.tabCount.n
-}
-
-// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-// rollState is a count as it rolls from one value to another.
-type rollState struct {
-	n    int
-	up   bool  // whether it went up, last it changed
-	exit *came // where the characters shown go as it changes
+	return a.tabCount
 }
 
 // rollLine is how far a character rolls, about a line of the tab's text.
 const rollLine = 16
 
 // rollCount is rollText in the size of the comments' count.
-func rollCount(st *rollState, n int, text string, fg style.Color) {
-	rollText(st, n, text, fg, 13)
-}
+func rollCount(n func() int, text func() string, fg func() s.Color) { rollText(n, text, fg, 13) }
 
-// rollText shows n as text, each character in a slot of its own, as
-// the wheels of a counter: one that changes rolls out as the next rolls
-// in, upward as n grows and downward as it shrinks, the others staying.
-func rollText(st *rollState, n int, text string, fg style.Color, size float32) {
-	panicStub()
+// rollText is text, which says n, its characters rolling to the new ones as
+// n changes, as the wheels of a counter: up as it grows, down as it shrinks.
+func rollText(n func() int, text func() string, fg func() s.Color, size float32) {
+	n, text = now(n), now(text)
+	was, dir := ui.Untrack(n), float32(1)
+	type rolled struct {
+		k  int // the slot's place from the right: the units are always the last
+		ch rune
+	}
+	chars := func() []rolled {
+		rs := []rune(ui.Untrack(text))
+		out := make([]rolled, len(rs))
+		for i, ch := range rs {
+			out[i] = rolled{len(rs) - 1 - i, ch}
+		}
+		return out
+	}
+	slots := ui.NewSignalFunc(chars(), slices.Equal[[]rolled])
+	shown := map[int]ui.Element{}
+	turn := func(k int) ui.Animation {
+		return ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.15}, Delay: time.Duration(k) * 30 * time.Millisecond}
+	}
+	follow(text, func(_, _ string) {
+		if v := ui.Untrack(n); v != was {
+			dir = 1
+			if v < was {
+				dir = -1
+			}
+			was = v
+			for _, el := range shown {
+				if el.Valid() {
+					el.Style(s.Exit(s.Opacity(0), s.Y(-dir*rollLine)))
+				}
+			}
+		}
+		slots.Set(chars())
+	})
+	// Clipped to its line, a character leaves out of sight.
+	ui.Row().Style(s.Overflow(s.ClipY)).Children(func() {
+		ui.For(func() []int {
+			ks := make([]int, len(slots.Get()))
+			for i, r := range slots.Get() {
+				ks[i] = r.k
+			}
+			return ks
+		}, func(k int) int { return k }, func(k int) {
+			slot := ui.Box()
+			if k > 0 {
+				slot.Style(s.Enter(s.Opacity(0), s.Collapse(true)), s.Exit(s.Opacity(0), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: turn(k), Opacity: true, Size: true}))
+			}
+			slot.Children(func() {
+				ui.For(func() []rune {
+					for _, r := range slots.Get() {
+						if r.k == k {
+							return []rune{r.ch}
+						}
+					}
+					return nil
+				}, func(ch rune) rune { return ch }, func(ch rune) {
+					shown[k] = ui.Text(string(ch)).Style(s.FontSize(size), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(now(fg)),
+						s.Enter(s.Opacity(0), s.Y(dir*rollLine)), s.Exit(s.Opacity(0), s.Y(-dir*rollLine)),
+						ui.Animate(&ui.Transition{Animation: turn(k), Colors: true, Opacity: true, Pose: true}))
+				})
+			})
+		})
+	})
 }
 
 // count formats a count as people in China read it, to a tenth of a 万.

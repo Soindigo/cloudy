@@ -4,9 +4,6 @@ import (
 	"strings"
 	"sync"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
@@ -130,34 +127,5 @@ func radarTitle(r radar, pl music.Playlist) string {
 
 // radarSection is the radars' section: a row of them, unfolding to all.
 func (a *app) radarSection() {
-	if a.profile == nil || !hasRadars() {
-		return
-	}
-	p := a.pal
-	cols := a.columns(168)
-	open := a.radar.open
-	ui.Row().Key("radar-head").Style(s.Align(s.Center), s.Gap(10), s.Margin(34, 0, 14, 0)).Children(func() {
-		ui.Text("私人雷达").Style(s.FontSize(19), s.FontWeight(700), s.LetterSpacing(-0.3))
-		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("每天更新").Style(s.FontSize(13), s.FontWeight(600), s.TextColor(p.faint), s.Margin(3, 0, 0, 0))
-		ui.Box().Style(s.Grow(1))
-		if len(radars) <= cols {
-			return
-		}
-		if a.foldButton(open, len(radars)) {
-			a.radar.open = !open
-		}
-	})
-	grid := func() ui.Element {
-		// TODO(mygo 1.0): .Columns(cols) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		return ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20), s.GapY(28))
-	}
-	a.foldGrid("radars", open, len(radars), cols, 28, grid, func(i int) {
-		r := radars[i]
-		ref := accountRef(r.id)
-		// TODO(mygo 1.0): coverCard no longer takes a context: give the key to the element it makes with .Key
-		if a.coverCard(r.name, a.radarCover(r), 0, radarTitle(r, a.radar.lists[r.id]), func() { a.loadPlaylist(ref, true) }) {
-			a.open(route{page: pagePlaylist, ref: ref})
-		}
-	})
+	panicStub()
 }

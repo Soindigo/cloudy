@@ -1,9 +1,6 @@
 package app
 
 import (
-	"slices"
-	"time"
-
 	s "github.com/egoist/mygo/style"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -93,42 +90,4 @@ func (a *app) queuePlaylist(ref music.Ref) {
 // it was as it was taken out: under the pointer, its ✕ showing.
 func (a *app) queueGhost(tr *music.Track, look queueLook, rowH, coverSize float32) {
 	panicStub()
-}
-
-// takeOutOfQueue takes the songs asked to be out of the queue, as its rows
-// are built, each row leaving where it was (list_leave.go).
-func (a *app) takeOutOfQueue(now time.Time, rowH float32, look queueLook, coverSize float32) {
-	pl := a.pl
-	for _, gone := range a.queueTakeOut {
-		order, _ := pl.PlayOrder()
-		q := pl.Queue()
-		at := slices.IndexFunc(order, func(i int) bool { return q[i].Key() == gone.Key() })
-		if at < 0 || !pl.RemoveAt(at) {
-			continue
-		}
-		a.rowsLeave("queue", now, rowGone{index: at, h: rowH, key: gone.Key(), draw: func() {
-			a.queueGhost(&gone, look, rowH, coverSize)
-		}})
-	}
-	a.queueTakeOut = a.queueTakeOut[:0]
-}
-
-// settleQueueTakeOut takes out, at the end of a frame that built no queue
-// rows, the songs still asked to go: the pane that asked closed, or went
-// at once with motion off, and no row is left to leave from.
-func (a *app) settleQueueTakeOut() {
-	built := a.queueRowsBuilt
-	a.queueRowsBuilt = false
-	if built || len(a.queueTakeOut) == 0 {
-		return
-	}
-	pl := a.pl
-	for _, gone := range a.queueTakeOut {
-		order, _ := pl.PlayOrder()
-		q := pl.Queue()
-		if at := slices.IndexFunc(order, func(i int) bool { return q[i].Key() == gone.Key() }); at >= 0 {
-			pl.RemoveAt(at)
-		}
-	}
-	a.queueTakeOut = a.queueTakeOut[:0]
 }

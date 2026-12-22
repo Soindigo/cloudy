@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -243,11 +242,5 @@ func (a *app) artistTile(ref music.Ref, name, photo string) {
 // songs it has and who made it under its name, as strangers' playlists
 // are told apart by their makers.
 func (a *app) foundPlaylistCard(ref music.Ref, pl *music.Playlist) {
-	sub := fmt.Sprintf("%d 首", pl.TrackCount)
-	if pl.Owner != "" {
-		sub += " · " + pl.Owner
-	}
-	if a.coverCard(pl.Name, a.playlistCover(ref, pl), pl.PlayCount, sub, func() { a.loadPlaylist(ref, true) }) {
-		a.open(route{page: pagePlaylist, ref: ref})
-	}
+	panicStub()
 }

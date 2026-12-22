@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -38,10 +39,65 @@ func (a *app) rowActsHeld(tr *music.Track) bool {
 	return a.menu.open && a.more.rowActs == tr.Key() && tr.ID != ""
 }
 
-// rowActs are tr's buttons in its row, listed in playlist pid if set, shown as far
-// as shown says, 0 to 1. A file NetEase knows nothing of has its menu only.
-func (a *app) rowActs(row ui.Element, tr *music.Track, pid music.Ref, show bool) {
-	panicStub()
+// rowActs are tr's buttons in its row, as shown says. A file NetEase knows
+// nothing of has its menu only.
+func (a *app) rowActs(tr func() *music.Track, shown func() bool) {
+	ui.Row().Style(s.Width(rowActsW), s.Height(rowActsSize+12), s.Shrink(0), s.Margin(0, 10, 0, 0)).Children(func() {
+		// Away, they are not there, their room kept: a long list's rows
+		// would have four buttons each, read out and clicked by name.
+		ui.Show(shown, func() {
+			acts := ui.Row().Style(s.Width(rowActsW), s.Gap(2), s.Align(s.Center), s.Justify(s.End))
+			if a.motion != motionOff {
+				acts.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: motionHover}))
+			}
+			acts.Children(func() { a.rowActButtons(tr) })
+		})
+	})
+}
+
+func (a *app) rowActButtons(tr func() *music.Track) {
+	pid := a.openPlaylist
+	button := func(icon *ui.SVG, size float32, ink func() s.Color, label, tip string) ui.Element {
+		return iconButton(icon, size, now(ink), label).Tooltip(tip)
+	}
+	room := func() { ui.Box().Style(square(rowActsSize + 12)) }
+	netEase := func() bool { return tr().Source == music.NetEase && !tr().IsEpisode() }
+	by(func() int {
+		switch {
+		case !netEase() && !a.downloadable(tr()):
+			return 0 // their room kept, the rows' columns stay in line
+		case a.downloadedSong(tr()):
+			return 1
+		}
+		return 2
+	}, func(kind int) {
+		switch kind {
+		case 0:
+			room()
+		case 1:
+			button(iconRowDownloaded, rowActsSize, just(pal.accent.Alpha(0.85)), "已下载", "已下载").Style(square(rowActsSize + 12))
+		default:
+			button(iconRowDownload, rowActsSize, just(pal.muted), "下载", "下载").Style(square(rowActsSize + 12)).OnClick(func() { a.startDownload(*tr()) })
+		}
+	})
+	when(netEase, func() {
+		add := button(iconRowAdd, rowActsSize, just(pal.muted), "添加到歌单", "添加到歌单").Style(square(rowActsSize + 12))
+		add.OnClick(func() { a.rowAddTo(add, *tr(), pid()) })
+	}, room)
+	when(func() bool { return commentable(tr()) }, func() {
+		button(iconComment, rowActsSize-1, func() s.Color {
+			if a.songCommentsOut(tr().Key()) {
+				return pal.text
+			}
+			return pal.muted
+		}, "查看评论", "评论").Style(square(rowActsSize + 12)).OnClick(func() { a.toggleSongComments(*tr()) })
+	}, room)
+	more := button(iconMore, rowActsSize, just(pal.muted), "更多", "更多").Style(square(rowActsSize + 12))
+	more.OnClick(func() {
+		song := *tr()
+		a.more.rowActs = song.Key()
+		a.menuBelow(more, false, a.songActions(&song, pid()), a.songHead(&song))
+	})
 }
 
 // downloadedSong reports whether tr is downloaded, its file in the

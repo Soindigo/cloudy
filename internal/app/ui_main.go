@@ -209,7 +209,6 @@ func (a *app) settle() {
 		}
 		a.toast, a.toastAs = "", ""
 	}
-	a.settleQueueTakeOut()
 	a.syncWindows()
 }
 
@@ -730,7 +729,12 @@ const buttonsHeight = topBarHeight + topEdgePad
 // topBar returns the height of the strip along the top of the window, as
 // tall as the window buttons and the room above and below them, which
 // what sits in it centers on.
-func topBar() float32 { return stripOf(ui.Current().TitleBar().Get()) }
+func topBar() float32 {
+	if runtime.GOOS != "darwin" {
+		return buttonsHeight
+	}
+	return stripOf(ui.Current().TitleBar().Peek())
+}
 
 func stripOf(b ui.TitleBar) float32 {
 	if runtime.GOOS != "darwin" {

@@ -245,7 +245,7 @@ func (a *app) deckFlat(pg deckPage) bool {
 }
 
 // homeDeck is the calendar at the head of the home page.
-func (a *app) homeDeck(now time.Time) {
+func (a *app) homeDeck() {
 	panicStub()
 }
 

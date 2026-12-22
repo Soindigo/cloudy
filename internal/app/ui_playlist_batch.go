@@ -293,15 +293,9 @@ func (a *app) songsBatchActive() bool {
 	return a.batch.on && a.batch.songs && a.route == a.batch.at
 }
 
-// batchEntry is the button that starts choosing among the page's songs.
 func (a *app) batchEntry() {
-	if a.songsBatchActive() {
-		return
-	}
-	p := a.pal
-	// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-	pillButton(iconCheck, "批量操作", p.hover.Over(p.bg), p.text).OnClick(func() {
-		a.startSongsBatch()
+	when(func() bool { return !a.songsBatchActive() }, func() {
+		pillButton(iconCheck, "批量操作", pal.solid, pal.text).OnClick(a.startSongsBatch)
 	})
 }
 
@@ -418,64 +412,192 @@ func (a *app) downloadBatchItems() []download.Item {
 }
 
 // batchCheck is the mark of a song chosen in the playlist.
-func (a *app) batchCheck(selected bool) {
-	panicStub()
+func (a *app) batchCheck(selected func() bool) {
+	selected = now(selected)
+	// Round, as every check of the app is.
+	ui.Box().Style(square(18), s.Radius(999), s.Shrink(0), centered, s.BorderWidth(1.5), s.BorderColor(pal.faint),
+		s.When(selected, s.Background(pal.accent), s.BorderColor(pal.accent))).Children(func() {
+		ui.Show(selected, func() { ui.Icon(iconCheck).Style(square(12), s.TextColor(pal.onAccent)) })
+	})
 }
 
 // batchBar is the row over the player bar while a playlist is being chosen:
 // how many are chosen, Select All, the three actions, and Cancel.
 func (a *app) batchBar() {
-	panicStub()
+	const (
+		none = iota
+		downloads
+		songs
+		order
+		list
+	)
+	ui.Box().PassThrough(true).Style(fills, ui.LiveOpacity(a.npFore)).Children(func() {
+		type shown struct {
+			kind int
+			ref  music.Ref
+		}
+		by(func() shown {
+			pl := a.playlists[a.route.ref]
+			switch {
+			case !a.batch.on:
+			case a.batch.downloads:
+				if a.route.page == pageDownloads {
+					return shown{kind: downloads}
+				}
+			case a.songsBatchActive():
+				return shown{kind: songs}
+			case a.route.page != pagePlaylist || pl == nil:
+			case a.batch.order:
+				return shown{order, a.route.ref}
+			default:
+				return shown{list, a.route.ref}
+			}
+			return shown{}
+		}, func(k shown) {
+			held := a.playlists[k.ref]
+			pl := func() *music.Playlist {
+				if got := a.playlists[k.ref]; got != nil {
+					held = got
+				}
+				return held
+			}
+			switch k.kind {
+			case downloads:
+				a.downloadBatchBar()
+			case songs:
+				a.songsBar(func() []music.Track { return a.shownTracks }, false)
+			case order:
+				a.orderBar(pl)
+			case list:
+				a.songsBar(func() []music.Track { return pl().Tracks }, held.Fixed)
+			}
+		})
+	})
 }
 
 // songsBar is the row over the player bar while songs of tracks are being
 // chosen: how many are chosen, Select All, what to do with them, and
 // Cancel. Those of the liked songs are unliked, the others liked.
-func (a *app) songsBar(tracks []music.Track, liked bool, foreground float32) {
-	panicStub()
+func (a *app) songsBar(tracks func() []music.Track, liked bool) {
+	win := ui.Current().Size()
+	chosen := now(func() int { n, _ := a.batchStats(tracks()); return n })
+	foreign := now(func() bool { _, f := a.batchStats(tracks()); return f })
+	all := now(func() bool { n, _ := a.batchStats(tracks()); return len(tracks()) > 0 && n == len(tracks()) })
+	canRemove := now(func() bool {
+		pid := a.openPlaylist()
+		return !foreign() && a.batchActive(pid) && a.profile != nil && a.editable(pid) != nil
+	})
+	page := now(func() float32 { w := win.Get().Width; return w - a.sideWidth(w) })
+	compact, narrow := func() bool { return canRemove() && page() < 960 }, func() bool { return canRemove() && page() < 740 }
+	a.floatBar().Children(func() {
+		ui.Icon(iconCheck).Style(square(15), s.TextColor(pal.accent))
+		ui.Text(func() string { return fmt.Sprintf("已选 %d 首", chosen()) }).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(0))
+		pill := func(icon *ui.SVG, label string, bg, fg s.Color, short func() bool, do func(b ui.Element)) {
+			ui.DynamicOn(short, func(short bool) {
+				var b ui.Element
+				if short {
+					b = pillIcon(icon, label, bg, fg)
+				} else {
+					b = pillButton(icon, label, bg, fg)
+				}
+				b.Disabled(func() bool { return chosen() == 0 }).Style(s.Disabled(s.Opacity(0.5)))
+				b.OnClick(func() { do(b) })
+			})
+		}
+		pillButton(nil, func() string {
+			if all() {
+				return "取消全选"
+			}
+			return "全选"
+		}, pal.solid, pal.text).OnClick(func() {
+			was := ui.Untrack(all)
+			a.batch.selected = map[music.TrackKey]bool{}
+			if !was {
+				for _, tr := range tracks() {
+					a.batch.selected[tr.Key()] = true
+				}
+			}
+		})
+		ui.Spacer()
+		chosenOf := func() []music.Track { return a.chosenOf(tracks()) }
+		take := func() []music.Track {
+			got := chosenOf()
+			a.batch = batchSelection{}
+			return got
+		}
+		never := just(false)
+		ours := func() bool { return !foreign() }
+		ui.Show(ours, func() {
+			// The choice stays until the dialog says which of the songs
+			// are downloaded already and the listener confirms (#86).
+			pill(iconDownload, "下载", pal.accent, pal.onAccent, narrow, func(ui.Element) { a.confirmBatchDownload(chosenOf()) })
+			// 喜欢, as the heart says everywhere else: 收藏 is for playlists
+			// and albums.
+			if liked {
+				pill(iconHeartFill, "取消喜欢", pal.solid, pal.text, narrow, func(ui.Element) { a.unlikeAll(take()) })
+			} else {
+				pill(iconHeart, "喜欢", pal.solid, pal.text, narrow, func(ui.Element) { a.likeAll(take()) })
+			}
+		})
+		pill(iconNext, "下一首播放", pal.solid, pal.text, compact, func(ui.Element) { a.playNext(take()) })
+		pill(iconQueue, "加入队列", pal.solid, pal.text, compact, func(ui.Element) { a.addAllToQueue(take()) })
+		ui.Show(ours, func() {
+			// The choice stays until a playlist is picked: the menu may
+			// be closed without one.
+			pill(iconPlus, "加入歌单", pal.solid, pal.text, compact, func(b ui.Element) { a.addAllMenu(b, false, chosenOf()) })
+		})
+		// Songs leave the drive or the listener's playlist after a dialog,
+		// the choice staying until they do.
+		when(func() bool { return ours() && a.route.page == pageCloud }, func() {
+			pill(iconTrash, "删除", pal.solid, dangerColor, never, func(ui.Element) { a.confirmCloudDelete(chosenOf()) })
+		})
+		ui.Show(canRemove, func() {
+			pill(iconTrash, "移除", pal.solid, dangerColor, never, func(b ui.Element) {
+				var songs []music.Track
+				for _, tr := range chosenOf() {
+					if !tr.IsEpisode() {
+						songs = append(songs, tr)
+					}
+				}
+				a.growFrom("playlist-delete", b, 999)
+				a.deleting = deleteDialog{open: true, id: a.openPlaylist(), songs: songs, gen: a.accountGen}
+			})
+		})
+		pillButton(nil, "取消", pal.solid, pal.text).OnClick(a.cancelBatch)
+	})
 }
 
 // floatBar is a bar floating over the player bar, as wide as it and of its
 // glass, its corners as round: the batch actions' while songs are chosen.
 func (a *app) floatBar() ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+	const h = 52
+	bar := ui.Row().Style(s.Position(s.Absolute), s.Left(glassBarSide), s.Right(glassBarSide), s.Bottom(playerBarHeight+10),
+		s.Height(h), s.Gap(8), s.Align(s.Center))
+	if !a.settings.playerGlass() {
+		return a.pane(bar, h/2, false).Style(s.PaddingX(14))
+	}
+	// The player bar's own glass, shadow and insets: its edges, its first
+	// and its last control line up with the bar's under it.
+	return bar.Style(s.Padding(0, 20, 0, glassBarInset+6), s.Radius(h/2), s.Shadow(s.BoxShadow{Y: 6, Blur: 24, Spread: -6, Color: s.RGBA(0, 0, 0, 0.3)})).
+		MaterialFunc(now(func() ui.Material { return a.barMaterial(a.pal.dark) }))
 }
 
 // downloadBatchBar is the row over the player bar while downloaded songs
 // are chosen for deletion.
-func (a *app) downloadBatchBar(foreground float32) {
-	pal := a.pal
-	count := a.downloadBatchCount()
-	// TODO(mygo 1.0): floatBar no longer takes a context: give the key to the element it makes with .Key
-	bar := a.floatBar().Style(s.Opacity(foreground))
-	bar.Children(func() {
-		// TODO(mygo 1.0): .TextColor(pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(pal.accent))
-		// TODO(mygo 1.0): .TextColor(pal.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Textf("已选 %d 首", count).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(pal.text))
-		label := "全选"
-		if a.downloadBatchAll() {
-			label = "取消全选"
-		}
-		// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-		pillButton(nil, label, pal.hover.Over(pal.bg), pal.text).OnClick(func() {
-			a.downloadBatchSelectAll()
-		})
+func (a *app) downloadBatchBar() {
+	count := now(a.downloadBatchCount)
+	a.floatBar().Children(func() {
+		ui.Icon(iconCheck).Style(square(15), s.TextColor(pal.accent))
+		ui.Text(func() string { return fmt.Sprintf("已选 %d 首", count()) }).Style(s.FontSize(12.5), s.FontWeight(600))
+		pillButton(nil, now(func() string {
+			if a.downloadBatchAll() {
+				return "取消全选"
+			}
+			return "全选"
+		}), pal.solid, pal.text).OnClick(a.downloadBatchSelectAll)
 		ui.Spacer()
-		// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-		remove := pillButton(iconTrash, "删除选中", pal.accent, pal.onAccent)
-		if count == 0 {
-			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			remove.Disabled(true).Style(ui.LiveOpacity(0.5))
-		}
-		remove.OnClick(func() {
-			a.confirmDeleteSelectedDownloads()
-		})
-		// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-		pillButton(nil, "取消", pal.hover.Over(pal.bg), pal.text).OnClick(func() {
-			a.cancelBatch()
-		})
+		pillButton(iconTrash, "删除选中", pal.accent, pal.onAccent).Disabled(func() bool { return count() == 0 }).Style(s.Disabled(s.Opacity(0.5))).
+			OnClick(a.confirmDeleteSelectedDownloads)
+		pillButton(nil, "取消", pal.solid, pal.text).OnClick(a.cancelBatch)
 	})
 }

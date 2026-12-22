@@ -84,7 +84,6 @@ func (a *app) signedIn(prof *music.Account) {
 		}
 	}
 	a.likeNext = time.Time{}
-	a.trackLayout = trackRowLayout{}
 	a.cancelRadioStart()
 	a.profile = prof
 	accountUID.Store(a.uid())

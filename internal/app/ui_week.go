@@ -336,85 +336,13 @@ func (a *app) weekPlayButtons(tracks []music.Track) {
 
 // thisWeekPage is the week now is in.
 func (a *app) thisWeekPage(now time.Time) {
-	start := weekStartOf(now)
-	r := a.report(start)
-	tracks := a.ledgerTracks(a.weekTracks(r))
-	today := weekdayOf(now)
-	header := func() {
-		sub := fmt.Sprintf("%s · 第 %d 周", weekRange(start), weekNumber(start))
-		if left := 6 - today; left > 0 {
-			sub += fmt.Sprintf(" · 还剩 %d 天", left)
-		} else {
-			sub += " · 今天是最后一天"
-		}
-		a.weekHead("本周听歌", sub)
-		if len(r.songs) == 0 {
-			a.empty("这周还没有听歌记录")
-			return
-		}
-		a.weekPlayButtons(tracks)
-		last := a.report(start.AddDate(0, 0, -7))
-		secs, days, ne := a.weekHeard(r)
-		_, lastDays, lastNE := a.weekHeard(last)
-		a.weekFigures(r, secs, ne, sameSpanChange(r, last, days, lastDays, ne, lastNE, today, now))
-		a.weekTime(r, &days, &lastDays, today)
-		a.weekRanks(r, tracks)
-		a.weekFacts(r, now)
-		a.weekNote("按北京时间算一周（周日到周六）。这周在 Cloudy 听的歌都计入了" + accountSourceName() + "时，时长和每天的分钟数用" + accountSourceName() + "「听歌足迹」的数字，几分钟后更新；否则按 Cloudy 记下的算。歌曲、歌手、专辑按逐次播放记录，手机等其他设备从" + accountSourceName() + "补记，满 30 秒才算。")
-		a.weekSection("这周听过的歌", fmt.Sprintf("共 %d 首 · 按播放次数", len(r.songs)))
-	}
-	a.toolRows(tracks, true, header)
+	panicStub()
 }
 
 // pastWeekPage is one of the weeks before this one, chosen from a strip of
 // them.
 func (a *app) pastWeekPage(now time.Time) {
-	l := a.ledger()
-	weeks := listenWeeks(l.plays, now)
-	weeks = weeks[:len(weeks)-1] // not this one
-	header := func() {
-		sub := "还没有往期记录"
-		if len(weeks) > 0 {
-			sub = fmt.Sprintf("记录了 %d 周 · 从 %s 开始", len(weeks), weeks[0].Format("2006.01.02"))
-		}
-		a.weekHead("往期", sub)
-	}
-	if len(weeks) == 0 {
-		a.toolRows(nil, true, func() {
-			header()
-			a.empty("上周及以前还没有听歌记录，过完这周就有了")
-		})
-		return
-	}
-	pick := weeks[len(weeks)-1]
-	for _, w := range weeks {
-		if w.Unix() == a.week.pick {
-			pick = w
-		}
-	}
-	r := a.report(pick)
-	tracks := a.ledgerTracks(a.weekTracks(r))
-	before := a.report(pick.AddDate(0, 0, -7))
-	a.toolRows(tracks, true, func() {
-		header()
-		a.weekStrip(weeks, pick)
-		a.weekPicker(weeks, pick, r, tracks)
-		if len(r.songs) == 0 {
-			a.empty("这一周没有听歌记录")
-			return
-		}
-		secs, days, ne := a.weekHeard(r)
-		beforeSecs, beforeDays, beforeNE := a.weekHeard(before)
-		change := ""
-		if d := percentChange(secs, beforeSecs); d != "" && ne == beforeNE {
-			change = "比前一周 " + d
-		}
-		a.weekFigures(r, secs, ne, change)
-		a.weekTime(r, &days, &beforeDays, -1)
-		a.weekRanks(r, tracks)
-		a.weekFacts(r, now)
-		a.weekSection("这周听过的歌", fmt.Sprintf("共 %d 首 · 按播放次数", len(r.songs)))
-	})
+	panicStub()
 }
 
 // weekStrip is the last weeks, each a bar as long as it was listened to:
@@ -625,20 +553,7 @@ func (a *app) weekFact(key string, icon *ui.SVG, label, value, note string) {
 // allListenPage is all of the listener's listening: NetEase's total and
 // all-time ranking, and what Cloudy kept.
 func (a *app) allListenPage(now time.Time) {
-	l := a.ledger()
-	a.loadAllListening()
-	tracks := a.ledgerTracks(a.allTracks())
-	days := listenDays(l.plays)
-	a.toolRows(tracks, true, func() {
-		a.weekHead("全部听歌记录", accountSourceName()+"账号的数据 + Cloudy 自己记下的")
-		a.allFigures(l, days, now)
-		a.allCalendar(days, l.since, now)
-		a.allRanks(l, tracks)
-		a.weekNote("「累计听过」和「历史最常听」来自" + accountSourceName() + "账号，含手机上听的；在 Cloudy 里听的，打开「计入" + accountSourceName() + "听歌记录」后才算进去。时长、天数和日历是 Cloudy 自己记下的。")
-		if len(tracks) > 0 {
-			a.weekSection("历史最常听的歌", fmt.Sprintf(accountSourceName()+"「所有时间」排行 · %d 首", len(tracks)))
-		}
-	})
+	panicStub()
 }
 
 // allFigures is NetEase's total, with the next round number, and the

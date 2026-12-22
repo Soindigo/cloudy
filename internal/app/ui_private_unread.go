@@ -9,10 +9,11 @@ import (
 
 // countBadge is how many wait in what a capsule opens, as a small capsule
 // of the accent: the caller places it.
-func countBadge(n int, bg, ink s.Color) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func countBadge(n func() int, bg, ink s.Color) ui.Element {
+	return ui.Box().PassThrough(true).Style(s.MinWidth(15), s.Height(15), s.PaddingX(4), s.Shrink(0), s.Radius(999), s.Background(bg), centered).Children(func() {
+		ui.Text(now(func() string { return countText(n()) })).Style(s.FontSize(10.5), s.FontWeight(600), s.LineHeight(1), s.TextAlign(s.Center),
+			s.TextColor(ink), s.SingleLine(true), s.Y(-0.5))
+	})
 }
 
 // countBadgeWidth is about how wide countBadge of n is, with its margin, for
@@ -32,6 +33,13 @@ func countText(n int) string {
 }
 
 // One quiet NetEase-style badge for conversations.
-func privateUnreadBadge(count int, label string) {
-	panicStub()
+func privateUnreadBadge(count func() int, label func() string) {
+	when(func() bool { return count() > 0 }, func() {
+		ui.Box().PassThrough(true).Label(now(label)).Style(s.MinWidth(18), s.Height(18), s.PaddingX(4), s.Shrink(0), s.Radius(999), s.Background(dangerColor), centered).Children(func() {
+			// Digits have no descenders: optically center their ink rather than
+			// the font's line box, which reserves space below the baseline.
+			ui.Text(now(func() string { return countText(count()) })).Style(s.FontSize(10.5), s.FontWeight(600), s.LineHeight(1), s.TextAlign(s.Center),
+				s.TextColor(white), s.SingleLine(true), s.Y(-0.5))
+		})
+	})
 }

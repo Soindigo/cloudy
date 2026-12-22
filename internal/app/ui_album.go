@@ -3,7 +3,6 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -57,14 +56,7 @@ func (a *app) albumHeader(d *albumData) {
 
 // albumGrid shows albums of source as cards, each opening its page.
 func (a *app) albumGrid(source string, albums []music.Album) {
-	// TODO(mygo 1.0): .Columns(a.columns(156)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Box().Style(style.Columns(style.Repeat(a.columns(156), style.Fr(1))), style.GapX(20), style.GapY(28)).Children(func() {
-		for i := range albums {
-			al := &albums[i]
-			// TODO(mygo 1.0): albumTile no longer takes a context: give the key to the element it makes with .Key
-			a.albumTile(music.Ref{Source: source, ID: al.ID}, al.Name, al.ImageURL, music.Track{Artists: al.Artists}.ArtistNames(), al.ReleasedAt, al.Explicit)
-		}
-	})
+	panicStub()
 }
 
 // albumCard is an album's cover, lifting under the pointer, over its name

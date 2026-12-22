@@ -190,3 +190,17 @@ func redrawn(el ui.Element, reads func()) {
 
 // panicStub marks a function not written yet for this engine.
 func panicStub() {}
+
+// typed is the string at gives, a field's text, as a signal: typed in, the
+// app has it at once; set by the app, the field shows it.
+func (a *app) typed(at func() *string) *ui.Signal[string] {
+	v := ui.NewSignal(*at())
+	follow(func() string { return *at() }, func(is, _ string) { v.Set(is) })
+	ui.Watch(v.Get, func(is, was string) {
+		if p := at(); *p != is {
+			*p = is
+			a.redraw()
+		}
+	})
+	return v
+}

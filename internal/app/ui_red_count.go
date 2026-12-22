@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -93,42 +92,9 @@ func (a *app) likeCountButton(tr *music.Track, size float32, color style.Color) 
 // countedHeart can put the count in its tooltip only, without reserving
 // empty space for it in a narrow player bar.
 func (a *app) countedHeart(tr *music.Track, size float32, color style.Color, showCount bool) ui.Element {
-	// A downloaded song, or a file found on NetEase, counts as NetEase's
-	// song does: its count is the song's.
-	if heartless(tr) || tr.IsEpisode() {
-		return a.likeButton(tr, size, color)
-	}
-	s := a.askRedCount(tr.Ref())
-	red := a.heartRed()
-	shade := color
-	if a.isLiked(tr) {
-		shade = red
-	}
-	// TODO(mygo 1.0): .Width(countSlot(size, showCount)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	wrap := ui.Box().Style(style.Width(countSlot(size, showCount)), style.Height(size+16), style.Align(style.Start))
-	wrap.Children(func() {
-		// Counted, the count sits in a notch of the heart's upper right,
-		// as NetEase's apps have it.
-		notched := s.known && showCount
-		outline, filled := iconHeart, iconHeartFill
-		if notched {
-			outline, filled = iconHeartNotch, iconHeartNotchFill
-		}
-		// TODO(mygo 1.0): heartButton no longer takes a context: give the key to the element it makes with .Key
-		heart := a.heartButton(tr, size, color, red, outline, filled)
-		if s.known {
-			heart.Tooltip(fmt.Sprintf("%d 人喜欢", s.value.Count))
-		}
-		if notched {
-			label := s.value.Description
-			if label == "" {
-				label = count(s.value.Count)
-			}
-			// TODO(mygo 1.0): notchCount no longer takes a context: give the key to the element it makes with .Key
-			notchCount(label, size, shade).Label(fmt.Sprintf("%d 人喜欢", s.value.Count))
-		}
-	})
-	return wrap
+	panicStub()
+	var r0 ui.Element
+	return r0
 }
 
 // countSlot is the width the heart, the comments and the buttons beside

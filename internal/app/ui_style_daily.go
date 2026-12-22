@@ -127,27 +127,7 @@ func (a *app) styleCardShown() bool {
 // recommendedGrid is the day's playlists picked for the listener, two rows
 // of them.
 func (a *app) recommendedGrid() {
-	cols := a.columns(168)
-	// 私人雷达 shows in the radars' section, under this one.
-	recs := slices.DeleteFunc(slices.Clone(a.recPlaylists), func(pl music.Playlist) bool { return isRadar(pl.ID) })
-	// Two rows of them, and all NetEase picked unfolded: 20 a day, the
-	// radars among them.
-	open := a.recOpen
-	ui.Row().Key("daily-head").Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(10), mygostyle.Margin(34, 0, 14, 0)).Children(func() {
-		ui.Text("今日为你推荐").Style(mygostyle.FontSize(19), mygostyle.FontWeight(700), mygostyle.LetterSpacing(-0.3))
-		ui.Box().Style(mygostyle.Grow(1))
-		if len(recs) > cols*2 && a.foldButton(open, len(recs)) {
-			a.recOpen = !open
-		}
-	})
-	grid := func() ui.Element {
-		// TODO(mygo 1.0): .Columns(cols) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		return ui.Box().Style(mygostyle.Columns(mygostyle.Repeat(cols, mygostyle.Fr(1))), mygostyle.GapX(20), mygostyle.GapY(28))
-	}
-	a.foldGrid("daily", open, len(recs), cols*2, 28, grid, func(i int) {
-		// TODO(mygo 1.0): playlistCard no longer takes a context: give the key to the element it makes with .Key
-		a.playlistCard(&recs[i])
-	})
+	panicStub()
 }
 
 // The style page's measures, beside the daily card's.

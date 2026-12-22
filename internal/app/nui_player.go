@@ -178,6 +178,11 @@ func (a *app) nPlayButton(l *live, size func() float32, color func() s.Color) ui
 // nLikeButton is likeButton for the track tr is: its heart, in color until
 // it is liked, or the heart's room where it has none.
 func (a *app) nLikeButton(l *live, tr func() *music.Track, size func() float32, color, likedColor func() s.Color) ui.Element {
+	return a.heartOf(l, tr, size, color, likedColor, just(iconHeart), just(iconHeartFill))
+}
+
+// heartOf is nLikeButton of the icons outline and, once liked, filled.
+func (a *app) heartOf(l *live, tr func() *music.Track, size func() float32, color, likedColor func() s.Color, outline, filled func() *ui.SVG) ui.Element {
 	tr = from(l, tr)
 	liked := ui.NewMemo(func() bool { t := tr(); return t != nil && a.isLiked(t) })
 	pop := ui.NewAnimated(1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
@@ -189,9 +194,9 @@ func (a *app) nLikeButton(l *live, tr func() *music.Track, size func() float32, 
 			ui.Box().Style(ui.LivePose(func() s.Transform { return s.Transform{Scale: pop.Get()} })).Children(func() {
 				a.nIconButton(func() *ui.SVG {
 					if liked.Get() {
-						return iconHeartFill
+						return filled()
 					}
-					return iconHeart
+					return outline()
 				}, size, func() s.Color {
 					if liked.Get() {
 						return likedColor()
@@ -303,54 +308,6 @@ func (a *app) nLevels(l *live, bars *barState, w, h float32, n int, minH float32
 // nScrollVolume is scrollVolume.
 func (a *app) nScrollVolume(ev ui.ScrollEvent) bool {
 	return a.scrollVolume(ev)
-}
-
-// nMarquee is marqueeLine: text on one line in the room it is given, sliding
-// when it does not fit. key is whose place it keeps as it is made anew.
-func (a *app) nMarquee(l *live, key string, text func() string, size func() float32, weight int, spacing float32) ui.Element {
-	text = from(l, text)
-	if a.more.marquees == nil {
-		a.more.marquees = map[string]*marqueeState{}
-	}
-	face := func() s.Attr { return s.Of(s.FontSize(size()), s.FontWeight(weight), s.LetterSpacing(spacing)) }
-	c, off := ui.Current(), ui.NewSignal(float32(0))
-	box := ui.Box().Style(s.Shrink(1), s.MinWidth(0), s.Overflow(s.Clip))
-	stop := func() {}
-	var loop *ui.FrameLoop
-	loop = ui.OnFrame(func(f ui.Frame) bool {
-		stop()
-		stop = func() {}
-		now, t := time.Now(), ui.Untrack(text)
-		st := a.more.marquees[key]
-		if st == nil || st.text != t {
-			st = &marqueeState{text: t, start: now}
-			a.more.marquees[key] = st
-		}
-		room := box.LayoutBounds().W
-		if room <= 0 {
-			stop = c.After(100*time.Millisecond, loop.Start) // not laid out yet
-			return false
-		}
-		run := c.ShapeText(t, s.Of(s.Font(c.Theme().Font), ui.Untrack(face)), 0).Width - room
-		at, wait, moving := a.marqueeAt(st, now, run)
-		off.Set(at)
-		if wait > 0 {
-			stop = c.After(wait, loop.Start)
-		}
-		return moving
-	})
-	size0 := c.Size()
-	ui.Watch(func() [3]any { return [3]any{text(), size(), size0.Get()} }, func(_, _ [3]any) { loop.Start() })
-	box.OnHover(func(in bool) {
-		if st := a.more.marquees[key]; in && st != nil && a.marqueeDone(st, time.Now()) {
-			st.start = time.Now()
-			loop.Start()
-		}
-	})
-	return box.Children(func() {
-		ui.Text(text).Style(s.Dynamic(face), s.NoWrap(true),
-			ui.LivePose(func() s.Transform { return s.Transform{X: -off.Get()} }))
-	})
 }
 
 // nDisc is barDisc of the track tr is: its cover, turning as a record.

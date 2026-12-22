@@ -371,7 +371,7 @@ func (v *miniView) cover(size func() float32, square bool) {
 func (v *miniView) title(size func() float32, percent func() bool) {
 	a := v.a
 	ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-		a.nMarquee(v.l, "mini-title", func() string {
+		a.marqueeLine("mini-title", func() string {
 			if tr := a.pl.Current(); tr != nil {
 				return tr.Name
 			}

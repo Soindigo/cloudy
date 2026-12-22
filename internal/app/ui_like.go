@@ -190,14 +190,8 @@ func (a *app) programLikesAnswered(uid int64, asked []music.Ref, liked map[music
 // likeButton is a heart that likes tr: filled in red once liked. Liking
 // pops it in on a spring while a ring swells around it and confetti flies
 // out; unliking lets it give a little.
-func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Element {
-	return a.heartButton(tr, size, color, a.pal.accent, iconHeart, iconHeartFill)
-}
-
-func (a *app) heartButton(tr *music.Track, size float32, color, likedColor s.Color, outline, filled *ui.SVG) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+func (a *app) likeButton(tr func() *music.Track, size float32, color s.Color) ui.Element {
+	return a.nLikeButton(here(), tr, just(size), just(color), just(pal.accent))
 }
 
 // burstColors are the confetti's colors, around the heart's red.

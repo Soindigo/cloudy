@@ -10,15 +10,41 @@ import (
 
 // downloadsPage lists the songs saved to disk, and what is on its way.
 func (a *app) downloadsPage() {
-	panicStub()
-}
-
-// scanText says how far the folder's reading has come, and asks for the
-// frame that says the next.
-func (a *app) scanText() string {
-	panicStub()
-	var r0 string
-	return r0
+	follow(func() bool { return a.dl.loaded }, func(loaded, _ bool) {
+		if !loaded {
+			a.loadDownloads(false)
+		}
+	})
+	const (
+		listed = iota
+		failed
+		scanning
+		none
+	)
+	by(func() int {
+		on, _, _ := a.scanningDownloads()
+		switch {
+		case len(a.dl.items) > 0:
+		case a.dl.err != "" && a.dl.queue.running == nil:
+			return failed
+		case on:
+			return scanning
+		case a.dl.queue.running == nil && len(a.dl.queue.waiting) == 0:
+			return none
+		}
+		return listed
+	}, func(kind int) {
+		switch kind {
+		case failed:
+			a.centered(func() string { return a.dl.err }, func() { a.loadDownloads(true) })
+		case scanning:
+			a.centered(scanText(a.scanningDownloads), nil)
+		case none:
+			a.downloadsEmpty()
+		default:
+			a.toolRows(a.downloadTracks, true, a.downloadsHeader)
+		}
+	})
 }
 
 // downloadArtURL is the cover of the newest song saved, or of the one
@@ -53,27 +79,26 @@ func (a *app) downloadCovers() []string {
 // downloadsHeader is the page as a playlist is (listHeader): its newest
 // cover, what it says, and what plays, shows or reads it.
 func (a *app) downloadsHeader() {
-	tracks := a.downloadTracks()
-	var total time.Duration
-	for i := range tracks {
-		total += tracks[i].Length()
-	}
-	meta := "保存在本机"
-	if len(a.dl.items) > 0 {
-		meta = fmt.Sprintf("保存在本机 · %d 首 · %s · %s", len(a.dl.items), longTime(total), sizeText(a.downloadBytes()))
-	}
-	if scanning, _, _ := a.scanningDownloads(); scanning {
-		meta += " · " + a.scanText()
-	}
-	h := listHead{
-		kind: "下载", title: "下载歌曲", meta: meta,
-		cover: a.downloadArtURL(), covers: a.downloadCovers(), tracks: tracks,
-		buttons: func(words bool) {
-			count := a.downloadQueueCount() + len(a.dl.queue.failed)
-			// TODO(mygo 1.0): countPill no longer takes a context: give the key to the element it makes with .Key
-			a.countPill(iconQueue, "下载队列", count, words).OnClick(func() {
-				a.openDownloadQueue()
-			})
+	scan := scanText(a.scanningDownloads)
+	a.listHeader(listHead{
+		kind: "下载", title: just("下载歌曲"), meta: func() string {
+			meta := "保存在本机"
+			if len(a.dl.items) > 0 {
+				var total time.Duration
+				tracks := a.downloadTracks()
+				for i := range tracks {
+					total += tracks[i].Length()
+				}
+				meta = fmt.Sprintf("保存在本机 · %d 首 · %s · %s", len(a.dl.items), longTime(total), sizeText(a.downloadBytes()))
+			}
+			if at := scan(); at != "" {
+				meta += " · " + at
+			}
+			return meta
+		},
+		cover: a.downloadArtURL, covers: a.downloadCovers, tracks: a.downloadTracks,
+		buttons: func(words func() bool) {
+			a.countPill(iconQueue, just("下载队列"), func() int { return a.downloadQueueCount() + len(a.dl.queue.failed) }, words).OnClick(a.openDownloadQueue)
 		},
 		more: func() [][]menuAction {
 			var groups [][]menuAction
@@ -90,61 +115,46 @@ func (a *app) downloadsHeader() {
 			})
 		},
 		below: a.downloadProgress,
-	}
-	if len(a.dl.items) == 0 {
-		h.tracks = nil
-	}
-	if a.downloadBatchActive() {
-		h.hint = "选择歌曲，完成后在下方删除"
-	}
-	a.listHeader(h)
+		hint: func() string {
+			if a.downloadBatchActive() {
+				return "选择歌曲，完成后在下方删除"
+			}
+			return ""
+		},
+	})
 }
 
 // downloadProgress shows the song arriving, how far it has come, and what
 // waits behind it.
 func (a *app) downloadProgress() {
-	p := a.pal
 	q := &a.dl.queue
-	tr, ok := q.current()
-	if !ok {
-		return
-	}
-	share := float32(0)
-	if q.size > 0 {
-		share = min(float32(q.done)/float32(q.size), 1)
-	}
-	ui.Column().Style(s.Gap(5), s.Margin(6, 0, 0, 0)).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(iconDownload).Style(s.Width(13), s.Height(13), s.TextColor(p.accent))
-			// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在下载 · "+tr.Name).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
-			// TODO(mygo 1.0): pillButton no longer takes a context: give the key to the element it makes with .Key
-			pillButton(nil, "取消", p.hover.Over(p.bg), p.text).OnClick(func() {
-				a.cancelDownload()
-			})
+	when(func() bool { _, ok := q.current(); return ok }, func() {
+		share := now(func() float32 {
+			if q.size <= 0 {
+				return 0
+			}
+			return min(float32(q.done)/float32(q.size), 1)
 		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Background(p.press) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			bar := ui.Box().Style(s.Grow(1), s.MinWidth(40), s.Height(5), s.Radius(3), s.Background(p.press))
-			bar.Draw(func(pt *ui.Painter, r ui.Rect) {
-				if share > 0 {
-					pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * share, H: r.H}, p.accent, 3)
-				}
+		ui.Column().Style(s.Gap(5), s.Margin(6, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconDownload).Style(square(13), s.TextColor(pal.accent))
+				ui.Text(now(func() string { tr, _ := q.current(); return "正在下载 · " + tr.Name })).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+				pillButton(nil, "取消", pal.solid, pal.text).OnClick(a.cancelDownload)
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if q.size > 0 {
-				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Textf("%s / %s", sizeText(q.done), sizeText(q.size)).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(p.muted))
-			} else {
-				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(sizeText(q.done)).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(p.muted))
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(a.dl.queue.waiting) > 0 {
-				// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Textf("还有 %d 首", len(a.dl.queue.waiting)).Style(s.FontSize(10.5), s.TextColor(p.faint))
-			}
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Box().Style(s.Grow(1), s.MinWidth(40), s.Height(5), s.Radius(3), s.Background(pal.press)).Children(func() {
+					ui.Box().Style(s.Height(5), s.Radius(3), s.Background(pal.accent), s.Width(func() s.Length { return s.Percent(100 * share()) }))
+				})
+				ui.Text(now(func() string {
+					if q.size > 0 {
+						return fmt.Sprintf("%s / %s", sizeText(q.done), sizeText(q.size))
+					}
+					return sizeText(q.done)
+				})).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(pal.muted))
+				when(func() bool { return len(q.waiting) > 0 }, func() {
+					ui.Text(now(func() string { return fmt.Sprintf("还有 %d 首", len(q.waiting)) })).Style(s.FontSize(10.5), s.TextColor(pal.faint))
+				})
+			})
 		})
 	})
 }
@@ -152,29 +162,11 @@ func (a *app) downloadProgress() {
 // downloadsEmpty is the page with nothing saved: where downloads go, and
 // how to start one.
 func (a *app) downloadsEmpty() {
-	p := a.pal
-	top, bottom := a.insets()
-	// TODO(mygo 1.0): .Padding(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Column().Style(s.Grow(1), s.Padding(top, 0, bottom, 0), s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(iconDownload).Style(s.Width(56), s.Height(56), s.TextColor(p.faint))
-		ui.Text("还没有下载歌曲").Style(s.FontSize(15), s.FontWeight(600))
-		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("在任意歌曲的右键菜单里选择「下载到本机」，也可以点歌曲旁的「更多」。下载会按设置里的音质保存到本机。").Style(s.FontSize(12.5), s.TextColor(p.muted), s.MaxWidth(560), s.TextAlign(s.Center))
-		ui.Row().Style(s.Wrap(true), s.GapX(10), s.GapY(8)).Children(func() {
-			pillButton(iconFolder, "打开文件夹", p.hover.Over(p.bg), p.text).OnClick(func() {
-				a.openDownloadFolder()
-			})
-			pillButton(iconFolder, "更换文件夹", p.hover.Over(p.bg), p.text).OnClick(func() {
-				a.pickDownloadFolder()
-			})
-			pillButton(iconReload, "重新扫描", p.hover.Over(p.bg), p.text).OnClick(func() {
-				a.loadDownloads(true)
-			})
-			pillButton(iconHome, "去为你推荐", p.hover.Over(p.bg), p.text).OnClick(func() {
-				a.open(route{page: pageHome})
-			})
-		})
+	a.emptyPage(iconDownload, "还没有下载歌曲", just("在任意歌曲的右键菜单里选择「下载到本机」，也可以点歌曲旁的「更多」。下载会按设置里的音质保存到本机。"), func() {
+		pillButton(iconFolder, "打开文件夹", pal.solid, pal.text).OnClick(a.openDownloadFolder)
+		pillButton(iconFolder, "更换文件夹", pal.solid, pal.text).OnClick(a.pickDownloadFolder)
+		pillButton(iconReload, "重新扫描", pal.solid, pal.text).OnClick(func() { a.loadDownloads(true) })
+		pillButton(iconHome, "去为你推荐", pal.solid, pal.text).OnClick(func() { a.open(route{page: pageHome}) })
 	})
 }
 

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
@@ -227,30 +226,9 @@ func (a *app) mineField() {
 // past the first row, or hides them again. It reports whether they show:
 // all do while the page is searched.
 func (a *app) foldHead(kind, title string, n, perRow int, order func()) bool {
-	p := a.pal
-	v := &a.mineView
-	// Searched or narrowed to it, a kind shows all it has.
-	searching := mineQuery(v.query) != "" || v.only != onlyAll
-	open := searching || v.open[kind]
-	ui.Row().Key("head-"+kind).Style(style.Align(style.Center), style.Gap(10), style.Margin(34, 0, 14, 0)).Children(func() {
-		ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3))
-		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(fmt.Sprint(n)).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.faint), style.Margin(3, 0, 0, 0))
-		ui.Box().Style(style.Grow(1))
-		if order != nil && n > 1 {
-			order()
-		}
-		if searching || n <= perRow {
-			return
-		}
-		if a.foldButton(open, n) {
-			if v.open == nil {
-				v.open = map[string]bool{}
-			}
-			v.open[kind] = !open
-		}
-	})
-	return open
+	panicStub()
+	var r0 bool
+	return r0
 }
 
 // foldGrid lays n things out as grid does, the first row of them, and the
@@ -301,24 +279,7 @@ func (a *app) minePage(d *userData) {
 // minePlaylistCard is a playlist on the listener's page, with the menu the
 // sidebar has for it.
 func (a *app) minePlaylistCard(pl *music.Playlist, mine bool) {
-	sub := fmt.Sprintf("%d 首", pl.TrackCount)
-	if !mine && pl.Owner != "" {
-		sub = pl.Owner + " · " + sub
-	}
-	ref := listRef(pl)
-	// TODO(mygo 1.0): coverCardOf no longer takes a context: give the key to the element it makes with .Key
-	card, clicked := a.coverCardOf(pl.Name, a.playlistCover(ref, pl), pl.PlayCount, sub, func() { a.loadPlaylist(ref, true) })
-	switch {
-	case mine && !pl.Fixed:
-		a.contextMenu(card, false, func() [][]menuAction { return a.playlistMenu(pl) }, a.playlistDetailsHead(ref, pl))
-	case !mine:
-		a.contextMenu(card, false, func() [][]menuAction {
-			return [][]menuAction{{{label: "取消收藏", icon: iconX, do: func() { a.toggleSaved(ref, *pl) }}, a.shareAction(pl)}}
-		}, a.playlistDetailsHead(ref, pl))
-	}
-	if clicked {
-		a.open(route{page: pagePlaylist, ref: ref})
-	}
+	panicStub()
 }
 
 // artistCard is an artist's round photo over their name, opening their page.
