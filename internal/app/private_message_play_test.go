@@ -124,10 +124,13 @@ func TestPrivateCoverPlayInteraction(t *testing.T) {
 	if !bytes.Equal(before, privateViewPixels(tt, cover)) {
 		t.Fatal("play overlay did not hide on pointer exit")
 	}
-	for _, msg := range []music.PrivateMessage{{Media: &music.MessageMedia{Kind: "album", Title: "缺少资源编号"}}, {Text: "纯文字没有播放操作", EchoText: "纯文字没有播放操作"}} {
+	for i, msg := range []music.PrivateMessage{{Media: &music.MessageMedia{Kind: "album", Title: "缺少资源编号"}}, {Text: "纯文字没有播放操作", EchoText: "纯文字没有播放操作"}} {
 		old := a.dm.chats["90002"].messages[0]
-		msg.ID, msg.Key, msg.Time, msg.From, msg.To = old.ID, old.ID, old.Time, old.From, old.To
+		// A message never changes: another one takes the place.
+		id := sid(int64(900 + i))
+		msg.ID, msg.Key, msg.Time, msg.From, msg.To = id, id, old.Time, old.From, old.To
 		a.dm.chats["90002"].messages[0] = msg
+		a.dm.chats["90002"].historyRows = nil
 		a.redraw()
 		tt.Frame()
 		if tt.Click("播放分享专辑") == nil || a.dm.play != nil || calls.Load() != 1 {

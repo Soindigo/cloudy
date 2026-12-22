@@ -89,7 +89,7 @@ func TestPrivateServerUnread(t *testing.T) {
 	for i, at := range []int64{100, 110, 120, 140, 150, 170} {
 		history.Items = append(history.Items, music.PrivateMessage{ID: sid(int64(i + 1)), To: music.User{System: true}, Key: sid(int64(i + 1)), Time: at, From: first.User, Text: "暂不支持的消息类型"})
 	}
-	tt.Frame()
+	privateShowContents(tt)
 	if err := tt.Click("会话：" + first.User.Name); err != nil {
 		t.Fatal(err)
 	}

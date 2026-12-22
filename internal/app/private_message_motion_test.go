@@ -174,28 +174,30 @@ func TestPrivateMotionKeepsChatState(t *testing.T) {
 	if !ok || chat.history.AtEnd() {
 		t.Fatal("could not establish a middle reading position")
 	}
-	staysInMiddle := func() {
+	staysInMiddle := func(after string) {
 		t.Helper()
 		tt.Frame()
 		if rect, ok := tt.Find(anchorLabel); !ok || rect != anchor || chat.history.AtEnd() ||
 			a.dm.messagesIn.pending || len(a.dm.messagesIn.order) != 0 {
-			t.Fatal("navigation within the same conversation moved the anchor or replayed entry")
+			now, _ := tt.Find(anchorLabel)
+			t.Fatalf("navigation within the same conversation moved the anchor or replayed entry after %s: %v to %v, at end %t, pending %t, %d entering",
+				after, anchor, now, chat.history.AtEnd(), a.dm.messagesIn.pending, len(a.dm.messagesIn.order))
 		}
 	}
 	if err := tt.Click("会话：" + chat.user.Name); err != nil {
 		t.Fatal(err)
 	}
-	staysInMiddle()
+	staysInMiddle("the contact click")
 	chat.loading = false
 	a.loadPrivateHistory(false)
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, chat.user.ID, chat.gen, 0, music.HistoryPage{Items: chat.messages}, nil)
 	a.redraw()
-	staysInMiddle()
+	staysInMiddle("a refresh")
 	a.loadPrivateHistory(true)
 	old := privateTextMessage(101, 99, chat.user, "更早一页")
 	a.privateHistoryAnswered(a.accountGen, a.dm.epoch, chat.user.ID, chat.gen, 100, music.HistoryPage{Items: []music.PrivateMessage{old}, Before: 99}, nil)
 	a.redraw()
-	staysInMiddle()
+	staysInMiddle("an older page")
 
 	tt.Resize(1180, 780)
 	tt.Frame()

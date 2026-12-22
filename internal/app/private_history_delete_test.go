@@ -65,6 +65,7 @@ func TestPrivateHistoryRemovesDeletedMessages(t *testing.T) {
 			if !reply(page, nil) || chat.historyRows != nil || len(chat.arriving) != 0 || len(chat.messages) != 2 {
 				t.Fatal("deleting B did not invalidate rows and discard only its entrance")
 			}
+			a.redraw()
 			tt.Frame()
 			if _, visible := tt.Find(middle.Text); visible {
 				t.Fatal("B is still visible after server deletion")

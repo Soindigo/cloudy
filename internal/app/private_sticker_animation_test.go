@@ -52,13 +52,15 @@ func TestPrivateStickerDecoding(t *testing.T) {
 			}
 		}
 		check(red)
-		tt.Advance(70 * time.Millisecond)
+		// Advance moves the clock on 16 ms past what it is given: these look
+		// at 70, 95, 215 and 245 ms.
+		tt.Advance(54 * time.Millisecond)
 		check(red)
-		tt.Advance(25 * time.Millisecond)
+		tt.Advance(9 * time.Millisecond)
 		check(blue)
-		tt.Advance(120 * time.Millisecond)
+		tt.Advance(104 * time.Millisecond)
 		check(blue)
-		tt.Advance(30 * time.Millisecond)
+		tt.Advance(14 * time.Millisecond)
 		check(red)
 	}
 	static, err := decodeStickerArt(staticPNG.Bytes())
@@ -100,6 +102,7 @@ func TestPrivateStickerArtworkOnLoad(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("artwork did not finish loading")
 			}
+			a.redraw()
 			art, _ := a.privateStickerArtwork(sticker, animate)
 			if bitmap(art) == nil {
 				t.Fatal("artwork did not decode")

@@ -261,7 +261,9 @@ func TestPrivateStickerPickerAndHistory(t *testing.T) {
 	}
 	panel := checkSize()
 	emoji, haveEmoji := tt.Find("Emoji 分类")
-	favorites, haveFavorites := tt.Find("自定义表情")
+	// By its role: the title shows the same words.
+	favoritesTab, haveFavorites := tt.AccessByRole(ui.RoleButton, "自定义表情")
+	favorites := favoritesTab.Bounds
 	inset := emoji.X - panel.X
 	if !haveEmoji || !haveFavorites || inset < privateStickerPanelPadding-1 || inset > privateStickerPanelPadding+1 ||
 		favorites.X != emoji.X+emoji.W+6 || favorites.W != 40 || favorites.H != 40 {
@@ -507,6 +509,7 @@ func TestPrivateStickerPickerSharesPreload(t *testing.T) {
 	awaitPage("3", "")
 	a.dm.stickers.scroll.ScrollTo(a.dm.stickers.scroll.X(), 12)
 	a.redraw()
+	tt.Frame()
 	answer("1", nil)
 	if p := &a.dm.stickers; p.group != "3" || p.pageGroup != "2" || !p.loading || p.scroll.Y() != 12 {
 		t.Fatal("a background reply changed the selected group, grid or scroll")
@@ -649,6 +652,7 @@ func TestPrivateStickerPickerWarmsFullFirstScreen(t *testing.T) {
 				t.Fatal("a first-screen bitmap was never published")
 			}
 		}
+		a.redraw()
 	}
 	fillScreen("2")
 	waitForImages(31)
