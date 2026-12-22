@@ -225,7 +225,7 @@ func keepPageImage(from string) (string, error) {
 func (a *app) pageImageRows(k *settingsKit) {
 	set, g := &a.settings, &a.pageGallery
 	on := func() bool { return set.PageImage != "" }
-	o := &rowOpens{key: "page-gallery", name: "自定义背景", open: func() bool { return g.open }}
+	o := &rowOpens{key: "page-gallery", name: just("自定义背景"), open: func() bool { return g.open }}
 	c := ui.Current()
 	o.toggle = func() {
 		switch {

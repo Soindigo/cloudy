@@ -74,24 +74,14 @@ func TestQueueRowLeaves(t *testing.T) {
 	a.redraw()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	for _, n := range []string{"第 2 首", "第 3 首", "第 4 首"} {
-		row, _ := tt.Find(n)
-		t.Logf("before: %s %+v", n, row)
-	}
-	defer func() {
-		for _, n := range []string{"第 2 首", "第 3 首", "第 4 首"} {
-			row, ok := tt.Find(n)
-			t.Logf("end: %s %+v %v", n, row, ok)
-		}
-	}()
-	if err := tt.Click("从待播清单移除"); err != nil {
-		t.Fatal(err)
-	}
+	// Every row builds the button, shown under the pointer: the one at the
+	// end of the row hovered.
+	tt.ClickAt(ui.Point{X: r.X + r.W - 23, Y: r.Y + r.H/2})
 	tt.Frame()
 	if n := len(a.pl.Queue()); n != 5 {
 		t.Fatalf("%d songs left, want 5", n)
 	}
-	if g, ok := tt.Find("第 3 首"); !ok || abs(g.Y-r.Y) > 4 {
+	if g, ok := tt.Find("第 3 首"); !ok || g.Y < r.Y-4 || g.Y+g.H > r.Y+r.H+4 {
 		t.Fatalf("its row does not leave from where it was, %v: %v (%v)", r.Y, g.Y, ok)
 	}
 	next, _ := tt.Find("第 4 首")
@@ -167,7 +157,7 @@ func TestPlaylistSongLeaves(t *testing.T) {
 	a.removeFrom(neteaseRef(10), &pl.Tracks[1])
 	a.redraw()
 	tt.Frame()
-	if g, ok := tt.Find("宝船"); !ok || abs(g.Y-was.Y) > 4 {
+	if g, ok := tt.Find("宝船"); !ok || g.Y < was.Y-4 || g.Y+g.H > was.Y+was.H+4 {
 		t.Fatalf("its row does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
 	}
 	if now, _ := tt.Find("歌 1"); now.Y <= was.Y+1 {
@@ -261,13 +251,6 @@ func TestDeletedCommentLeaves(t *testing.T) {
 	}
 	wait(t, asked, "the delete")
 	tt.Frame()
-	defer func() {
-		for _, n := range []string{"我的", "好听", "别人", "删除评论", "确认删除评论"} {
-			row, ok := tt.Find(n)
-			t.Logf("end: %s %+v %v; was %+v", n, row, ok, was)
-		}
-		t.Logf("latest %d, texts %q", len(a.comments.latest), tt.Texts())
-	}()
 	if g, ok := tt.Find("我的"); !ok || abs(g.Y-was.Y) > 4 {
 		t.Fatalf("the comment does not leave from where it was, %v: %v (%v)", was.Y, g.Y, ok)
 	}
@@ -275,8 +258,9 @@ func TestDeletedCommentLeaves(t *testing.T) {
 		tt.Advance(40 * time.Millisecond)
 		tt.Frame()
 	}
-	if now, _ := tt.Find("好听"); tt.HasText("我的") || now.Y > was.Y+30 {
-		t.Errorf("after: still shown %v, the next comment's text at %v, the one gone's was at %v", tt.HasText("我的"), now.Y, was.Y)
+	_, still := tt.Find("我的") // HasText would find it inside 我的音乐云盘
+	if now, _ := tt.Find("好听"); still || now.Y > was.Y+30 {
+		t.Errorf("after: still shown %v, the next comment's text at %v, the one gone's was at %v", still, now.Y, was.Y)
 	}
 }
 

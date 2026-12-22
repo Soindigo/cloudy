@@ -23,11 +23,7 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp *ui.Bitmap
-	// data is what bmp was decoded from, which it keeps too, and pic the
-	// same picture for the windows on the new engine (picture).
-	data     []byte
-	pic      *ui.Bitmap
+	bmp      *ui.Bitmap
 	sticker  *stickerAnimation
 	backdrop *ui.Bitmap
 	tint     style.Color // the cover's most vivid color
@@ -262,7 +258,7 @@ func artOf(b []byte, url string, backdrop, sticker, animate bool) (*artwork, err
 	if err != nil {
 		return nil, err
 	}
-	a := &artwork{bmp: bmp, data: b, tint: dominantColor(img), size: len(b)}
+	a := &artwork{bmp: bmp, tint: dominantColor(img), size: len(b)}
 	if backdrop {
 		blurred := blurImage(img)
 		a.backdrop = ui.NewBitmap(blurred)

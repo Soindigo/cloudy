@@ -265,7 +265,7 @@ func (a *app) sideSummary() string {
 func (a *app) sideSettings(k *settingsKit) {
 	open := func() bool { return a.sideDrawer }
 	settingsBy(k, a.sideSummary, func(k *settingsKit) {
-		k.opens("side-manage", "管理侧栏内容", "侧栏内容", a.sideSummary(), open, func() { a.sideDrawer = !a.sideDrawer })
+		k.opens("side-manage", managing(open, "侧栏内容"), "侧栏内容", a.sideSummary(), open, func() { a.sideDrawer = !a.sideDrawer })
 	})
 	if k.probe {
 		return

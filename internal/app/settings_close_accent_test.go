@@ -28,7 +28,8 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		// The view runs once: the theme's accent is read as it stands.
 		var win *ui.Context
 		tt := ui.NewTester(func() { win = ui.Current(); a.view() }, 1200, 800)
-		accent := func() s.Color { return win.Theme().Accent }
+		// The switches' color, which the theme keeps as AccentPressed.
+		accent := func() s.Color { return win.Theme().AccentPressed }
 		settle(tt)
 		closed := accent()
 		a.settingsView.open = true
@@ -36,7 +37,7 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		settle(tt)
 		settle(tt)
 		open := accent()
-		if open == closed && !follow {
+		if open == win.Theme().Accent && !follow {
 			t.Fatalf("follow=%v: the open settings did not take the cover's color (%v)", follow, open)
 		}
 		a.settingsView.open = false

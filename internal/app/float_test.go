@@ -59,7 +59,7 @@ func TestMiniCoverHoverAndRestore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newTestApp()
 			a.settings = defaultSettings()
-			a.art.add("mini-cover-art", &artwork{bmp: ui.NewBitmap(coverTestImage()), pic: ui.NewBitmap(coverTestImage()), used: time.Now(), size: 1})
+			a.art.add("mini-cover-art", &artwork{bmp: ui.NewBitmap(coverTestImage()), used: time.Now(), size: 1})
 			a.pl.Cue([]music.Track{fixtureTrack(7, music.Track{Name: "Flower of Life", Album: music.Album{ImageURL: "mini-cover-art"}, Duration: 200000})})
 
 			restored := 0
