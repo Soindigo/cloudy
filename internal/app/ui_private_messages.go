@@ -79,6 +79,10 @@ func (a *app) privateContacts(width func() float32) {
 			ui.TextInputBase(a.typed(func() *string { return &d.query })).Placeholder("搜索会话").Key("dm-query").Ref(&d.searchBox).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13)).Label("搜索会话")
 		})
 		scroll := ui.ScrollView().Key("dm-contact-list").Style(s.Grow(1), s.MinHeight(0), s.Padding(0, 10, 0, 0), s.Gap(4)).Label("私信会话列表")
+		if d.listScroll == nil {
+			d.listScroll = ui.NewScrollState()
+		}
+		scroll.TrackScroll(d.listScroll)
 		scroll.Children(func() {
 			query := now(func() string { return strings.ToLower(strings.TrimSpace(d.query)) })
 			contacts := ui.NewMemoFunc(now(func() []music.Conversation {
