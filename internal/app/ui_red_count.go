@@ -132,15 +132,7 @@ func (a *app) countedHeart(tr func() *music.Track, size float32, color func() st
 				return iconHeartNotchFill
 			}
 			return iconHeartFill
-		}).Tooltip(func() string {
-			switch n := liked(); {
-			case n != "":
-				return n
-			case a.isLiked(tr()):
-				return "取消喜欢"
-			}
-			return "喜欢"
-		})
+		}).Tooltip(liked)
 		ui.Show(notched, func() {
 			notchCount(func() string {
 				st := known()

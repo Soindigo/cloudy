@@ -516,6 +516,7 @@ func (a *app) segmentedOf(at func() int, pick func(int), segs []segment, active 
 		if i != at() && i >= 0 && i < len(segs) {
 			a.mk.segAt = els[i].Bounds()
 			pick(i)
+			chosen.Set(at()) // back, where it was not taken
 		}
 	})
 	slide := ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}}

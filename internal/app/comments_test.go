@@ -130,12 +130,14 @@ func TestCommentsDrawerOnlyOverLyrics(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.comments = commentState{track: neteaseKey(2), loaded: true, total: 3}
 	a.npComments, a.npPane = true, paneLyrics
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.Find("收起评论"); !ok {
 		t.Fatal("the drawer is not out over the lyrics")
 	}
 	a.npPane = paneQueue
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if a.npCommentsOut() || a.npDrawer.Get() > 0.01 {

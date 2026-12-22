@@ -179,6 +179,8 @@ func (a *app) effectsDialog() {
 	follow(func() bool { return v.dirty && !v.held }, func(due, _ bool) {
 		if due {
 			a.effectsSettle()
+			// So that the next change is seen as one.
+			a.redraw()
 		}
 	})
 	a.dialog("effects", 0.35, &v.open, func(panel ui.Element) {

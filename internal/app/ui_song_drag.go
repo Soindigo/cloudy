@@ -271,7 +271,7 @@ func (a *app) songCard(l *trackList) {
 		})
 		y := now(func() float32 {
 			if d.settling {
-				return home() + off.Get()
+				return min(max(home()+off.Get(), d.top-songRowH), d.bottom)
 			}
 			return d.y
 		})

@@ -196,7 +196,12 @@ func TestCadenzaFitsTheStage(t *testing.T) {
 func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 	l := cadenzaTestLine("晚风把路灯一盏一盏点亮", 10*time.Second)
 	moment := l.Words[5].Start + 120*time.Millisecond
-	frame := func(path []time.Duration) []byte {
+	// frame plays path, waiting on its last moment for as many frames as n
+	// takes: what moves on its own is then as far along in each.
+	frame := func(path []time.Duration, n int) []byte {
+		for len(path) < n {
+			path = append(path[:len(path):len(path)], path[len(path)-1])
+		}
 		a := cadenzaStage([]lyrics.Line{l})
 		tt := ui.NewTester(a.view, 1000, 700)
 		for _, pos := range path {
@@ -213,11 +218,11 @@ func TestCadenzaSeekShowsThePlayedFrame(t *testing.T) {
 		played = append(played, pos)
 	}
 	played = append(played, moment)
-	if !bytes.Equal(frame(played), frame([]time.Duration{moment})) {
+	if !bytes.Equal(frame(played, 0), frame([]time.Duration{moment}, len(played))) {
 		t.Error("seeking showed another frame than playing to the same moment")
 	}
 	// The frames do follow the position, or the two above are one by default.
-	if bytes.Equal(frame(played), frame(append(played[:len(played):len(played)], l.Words[1].Start))) {
+	if bytes.Equal(frame(played, 0), frame(append(played[:len(played)-1:len(played)-1], l.Words[1].Start), 0)) {
 		t.Error("another moment of the line showed the same frame")
 	}
 }

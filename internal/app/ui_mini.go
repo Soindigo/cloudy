@@ -236,6 +236,8 @@ type miniView struct {
 func (a *app) miniView() {
 	l := newLive()
 	a.mini = l
+	// What is shared with the main window follows through l too.
+	livesIn(l)
 	a.nFloatTheme(l, true)
 	c := ui.Current()
 	size := c.Size()

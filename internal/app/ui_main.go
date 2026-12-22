@@ -117,7 +117,8 @@ func (a *app) view() {
 		}
 		return pal.bg
 	}))
-	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
+		OnPointerMove(func(x, y float32) { a.pointer = ui.Point{X: x, Y: y} })
 	a.shortcuts(root)
 	a.npStep()
 	root.Children(func() {
@@ -309,6 +310,8 @@ func (a *app) glassPageBackdrop(page ui.Element) {
 			return
 		}
 		g.before, g.shown = g.shown, art
+		// The tint follows the cover now shown.
+		a.redraw()
 		if a.motion == motionOff {
 			g.before = nil
 			return

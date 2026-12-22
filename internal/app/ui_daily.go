@@ -176,7 +176,7 @@ func (a *app) dailyCard(back func() bool) {
 			}, func(w float32) {
 				switch w {
 				case stackWidth:
-					a.dailyStack(fanned, out.Get)
+					a.dailyStack(fanned, out.Get, turn)
 				case deckSmallCover:
 					a.deckCoverArt("small", cover, iconNote, fanned, deckSmallCover)
 				}
@@ -497,7 +497,7 @@ func (a *app) dailyPicks(songs func() []music.Track, ours func() bool) {
 
 // dailyStack is the day's first cover, as a sleeve with its record out as
 // far as out, the two covers after it behind; fanned, they spread.
-func (a *app) dailyStack(fanned func() bool, out func() float32) {
+func (a *app) dailyStack(fanned func() bool, out func() float32, turn func() float64) {
 	spread := easedOn(fanned, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.3}})
 	cover := func(i int) string {
 		if i >= len(a.daily) {
@@ -534,6 +534,8 @@ func (a *app) dailyStack(fanned func() bool, out func() float32) {
 			drawRecord(p, r, label(), float32(spin.angle))
 		})
 		redrawn(record, func() {
+			// The backdrop sets the speed it turns at.
+			turn()
 			label()
 			a.pl.Playing()
 		})

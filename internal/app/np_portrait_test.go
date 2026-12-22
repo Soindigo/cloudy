@@ -174,7 +174,7 @@ func TestNowPlayingGlowIsTheWholeLine(t *testing.T) {
 	if !ok {
 		t.Fatal("the line sung does not show")
 	}
-	lit := tt.Image()
+	lit := grab(tt)
 	a.settings.NpLight = false
 	a.redraw()
 	tt.Advance(time.Second)

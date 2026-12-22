@@ -554,15 +554,26 @@ func (a *app) fmCovers(tr func() *music.Track) {
 				ui.Icon(iconRadio).Style(square(64), s.TextColor(white.Alpha(0.85)))
 			})
 		})
-		ui.For(slots, func(it fmCoverSlot) fmCoverKey { return it.key }, func(it fmCoverSlot) {
+		// By their keys alone, so that a cover stays as it changes place.
+		keys := func() []fmCoverKey {
+			list := slots.Get()
+			out := make([]fmCoverKey, len(list))
+			for i, x := range list {
+				out[i] = x.key
+			}
+			return out
+		}
+		ui.For(now(keys), func(k fmCoverKey) fmCoverKey { return k }, func(k fmCoverKey) {
+			var it fmCoverSlot
 			slot := func() fmCoverSlot {
 				for _, x := range slots.Get() {
-					if x.key == it.key {
-						return x
+					if x.key == k {
+						it = x
 					}
 				}
 				return it
 			}
+			track := slot().track
 			label := now(func() string {
 				switch x := slot(); x.role {
 				case fmCoverNext:
@@ -587,8 +598,8 @@ func (a *app) fmCovers(tr func() *music.Track) {
 			})
 			// Fixed geometry keeps the cover on the compositor throughout the move.
 			ui.Box().Label(label).Style(s.Position(s.Absolute), s.Top(0), s.Left(0), square(size), s.Radius(14), s.Background(white.Alpha(0.12)),
-				s.Shadow(s.BoxShadow{Y: 20, Blur: 44, Spread: -10, Color: s.RGBA(0, 0, 0, 0.55)}), s.Dynamic(pose)).
-				Children(func() { a.coverFill(just(it.track.Album.ImageURL), 600, 14) })
+				s.Shadow(s.BoxShadow{Y: 20, Blur: 44, Spread: -10, Color: s.RGBA(0, 0, 0, 0.55)}), s.Dynamic(pose), s.Enter(s.Opacity(0))).
+				Children(func() { a.coverFill(just(track.Album.ImageURL), 600, 14) })
 		})
 	})
 }

@@ -19,8 +19,14 @@ func TestNowPlayingHasFullScreenButton(t *testing.T) {
 // goes after a while, not to come back as Now Playing opens again.
 func TestFullScreenHintOnce(t *testing.T) {
 	a, tt, _ := coverApp(t)
+	open := func(on bool) {
+		a.nowPlaying = on
+		a.redraw()
+	}
+	open(false)
+	tt.Advance(time.Second)
 	a.fullHintAt = time.Time{} // a run that has not shown it yet
-	tt.Frame()
+	open(true)
 	tt.Advance(500 * time.Millisecond)
 	if !tt.HasText("按 F11 全屏，Esc 退出") {
 		t.Fatal("no F11 hint as Now Playing first opened")
@@ -30,9 +36,9 @@ func TestFullScreenHintOnce(t *testing.T) {
 	if tt.HasText("按 F11 全屏，Esc 退出") {
 		t.Fatal("the F11 hint stayed")
 	}
-	a.nowPlaying = false
+	open(false)
 	tt.Advance(time.Second)
-	a.nowPlaying = true
+	open(true)
 	tt.Advance(time.Second)
 	if tt.HasText("按 F11 全屏，Esc 退出") {
 		t.Fatal("the F11 hint came back in the same run")

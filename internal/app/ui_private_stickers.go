@@ -27,6 +27,8 @@ type privateStickerPicker struct {
 	page                        music.StickerPage
 	pageGroup                   string // The group on screen can lag behind the requested group.
 	scroll                      *ui.ScrollState
+	emojiAt                     map[string]*ui.ScrollState
+	tabsScroll                  *ui.ScrollState
 	emoji, smallEmoji, classic  bool
 	emojiCaret                  *int
 }
@@ -78,6 +80,8 @@ func (a *app) privateStickerButton(chat *privateChat, ink paneInk) {
 		body.Label("选择音源表情").Style(s.Padding(privateStickerPanelPadding), s.Gap(8), s.TextColor(ink.text)).Children(func() {
 			title := now(p.title)
 			ui.Text(title).Key("sticker-title").Style(s.FontSize(16), s.FontWeight(600), s.Shrink(0), s.SingleLine(true)).Label(func() string { return "表情分组：" + title() })
+			// Where each list of emoji is scrolled to, while the picker shows.
+			p.emojiAt, p.tabsScroll = map[string]*ui.ScrollState{}, ui.NewScrollState()
 			type state struct {
 				group                        string
 				open, emoji, small, classic  bool
@@ -89,13 +93,11 @@ func (a *app) privateStickerButton(chat *privateChat, ink paneInk) {
 				if p.emoji || p.smallEmoji || p.classic {
 					a.privateEmojiGrid(chat, ink)
 				} else {
-					scroll := ui.NewScrollState()
-					p.scroll = scroll
-					ui.OnCleanup(func() {
-						if p.scroll == scroll {
-							p.scroll = nil
-						}
-					})
+					// Kept as the grid is made anew, as the picker closes too.
+					if p.scroll == nil {
+						p.scroll = ui.NewScrollState()
+					}
+					scroll := p.scroll
 					ui.ScrollView().Key("sticker-grid").Style(s.Grow(1), s.MinHeight(0), s.Gap(5)).TrackScroll(scroll).Children(func() {
 						type page struct {
 							items                             listID
@@ -283,12 +285,7 @@ func (a *app) privateStickerTabs(ink paneInk) {
 			}
 			marker := a.dm.emoji.classic[0]
 			// Only a picture already loaded: the tab alone never asks for one.
-			by(func() *ui.Bitmap {
-				if p.open {
-					return a.privateSmallEmojiBitmap(marker)
-				}
-				return bitmap(a.art.peek(a.dm.emoji.urls[marker]))
-			}, func(bmp *ui.Bitmap) {
+			by(func() *ui.Bitmap { return bitmap(a.art.peek(a.dm.emoji.urls[marker])) }, func(bmp *ui.Bitmap) {
 				if bmp != nil {
 					ui.Image(bmp).Style(s.Width(21), s.Height(21))
 				} else {
@@ -308,7 +305,11 @@ func (a *app) privateStickerTabs(ink paneInk) {
 	if (len(p.groups)+3)*size+(len(p.groups)+2)*gap <= width {
 		ui.Row().Key("sticker-groups").Style(s.Height(size), s.Shrink(0), s.Gap(gap), s.Justify(s.Start)).Children(tabs)
 	} else {
-		ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Key("sticker-groups").Style(s.Height(size), s.Shrink(0), s.Gap(gap), s.Justify(s.Start)).Children(tabs)
+		// Kept as a chosen tab makes them anew.
+		if p.tabsScroll == nil {
+			p.tabsScroll = ui.NewScrollState()
+		}
+		ui.ScrollView().TrackScroll(p.tabsScroll).Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Key("sticker-groups").Style(s.Height(size), s.Shrink(0), s.Gap(gap), s.Justify(s.Start)).Children(tabs)
 	}
 }
 

@@ -283,6 +283,9 @@ func (a *app) openMenu(x, y, up float32, onDark bool, groups [][]menuAction, hea
 // to the menu's first page now, it would change pages and height while it
 // shrank.
 func (a *app) shutMenu() {
+	if !a.menu.open {
+		return // a press on it as it goes: closed already, by a choice
+	}
 	a.menu.open, a.menu.closedAt = false, time.Now()
 	a.redraw()
 }
