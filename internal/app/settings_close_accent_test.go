@@ -25,15 +25,17 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{tint: s.RGB(20, 160, 40)})
 		a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "曲", Duration: 180000, Album: music.Album{ImageURL: url}})})
 		a.pl.SetLyrics(nil)
-		var accent s.Color
-		tt := ui.NewTester(func() { a.view(); accent = s.Palette.Accent }, 1200, 800)
+		// The view runs once: the theme's accent is read as it stands.
+		var win *ui.Context
+		tt := ui.NewTester(func() { win = ui.Current(); a.view() }, 1200, 800)
+		accent := func() s.Color { return win.Theme().Accent }
 		settle(tt)
-		closed := accent
+		closed := accent()
 		a.settingsView.open = true
 		a.redraw()
 		settle(tt)
 		settle(tt)
-		open := accent
+		open := accent()
 		if open == closed && !follow {
 			t.Fatalf("follow=%v: the open settings did not take the cover's color (%v)", follow, open)
 		}
@@ -42,8 +44,8 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 			a.redraw()
 			tt.Advance(step)
 			tt.Frame()
-			if _, shown := tt.Find("外观"); shown && accent != open {
-				t.Errorf("follow=%v: %v into closing the pane shows %v, open it was %v", follow, step, accent, open)
+			if _, shown := tt.Find("外观"); shown && accent() != open {
+				t.Errorf("follow=%v: %v into closing the pane shows %v, open it was %v", follow, step, accent(), open)
 			}
 		}
 		for i := 0; i < 60; i++ {
@@ -56,8 +58,8 @@ func TestSettingsKeepCoverAccentAsTheyClose(t *testing.T) {
 		}
 		a.redraw()
 		tt.Frame()
-		if accent != closed {
-			t.Errorf("follow=%v: closed, the accent is %v, was %v before", follow, accent, closed)
+		if accent() != closed {
+			t.Errorf("follow=%v: closed, the accent is %v, was %v before", follow, accent(), closed)
 		}
 	}
 }

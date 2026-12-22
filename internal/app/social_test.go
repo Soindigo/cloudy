@@ -293,6 +293,7 @@ func TestShareIsAnIcon(t *testing.T) {
 		t.Errorf("the share button is %v (found %v), want 36 × 36", r, ok)
 	}
 	n = 1200
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText(count(1200)) {
 		t.Errorf("shared 1200 times, it shows %q", tt.Texts())
