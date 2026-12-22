@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -24,7 +25,7 @@ var lookPage = []struct{ name, from, to string }{
 func (a *app) lookPicture(k *settingsKit) {
 	s := &a.settings
 	by(func() string {
-		return fmt.Sprint(a.pal.dark, a.pal.accent, a.thumbTint(), s.mainGlass(), s.SidebarGlass, s.BarDocked, s.playerGlass(), s.BarFrost, s.glassClear(a.pal.dark), s.GlassBend, a.pageImageOn(), a.pageImg.bmp != nil, a.spins(), a.motion)
+		return fmt.Sprint(a.pal.dark, a.pal.accent, a.thumbTint(), s.mainGlass(), s.SidebarGlass, s.BarDocked, s.playerGlass(), s.BarFrost, s.glassClear(a.pal.dark), s.GlassBend, a.pageImageOn(), a.pageImg.bmp != nil, s.pageImageShowOf(), s.GlobalGlass, s.sidebarGlass(), a.spins(), a.supportMoves(), a.motion)
 	}, func(string) {
 		dark := a.pal.dark
 		tint, accent := a.thumbTint(), a.pal.accent
@@ -225,7 +226,8 @@ var deckTints = map[deckPage]style.Color{
 func (a *app) homePicture(k *settingsKit) {
 	ink, s := k.ink, &a.settings
 	by(func() string {
-		return fmt.Sprint(a.pal.dark, a.pal.accent, s.SidebarSize, s.SideOrder, s.SideHidden, s.HomeOrder, s.HomeHidden, s.DeckOrder, s.DeckOff)
+		return fmt.Sprint(a.pal.dark, a.pal.accent, s.SideOrder, s.SideHidden, s.HomeOrder, s.HomeHidden, s.DeckOrder, s.DeckOff,
+			slices.DeleteFunc(s.sideOrder(), func(id string) bool { return !a.sideAvailable(id) }), accountExtensions().Discover != nil)
 	}, func(string) {
 		dark := a.pal.dark
 		accent := a.pal.accent
@@ -262,33 +264,40 @@ func (a *app) homePicture(k *settingsKit) {
 				side = append(side, id)
 			}
 		}
-		width, high, text := float32(150), float32(29), float32(13)
-		switch s.SidebarSize {
-		case "large":
-			width, high, text = 172, 32, 14.5
-		case "huge":
-			width, high, text = 194, 36, 16
+		sized := func() (width, high, text float32) {
+			switch s.SidebarSize {
+			case "large":
+				return 172, 32, 14.5
+			case "huge":
+				return 194, 36, 16
+			}
+			return 150, 29, 13
 		}
 		ui.Row().Style(style.Height(homeArtH)).Style(style.Align(style.Stretch)).Draw(func(p *ui.Painter, r ui.Rect) {
 			clipTop(p, r, mainRadius, func() { p.Fill(r, style.Hex(pick2(dark, "#151418", "#fbfafc")), 0) })
 		}).Children(func() {
 			el := part(partSide, "侧栏", mainRadius, 0, 0, 0)
-			el.Style(style.Width(width)).Style(style.Shrink(0)).Style(style.Padding(14, 10)).Style(style.Background(style.Hex(pick2(dark, "#201f24", "#efeef2"))))
+			el.Style(style.Shrink(0)).Style(style.Padding(14, 10)).Style(style.Background(style.Hex(pick2(dark, "#201f24", "#efeef2"))))
+			width := eased(func() float32 { w, _, _ := sized(); return w }, ui.Snappy)
+			el.Style(style.Width(func() float32 { return width.Get() }))
 			el.Children(func() {
-				ui.Column().Style(style.Grow(1)).Style(style.MinWidth(0)).Children(func() {
-					for i, id := range side[:min(len(side), int((homeArtH-24)/high))] {
-						it, _ := sideItemOf(id)
-						row := ui.Row().Style(style.Height(high)).Style(style.Padding(0, 8)).Style(style.Gap(8)).Style(style.Radius(8)).Style(style.Align(style.Center))
-						fg, dot, weight := ink.text, ink.faint, 400
-						if i == 0 {
-							fg, dot, weight = accent, accent, 600
-							row.Style(style.Background(accent.Alpha(0.14)))
+				by(func() string { return s.SidebarSize }, func(string) {
+					_, high, text := sized()
+					ui.Column().Style(style.Grow(1)).Style(style.MinWidth(0)).Children(func() {
+						for i, id := range side[:min(len(side), int((homeArtH-24)/high))] {
+							it, _ := sideItemOf(id)
+							row := ui.Row().Style(style.Height(high)).Style(style.Padding(0, 8)).Style(style.Gap(8)).Style(style.Radius(8)).Style(style.Align(style.Center))
+							fg, dot, weight := ink.text, ink.faint, 400
+							if i == 0 {
+								fg, dot, weight = accent, accent, 600
+								row.Style(style.Background(accent.Alpha(0.14)))
+							}
+							row.Children(func() {
+								ui.Icon(it.icon).Style(style.Width(high*0.5), style.Height(high*0.5)).Style(style.TextColor(dot)).Style(style.Shrink(0))
+								ui.Text(it.label).Style(style.FontSize(text)).Style(style.FontWeight(weight)).Style(style.TextColor(fg)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0))
+							})
 						}
-						row.Children(func() {
-							ui.Icon(it.icon).Style(style.Width(high*0.5), style.Height(high*0.5)).Style(style.TextColor(dot)).Style(style.Shrink(0))
-							ui.Text(it.label).Style(style.FontSize(text)).Style(style.FontWeight(weight)).Style(style.TextColor(fg)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0))
-						})
-					}
+					})
 				})
 			})
 			ui.Column().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(12)).Style(style.Gap(10)).Children(func() {

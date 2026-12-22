@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -36,7 +37,7 @@ const (
 
 // shelf is a cache on its shelf: what stands on it, what it comes to of its
 // limit, that limit to choose, and 清除, which asks again.
-func (k *settingsKit) shelf(key, label, tip string, used int64, limitMB int, records bool, limits []string, chosen int, pick func(i int), clear func()) {
+func (k *settingsKit) shelf(key, label, tip string, usedNow func() int64, limitMB func() int, records bool, limits []string, chosen func() int, pick func(i int), clear func()) {
 	k.block(label+"上限 已用 清除 占用空间", func() {
 		a, ink := k.a, k.ink
 		first := k.rows == 1
@@ -44,30 +45,35 @@ func (k *settingsKit) shelf(key, label, tip string, used int64, limitMB int, rec
 		if records {
 			n = shelfRecords
 		}
-		full := 0
-		if used > 0 && limitMB > 0 {
-			full = int(math.Ceil(float64(used) / float64(int64(limitMB)<<20) * float64(n)))
-			full = max(1, min(full, n))
+		full := func() float32 {
+			used, limit := usedNow(), limitMB()
+			if used <= 0 || limit <= 0 {
+				return 0
+			}
+			full := int(math.Ceil(float64(used) / float64(int64(limit)<<20) * float64(n)))
+			return float32(max(1, min(full, n)))
 		}
-		words := cacheAmount(max(used, 0))
-		switch {
-		case used < 0:
-			words = "正在计算…"
-		case limitMB == 0:
-			words += "，已关闭"
-		}
+		words := now(func() string {
+			used := usedNow()
+			switch {
+			case used < 0:
+				return "正在计算…"
+			case limitMB() == 0:
+				return cacheAmount(used) + "，已关闭"
+			}
+			return cacheAmount(used)
+		})
 		line := ink.line.Alpha(0.75)
-		dark := a.pal.dark
 		col := ui.Column().Style(style.Padding(16, 0, 6, 0)).Draw(func(p *ui.Painter, r ui.Rect) {
 			if !first {
 				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, line, 0)
 			}
 		})
-		on := float32(full)
-
 		col.Children(func() {
-			ui.Box().Style(style.Height(shelfH + 7)).Label(label + " " + words).Draw(func(p *ui.Painter, r ui.Rect) {
-				edge := ink.line
+			filled := eased(full, ui.Animation{Duration: 420 * time.Millisecond, Ease: ui.EaseOut})
+			art := ui.Box().Style(style.Height(shelfH + 7)).Label(now(func() string { return label + " " + words() }))
+			art.Draw(func(p *ui.Painter, r ui.Rect) {
+				edge, dark, on := ink.line, a.pal.dark, filled.Get()
 				stand := func(b ui.Rect, i int, radius float32) {
 					if float32(i) >= on {
 						p.Border(b, edge, 1, radius)
@@ -102,13 +108,14 @@ func (k *settingsKit) shelf(key, label, tip string, used int64, limitMB int, rec
 				})
 				p.Fill(ui.Rect{X: r.X, Y: base, W: r.W, H: 7}, board, 0)
 			})
+			redrawn(art, func() { filled.Get() })
 			ui.Row().Style(style.MinHeight(48)).Style(style.Margin(6, 0, 0, 0)).Style(style.Padding(0, 12, 0, 16)).Style(style.Gap(8)).Style(style.Align(style.Center)).Children(func() {
 				ui.Text(label).Style(style.FontSize(14)).Style(style.FontWeight(600)).Style(style.Shrink(0)).Tooltip(tip)
 				ui.Text(words).Style(style.FontSize(13)).Style(style.FontFeatures("tnum")).Style(style.TextColor(ink.muted)).Style(style.SingleLine(true)).Style(style.Shrink(1)).Style(style.MinWidth(0))
 				ui.Spacer()
 				ui.Text("上限").Style(style.FontSize(13)).Style(style.TextColor(ink.muted)).Style(style.Shrink(0)).Style(style.Margin(0, -4, 0, 0))
-				k.choose(key, label+"上限", limits[chosen], limits, pick)
-				k.confirm(key+"-clear", "清除", used <= 0, clear)
+				k.choose(key, label+"上限", func() string { return limits[chosen()] }, limits, pick)
+				k.confirm(key+"-clear", "清除", func() bool { return usedNow() <= 0 }, clear)
 			})
 		})
 	})
@@ -141,42 +148,44 @@ func (a *app) pathChips(k *settingsKit) {
 // downloads go and as what, and the folders of local music.
 func (a *app) settingsStoragePage(k *settingsKit) {
 	s := &a.settings
-	type caches struct {
-		used, other       int64
-		limit, otherLimit int
-		dir               string
-		dark              bool
-	}
-	settingsBy(k, func() caches {
-		return caches{a.cacheUsed, a.otherUsed, s.CacheMB, s.OtherCacheMB, s.CacheFolder, a.pal.dark}
-	}, func(k *settingsKit) {
-		k.lead("", func() {
-			labels, chosen := make([]string, len(cacheLimits)), 2
+	k.lead("", func() {
+		labels := make([]string, len(cacheLimits))
+		for i, l := range cacheLimits {
+			labels[i] = l.label
+		}
+		chosen := func() int {
 			for i, l := range cacheLimits {
-				labels[i] = l.label
 				if l.mb == s.CacheMB {
-					chosen = i
+					return i
 				}
 			}
-			k.shelf("cache", "歌曲缓存", "听过的歌保存在本机，再听不用等也不耗流量；满了先删最久没听的，下载的歌不算在里面", a.cacheUsed, s.CacheMB, true, labels, chosen, func(i int) {
-				s.CacheMB = cacheLimits[i].mb
-				a.changed()
-				a.applyCacheLimit()
-			}, a.clearCache)
-			if a.art.disk != nil {
-				labels, chosen := make([]string, len(otherCacheLimits)), 2
+			return 2
+		}
+		k.shelf("cache", "歌曲缓存", "听过的歌保存在本机，再听不用等也不耗流量；满了先删最久没听的，下载的歌不算在里面", func() int64 { return a.cacheUsed }, func() int { return s.CacheMB }, true, labels, chosen, func(i int) {
+			s.CacheMB = cacheLimits[i].mb
+			a.changed()
+			a.applyCacheLimit()
+		}, a.clearCache)
+		if a.art.disk != nil {
+			labels := make([]string, len(otherCacheLimits))
+			for i, l := range otherCacheLimits {
+				labels[i] = l.label
+			}
+			chosen := func() int {
 				for i, l := range otherCacheLimits {
-					labels[i] = l.label
 					if l.mb == s.OtherCacheMB {
-						chosen = i
+						return i
 					}
 				}
-				k.shelf("other-cache", "图片缓存", "专辑封面、头像等图片保存在本机，翻页和下次启动时不用重新下载", a.otherUsed, s.OtherCacheMB, false, labels, chosen, func(i int) {
-					s.OtherCacheMB = otherCacheLimits[i].mb
-					a.changed()
-					a.applyOtherCacheLimit()
-				}, a.clearOtherCache)
+				return 2
 			}
+			k.shelf("other-cache", "图片缓存", "专辑封面、头像等图片保存在本机，翻页和下次启动时不用重新下载", func() int64 { return a.otherUsed }, func() int { return s.OtherCacheMB }, false, labels, chosen, func(i int) {
+				s.OtherCacheMB = otherCacheLimits[i].mb
+				a.changed()
+				a.applyOtherCacheLimit()
+			}, a.clearOtherCache)
+		}
+		settingsBy(k, func() string { return s.CacheFolder }, func(k *settingsKit) {
 			where := songCacheDir(s.CacheFolder)
 			k.row("缓存位置", "缓存文件夹："+where+"；换位置时原来的缓存会被清除", func() {
 				actions := []string{"在资源管理器中打开", "更改位置…"}

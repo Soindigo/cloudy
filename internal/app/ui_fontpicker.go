@@ -105,9 +105,7 @@ func (a *app) fontPickerDialog() {
 				}
 				return shown, more
 			}
-			list := ui.NewScrollState()
-			ui.Watch(query.Get, func(_, _ string) { list.ScrollTo(0, 0) })
-			ui.ScrollView().TrackScroll(list).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Padding(0, 20, 4, 20)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Padding(0, 20, 4, 20)).Children(func() {
 				when(func() bool { shown, _ := matching(); return len(shown) == 0 }, func() {
 					ui.Text("没有找到匹配的字体").Style(s.FontSize(13), s.TextColor(ink.faint), s.Margin(24, 0, 0, 10))
 				})
@@ -115,7 +113,7 @@ func (a *app) fontPickerDialog() {
 					id := systemFontPrefix + name
 					chosen := now(func() bool { return *a.fontSetting(p.lyric, p.lang) == id })
 					ui.ButtonBase().Label(name).FocusRing(false).Style(s.Height(52), s.Shrink(0), s.PaddingX(12), s.Gap(10), s.Radius(14), s.Align(s.Center), s.Justify(s.Start),
-						s.Hover(s.Background(ink.hover)), s.When(chosen, s.Background(pal.accent.Alpha(0.12)))).Children(func() {
+						s.When(now(func() bool { return !chosen() }), s.Hover(s.Background(ink.hover))), s.When(chosen, s.Background(pal.accent.Alpha(0.12)))).Children(func() {
 						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 							ui.Text(name).Style(s.FontSize(12), s.TextColor(ink.muted), s.SingleLine(true))
 							ui.Text(lang.sample).Style(s.Font(name), s.FontSize(16), s.SingleLine(true))

@@ -64,7 +64,9 @@ func (a *app) supportWallCard(k *settingsKit, wall *supportData) {
 	seated := wall.seated()
 	_, next := supportSeats(seated)
 	open := supportHall(next)
-	// An arrival plays frame by frame.
+	// An arrival, started here where a hall has opened since, plays frame by
+	// frame.
+	a.supportArriving(c, open)
 	tick := ticking(just(16*time.Millisecond), func() bool { return st.arrival.hall != 0 })
 	held := now(func() bool { tick(); held, _, _ := a.supportArriving(c, open); return held })
 	enter := now(func() float32 { tick(); _, enter, _ := a.supportArriving(c, open); return enter })

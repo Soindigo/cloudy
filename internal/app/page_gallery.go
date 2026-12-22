@@ -225,7 +225,6 @@ func keepPageImage(from string) (string, error) {
 func (a *app) pageImageRows(k *settingsKit) {
 	set, g := &a.settings, &a.pageGallery
 	on := func() bool { return set.PageImage != "" }
-	var opener ui.Element // what the gallery grows out of
 	o := &rowOpens{key: "page-gallery", name: "自定义背景", open: func() bool { return g.open }}
 	c := ui.Current()
 	o.toggle = func() {
@@ -237,13 +236,12 @@ func (a *app) pageImageRows(k *settingsKit) {
 			// The press that closed it, outside it, on this row: the
 			// click it ends in does not open it again.
 		default:
-			a.growFrom("page-gallery", opener, 14)
+			a.growFrom("page-gallery", o.row, 14)
 			g.open = true
 		}
 	}
 	k.rowOf(settingRow{label: "自定义背景", desc: "用自己的图片作为主界面的背景，铺在侧栏和页面后面；播放页仍用封面", opens: o}, func() {
-		opener = ui.Row().Key("page-gallery-value").Style(style.Gap(4), style.Align(style.Center))
-		opener.Children(func() {
+		ui.Row().Key("page-gallery-value").Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 			ui.Text(now(func() string {
 				switch {
 				case set.PageImage == "":

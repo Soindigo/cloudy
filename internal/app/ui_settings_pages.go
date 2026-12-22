@@ -19,10 +19,8 @@ import (
 // picture thumb builds over its label, with nothing about it but, on
 // the one chosen, a ring: chosen is the one chosen now, or none of them
 // for -1. It returns the one picked, if one was.
-func (a *app) choiceCards(key, what string, labels []string, chosen, perRow int, thumb func(i int), pick func(int)) {
+func (a *app) choiceCards(key, what string, labels []string, chosen func() int, perRow int, thumb func(i int), pick func(int)) {
 	ink := a.inkOn(false)
-
-	accent := a.pal.accent
 	ui.Column().Style(style.Padding(16, 16, 10, 16)).Style(style.Gap(12)).Children(func() {
 		for from := 0; from < len(labels); from += perRow {
 			ui.Row().Style(style.Gap(14)).Style(style.Align(style.Stretch)).Children(func() {
@@ -33,26 +31,25 @@ func (a *app) choiceCards(key, what string, labels []string, chosen, perRow int,
 						ui.Box().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(4))
 						continue
 					}
-					l, on := labels[i], i == chosen
-					card := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(4)).Style(style.Radius(14)).FocusRing(false).Label(what + "：" + l).Checked(on).Style(style.Background(style.Transparent))
+					l, on := labels[i], func() bool { return chosen() == i }
+					card := ui.ButtonBase().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Padding(4)).Style(style.Radius(14)).FocusRing(false).Label(what + "：" + l).Checked(now(on)).Style(style.Background(style.Transparent))
 					card.Style(style.Hover(style.Scale(1.04)), turnCard, a.pressTo(.97))
+					ring := easedOn(on, ui.Snappy)
+					redrawn(card, func() { ring.Get(); _ = a.pal.accent })
 					card.Draw(func(p *ui.Painter, r ui.Rect) {
-						if on {
+						if ring := ring.Get(); ring > 0.01 {
 							// About the picture, a little way off it, as far all
 							// round: the card's padding of 4 is the gap and the
 							// ring, inside its edge, and its corners are the
 							// picture's, 8, as far out.
-							p.Border(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: thumbHeight + 8}, accent, 2, 8+4)
+							p.Border(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: thumbHeight + 8}, a.pal.accent.Alpha(ring), 2, 8+4)
 						}
 					})
 					card.Children(func() {
 						ui.Column().Style(style.Grow(1)).Style(style.Basis(0)).Style(style.MinWidth(0)).Style(style.Gap(9)).Children(func() {
 							thumb(i)
-							color, weight := ink.muted, 400
-							if on {
-								color, weight = ink.text, 600
-							}
-							ui.Text(l).Style(style.FontSize(12.5)).Style(style.FontWeight(style.Weight(weight))).Style(style.TextColor(color)).Style(style.TextAlign(style.Center)).Style(style.SingleLine(true))
+							ui.Text(l).Style(style.FontSize(12.5), style.FontWeight(400), style.TextColor(ink.muted), style.TextAlign(style.Center), style.SingleLine(true),
+								style.When(now(on), style.TextColor(ink.text), style.FontWeight(600)))
 						})
 					})
 					card.OnClick(func() {
@@ -185,12 +182,16 @@ func (a *app) sceneThumbnail(id string, still bool) {
 func (a *app) backdropCards() {
 	s := &a.settings
 	labels := []string{"静态"}
-	chosen := 0
-	for i, sc := range backdropScenes {
+	for _, sc := range backdropScenes {
 		labels = append(labels, sc.label)
-		if s.Fog && backdropSceneOf(s.FogStyle) == &backdropScenes[i] {
-			chosen = i + 1
+	}
+	chosen := func() int {
+		for i := range backdropScenes {
+			if s.Fog && backdropSceneOf(s.FogStyle) == &backdropScenes[i] {
+				return i + 1
+			}
 		}
+		return 0
 	}
 	a.choiceCards("backdrop-cards", "播放页背景", labels, chosen, 5, func(i int) {
 		if i == 0 {
@@ -217,36 +218,39 @@ func (a *app) settingsNowPlayingPage(k *settingsKit) {
 	slider := func(label string, v *float64, on func() bool) {
 		k.sub(label, "", on, func() { a.settingSlider(label, v, true, k.ink) })
 	}
-	settingsBy(k, func() struct {
-		id  string
-		fog bool
-	} {
-		return struct {
+	k.lead("", func() {
+		if !k.probe && !k.searching {
+			when(a.previewPinned, func() {
+				// Its place, kept, while it stays at the top of the view.
+				ui.Box().Style(style.Height(previewHeight)).Draw(func(p *ui.Painter, r ui.Rect) { a.placePreview(r) })
+			}, func() { a.nowPlayingPreview(false) })
+		}
+		k.block("背景 动态背景 静态 烟雾 光斑 极光 星空 深海 波纹 月夜 丝绸 隐现 像素 封面色", func() {
+			bar := ui.Column()
+			redrawn(bar, func() { _, _ = s.Fog, s.FogStyle })
+			bar.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !k.searching { // found, it stands without the picture
+					scene := backdropSceneOf(s.FogStyle)
+					at := barLast
+					if _, own := sceneTints[scene.id]; s.Fog && (own || scene.latent) {
+						at = barMiddle
+					}
+					a.barFill(p, r, k.ink, at)
+				}
+			}).Children(func() { a.backdropCards() })
+		})
+		settingsBy(k, func() struct {
 			id  string
 			fog bool
-		}{s.FogStyle, s.Fog}
-	}, func(k *settingsKit) {
-		k.lead("", func() {
+		} {
+			return struct {
+				id  string
+				fog bool
+			}{s.FogStyle, s.Fog}
+		}, func(k *settingsKit) {
 			// The scene chosen alone: each keeps its own answer.
 			scene := backdropSceneOf(s.FogStyle)
 			_, own := sceneTints[scene.id]
-			if !k.probe && !k.searching {
-				when(a.previewPinned, func() {
-					// Its place, kept, while it stays at the top of the view.
-					ui.Box().Style(style.Height(previewHeight)).Draw(func(p *ui.Painter, r ui.Rect) { a.placePreview(r) })
-				}, func() { a.nowPlayingPreview(false) })
-			}
-			k.block("背景 动态背景 静态 烟雾 光斑 极光 星空 深海 波纹 月夜 丝绸 隐现 像素 封面色", func() {
-				at := barLast
-				if s.Fog && (own || scene.latent) {
-					at = barMiddle
-				}
-				ui.Column().Draw(func(p *ui.Painter, r ui.Rect) {
-					if !k.searching { // found, it stands without the picture
-						a.barFill(p, r, k.ink, at)
-					}
-				}).Children(func() { a.backdropCards() })
-			})
 			k.sub("颜色跟随封面", "关闭时"+scene.label+"用自己的颜色；打开后用当前歌曲封面的颜色。每种背景各记各的", s.Fog && own, func() {
 				on := s.SceneCover[scene.id]
 				k.toggle("scene-cover-"+scene.id, scene.label+"颜色跟随封面", &on, false, func() {
@@ -306,8 +310,8 @@ var materialNames = []string{"纯色", "封面色", "液态玻璃"}
 // materialRow chooses the window's material, a preset; 自定义 sets each part
 // of it (materialGroup).
 func (a *app) materialRow(k *settingsKit) {
-	row, desc, now := k.row, "纯色、当前歌曲封面的颜色，或通透的液态玻璃；「自定义材质」可以分别设置每一处", a.settings.material()
-	if now < 0 {
+	row, desc := k.row, "纯色、当前歌曲封面的颜色，或通透的液态玻璃；「自定义材质」可以分别设置每一处"
+	if a.settings.material() < 0 {
 		row, desc = k.stateRow, "自定义"
 	}
 	row("材质", desc, func() {
@@ -370,12 +374,13 @@ func (a *app) materialParts(k *settingsKit) {
 			}).Label("切换全局液态玻璃")
 		})
 		part := func(key, label string, stored *bool, after func()) {
-			if s.GlobalGlass {
-				on := true
-				k.toggle(key, label, &on, true, nil)
-				return
-			}
-			k.toggle(key, label, stored, false, after)
+			// Under the global glass each shows on, and not to be turned.
+			k.toggle(key, label, func() bool { return s.GlobalGlass || *stored }, func() bool { return s.GlobalGlass }, func() {
+				*stored = !*stored
+				if after != nil {
+					after()
+				}
+			})
 		}
 		// The cover's colors take the place of the accent chosen: said, in a
 		// toast, as either is turned on.
@@ -394,8 +399,7 @@ func (a *app) materialParts(k *settingsKit) {
 			part("main-glass", "主界面封面色背景", &s.MainGlass, coverOn(&s.MainGlass))
 		})
 		k.sub("圆角悬浮播放栏", "播放栏浮在页面上，四角圆润；关闭后贴着窗口底边", true, func() {
-			floats := !s.BarDocked
-			k.toggle("bar-floats", "圆角悬浮播放栏", &floats, false, func() { s.BarDocked = !floats })
+			k.toggle("bar-floats", "圆角悬浮播放栏", func() bool { return !s.BarDocked }, false, func() { s.BarDocked = !s.BarDocked })
 		})
 		// Each place is plain (默认), in liquid glass, which bends at its
 		// rim and thickens over what is busy, or in frosted. 玻璃播放栏 and
@@ -410,15 +414,17 @@ func (a *app) materialParts(k *settingsKit) {
 			s.MenuPlain, s.DialogPlain, s.AnalysisPlain = false, false, false
 			a.toast = "已关闭全局液态玻璃"
 		}
-		glassKind := func(key, label string, scene glassScene, glazed bool, pick func(i int)) {
-			i := 0
-			if glazed {
-				i = 1
-				if s.frosted(scene) {
-					i = 2
+		glassKind := func(key, label string, scene glassScene, glazed func() bool, pick func(i int)) {
+			at := func() int {
+				switch {
+				case !glazed():
+					return 0
+				case s.frosted(scene):
+					return 2
 				}
+				return 1
 			}
-			k.pickIndex(key, label, func() int { return i }, func(i int) {
+			k.pickIndex(key, label, at, func(i int) {
 				if i == 0 {
 					leaveGlobal()
 				}
@@ -446,11 +452,11 @@ func (a *app) materialParts(k *settingsKit) {
 				liquid(i == 1)
 			}
 		}
-		placeGlazed := func(scene glassScene) bool {
-			return s.GlobalGlass || s.GlassPanels && !*s.plainOf(scene)
+		placeGlazed := func(scene glassScene) func() bool {
+			return func() bool { return s.GlobalGlass || s.GlassPanels && !*s.plainOf(scene) }
 		}
 		k.sub("播放栏玻璃", "液态玻璃边缘折射、随背景调整浓淡；毛玻璃更朦胧", true, func() {
-			glassKind("bar-glass-kind", "播放栏玻璃", sceneBar, s.GlobalGlass || s.LiquidGlass, func(i int) {
+			glassKind("bar-glass-kind", "播放栏玻璃", sceneBar, func() bool { return s.GlobalGlass || s.LiquidGlass }, func(i int) {
 				s.LiquidGlass = i > 0
 				if i > 0 {
 					s.BarFrost = i == 2
@@ -468,30 +474,32 @@ func (a *app) materialParts(k *settingsKit) {
 		})
 		// Where Windows's transparency effects are off, the glass chosen
 		// above is solid: said, with the way to keep it (#69).
-		if a.sysOpaque || s.IgnoreSystemTransparency || k.searching {
-			k.sub("无视系统透明效果设置", onSystem("", "关闭了透明效果时，玻璃会改用不透明底色；打开后仍按上面的设置显示玻璃"), true, func() {
+		k.sub("无视系统透明效果设置", onSystem("", "关闭了透明效果时，玻璃会改用不透明底色；打开后仍按上面的设置显示玻璃"),
+			func() bool { return a.sysOpaque || s.IgnoreSystemTransparency || k.searching }, func() {
 				k.toggle("ignore-system-transparency", "无视系统透明效果设置", &s.IgnoreSystemTransparency, false, nil)
 			})
-		}
-		refractive := s.playerGlass() && !s.BarFrost
-		for _, scene := range []glassScene{sceneMenu, sceneDialog, sceneAnalysis} {
-			refractive = refractive || s.glassIn(scene) && !s.frosted(scene)
+		refractive := func() bool {
+			is := s.playerGlass() && !s.BarFrost
+			for _, scene := range []glassScene{sceneMenu, sceneDialog, sceneAnalysis} {
+				is = is || s.glassIn(scene) && !s.frosted(scene)
+			}
+			return is
 		}
 		k.block("玻璃预览 玻璃透明度 折射强度", func() {
-			if refractive {
-				a.glassPreview()
-			}
+			when(refractive, a.glassPreview)
 		})
 		k.sub("玻璃透明度", "浅色和深色模式各自记住", refractive, func() {
-			clear := &s.GlassClear
-			if a.pal.dark {
-				if s.GlassClearDark == nil {
-					v := s.GlassClear
-					s.GlassClearDark = &v
+			by(func() bool { return a.pal.dark }, func(dark bool) {
+				clear := &s.GlassClear
+				if dark {
+					if s.GlassClearDark == nil {
+						v := s.GlassClear
+						s.GlassClearDark = &v
+					}
+					clear = s.GlassClearDark
 				}
-				clear = s.GlassClearDark
-			}
-			a.settingSlider("玻璃透明度", clear, true, k.ink)
+				a.settingSlider("玻璃透明度", clear, true, k.ink)
+			})
 		})
 		k.sub("折射强度", "", refractive, func() {
 			a.settingSlider("折射强度", &s.GlassBend, true, k.ink)
@@ -500,7 +508,8 @@ func (a *app) materialParts(k *settingsKit) {
 	if k.probe || k.searching {
 		parts(k)
 	} else {
-		when(open, func() { parts(k) })
+		at := *k // the drawer is built as it opens, after the card
+		drawer(open, func() { k := at; parts(&k) })
 	}
 
 }
@@ -574,7 +583,7 @@ func (k *settingsKit) rowOpening(o *rowOpens) ui.Element {
 	row := ui.Row()
 	if o != nil {
 		row.Role(ui.RoleDisclosure).Label(o.name).Expanded(now(o.open)).FocusRing(false).OnClick(o.toggle)
-		o.hovered = hovering(row).Get
+		o.row, o.hovered = row, hovering(row).Get
 		down := pressing(row)
 		o.lit = inkTo(func() style.Color {
 			if down.Get() {
@@ -640,7 +649,11 @@ func (a *app) nowPlayingPreview(pinned bool) {
 	s := &a.settings
 	pv := &a.settingsView.preview
 	by(func() previewBackdrop {
-		return previewBackdrop{style: s.FogStyle, tint: s.tintOf(s.FogStyle, a.thumbTint()), fog: s.Fog, moving: !ui.Untrack(ui.Current().Preferences).ReduceMotion, tune: s.latentTune()}
+		tint := a.thumbTint()
+		if s.Fog {
+			tint = s.tintOf(backdropSceneOf(s.FogStyle).id, tint)
+		}
+		return previewBackdrop{style: s.FogStyle, tint: tint, fog: s.Fog, tune: s.latentTune()}
 	}, func(previewBackdrop) {
 		still := ui.Untrack(ui.Current().Preferences).ReduceMotion
 		cover := a.thumbTint()
@@ -714,19 +727,26 @@ func (a *app) nowPlayingPreview(pinned bool) {
 				p.RepaintAfter(backdropFrame)
 			}
 		})
-		glow := float32(0)
-		if s.NpLight {
-			glow = float32(0.35 + 0.65*s.GlowLevel)
+		// The bar under it, as the glow and the smoke are set.
+		bar := func() {
+			el := ui.Box().Style(style.Height(12))
+			redrawn(el, func() { _, _, _ = s.NpLight, s.GlowLevel, s.Smoke })
+			el.Draw(func(p *ui.Painter, r ui.Rect) {
+				glow := float32(0)
+				if s.NpLight {
+					glow = float32(0.35 + 0.65*s.GlowLevel)
+				}
+				drawPreviewBar(p, r, glow, s.Smoke)
+			})
 		}
-		smoke := s.Smoke
-		bar := func(p *ui.Painter, r ui.Rect) { drawPreviewBar(p, r, glow, smoke) }
-		name, artist, _ := a.sampleSong()
+		name := now(func() string { n, _, _ := a.sampleSong(); return n })
+		artist := now(func() string { _, by, _ := a.sampleSong(); return by })
 		box.Children(func() {
 			if pinned {
 				ui.Row().Style(style.Position(style.Absolute)).Style(style.Top(0)).Style(style.Left(0)).Style(style.Right(0)).Style(style.Bottom(0)).Style(style.Padding(0, 36)).Style(style.Gap(32)).Style(style.Align(style.Center)).Children(func() {
 					ui.Column().Style(style.Width(132)).Style(style.Shrink(0)).Style(style.Gap(10)).Children(func() {
 						a.sampleCover(104, 14).Style(style.Shadow(style.BoxShadow{Y: 10, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.35)}))
-						ui.Box().Style(style.Height(12)).Draw(bar)
+						bar()
 					})
 					a.previewLines(18).Style(style.Grow(1)).Style(style.Shrink(1))
 				})
@@ -738,7 +758,7 @@ func (a *app) nowPlayingPreview(pinned bool) {
 				ui.Text(artist).Style(style.FontSize(12.5)).Style(style.TextColor(white.Alpha(0.8))).Style(style.SingleLine(true))
 			})
 			ui.Column().Style(style.Position(style.Absolute)).Style(style.Left(258)).Style(style.Right(20)).Style(style.Top(20)).Style(style.Height(200)).Style(style.Justify(style.Center)).Children(func() { a.previewLines(25) })
-			ui.Box().Style(style.Position(style.Absolute)).Style(style.Left(52)).Style(style.Right(52)).Style(style.Bottom(50)).Style(style.Height(12)).Draw(bar)
+			ui.Column().Style(style.Position(style.Absolute), style.Left(52), style.Right(52), style.Bottom(50)).Children(bar)
 			// Hidden while the pointer is away, as Now Playing's are, all but
 			// the play key.
 			ui.Row().Style(style.Position(style.Absolute)).Style(style.Left(52)).Style(style.Right(52)).Style(style.Bottom(10)).Style(style.Height(32)).Style(style.Align(style.Center)).Children(func() {
@@ -809,10 +829,14 @@ func (a *app) latentSettings(k *settingsKit, on bool) {
 		sv.latentOpen = !open()
 		a.redraw()
 	})
-	if k.probe || k.searching {
+	parts := func(k *settingsKit) {
 		settingsBy(k, func() int { return t.Layers }, func(k *settingsKit) { a.latentRows(k, t, on) })
+	}
+	if k.probe || k.searching {
+		parts(k)
 	} else {
-		when(open, func() { settingsBy(k, func() int { return t.Layers }, func(k *settingsKit) { a.latentRows(k, t, on) }) })
+		at := *k // the drawer is built as it opens, after the card
+		drawer(open, func() { k := at; parts(&k) })
 	}
 }
 
@@ -878,6 +902,8 @@ func (a *app) placePreview(r ui.Rect) {
 // that pass under it: what they change shows as they change it.
 func (a *app) previewPinned() bool {
 	v := &a.settingsView
+	// Read first, for what follows it to hear of every scroll.
+	y := v.scroll[settingsNowPlaying].Y()
 	return v.tab == settingsNowPlaying && !v.searching() && v.preview.placed &&
-		v.scroll[settingsNowPlaying].Y() > v.preview.top+previewHeight-pinnedHeight
+		y > v.preview.top+previewHeight-pinnedHeight
 }
