@@ -99,11 +99,9 @@ func TestCoverShadowHandover(t *testing.T) {
 					}
 					end := tt.Image()
 					settled := shadowDarkness(end)
-					frames := make(map[float32][]byte)
 					for _, progress := range []float32{.90, .95, .98, .99, .995, .996, .997, .998, .999, .99925, .9995, .99975, 1} {
 						rig.set(a, progress)
 						img := tt.Image()
-						frames[progress] = append([]byte(nil), img.Pix...)
 						dark := shadowDarkness(img)
 						t.Logf("k=%.6f darkness=%.6f settled=%.6f", progress, dark, settled)
 						if progress >= .999 {
@@ -135,9 +133,18 @@ func TestCoverShadowHandover(t *testing.T) {
 							}
 						}
 					}
-					for _, progress := range []float32{.99975, .9995, .99925, .999, .998, .997, .996, .995, .99, .98, .95, .90} {
+					// Both ways, once the tilt under the pointer has come to rest.
+					rested := func(progress float32) []byte {
 						rig.set(a, progress)
-						if !bytes.Equal(tt.Image().Pix, frames[progress]) {
+						tt.Advance(2 * time.Second)
+						return bytes.Clone(tt.Image().Pix)
+					}
+					frames := make(map[float32][]byte)
+					for _, progress := range []float32{.90, .95, .98, .99, .995, .996, .997, .998, .999, .99925, .9995, .99975, 1} {
+						frames[progress] = rested(progress)
+					}
+					for _, progress := range []float32{.99975, .9995, .99925, .999, .998, .997, .996, .995, .99, .98, .95, .90} {
+						if !bytes.Equal(rested(progress), frames[progress]) {
 							t.Errorf("reverse shadow differs at the same progress k=%v", progress)
 						}
 					}
@@ -155,6 +162,7 @@ func TestCoverShadowConstantPixels(t *testing.T) {
 		s, r := a.npSpot.stands().scale, a.npSpot.cover.LayoutBounds()
 		rig.bar.Set(ui.Rect{X: r.X + r.W*(1-s)/2, Y: r.Y + r.H*(1-s)/2, W: r.W * s, H: r.H * s})
 		a.barSpot.radius = 14 * s
+		tt.Frame() // the bar's cover is there before it flies
 		end := tt.Image()
 		for _, progress := range []float32{.001, .1, .25, .5, .75, .90, .95, .98, .99, .995, .997, .999, .9995, 1} {
 			rig.set(a, progress)

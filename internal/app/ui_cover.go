@@ -244,7 +244,12 @@ func (a *app) npCoverSlot(slot *coverSlot, tr func() *music.Track, size func() f
 		}
 		hovered.Set(in)
 	})
-	wrap.OnPointerMove(func(x, y float32) { at.Set(ui.Point{X: x, Y: y}) })
+	wrap.OnPointerMove(func(x, y float32) {
+		at.Set(ui.Point{X: x, Y: y})
+		// The window's own handler does not hear the moves this one does.
+		r := wrap.LayoutBounds()
+		a.pointer = ui.Point{X: r.X + x, Y: r.Y + y}
+	})
 	over := func() bool { return hovered.Get() && !a.npFlying() }
 	still := func() bool { return c.Preferences().ReduceMotion }
 	tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}

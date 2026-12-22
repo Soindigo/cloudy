@@ -108,6 +108,7 @@ func TestChisuStage(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	a.settings.StageStyle = "chisu"
+	a.settings.NpCalm = false // its menu is clicked with no pointer in the window
 	for _, at := range []time.Duration{0, 2 * time.Second, 31 * time.Second, 12 * time.Second, 115 * time.Second} {
 		a.pl.Seek(at)
 		a.redraw()

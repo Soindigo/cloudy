@@ -43,10 +43,16 @@ func (a *app) npCalmness(root ui.Element) func() float32 {
 	look := func() {
 		stop()
 		stop = func() {}
-		wait := npCalmAway
+		wait, p := npCalmAway, npCursor()
 		if a.npPointer {
 			wait = npCalmStill
+			if p != st.at {
+				// Moved since it last looked, also over what hears the
+				// pointer's moves in the view's place, as the cover.
+				st.moved = c.Now()
+			}
 		}
+		st.at = p
 		calm := a.settings.NpCalm && !a.npBusy() && a.pl.Current() != nil && a.npPane != paneWall
 		if left := wait - c.Now().Sub(st.moved); calm && left > 0 {
 			calm = false
@@ -85,12 +91,10 @@ func (a *app) npCalmness(root ui.Element) func() float32 {
 		st.wake()
 	})
 	root.OnPointerMove(func(_, _ float32) {
-		// The view moving under a pointer that stays is no move of it.
-		if p := npCursor(); p != st.at {
-			st.at, st.moved = p, c.Now()
-			if st.calm {
-				look()
-			}
+		// The view moving under a pointer that stays is no move of it: it
+		// looks where that is.
+		if st.calm {
+			look()
 		}
 	})
 	return k.Get
