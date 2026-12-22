@@ -67,7 +67,6 @@ func (a sim) apply(x, y float64) (float64, float64) {
 	return a.x + a.s*(c*x-sn*y), a.y + a.s*(sn*x+c*y)
 }
 
-// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's s.Pose(s.Transform{…}) or s.RotateX/s.RotateY/s.TranslateZ/s.Perspective
 func (a sim) transform() ui.Matrix {
 	return ui.Scaling(f32(a.s), f32(a.s)).Then(ui.Rotation(f32(a.r * 180 / math.Pi))).Then(ui.Translation(f32(a.x), f32(a.y)))
 }
@@ -76,7 +75,13 @@ func f32(v float64) float32 { return float32(v) }
 
 // in draws fn moved by f.
 func (g *sceneG) in(f sim, fn func()) {
-	panicStub()
+	if f.s <= 0 {
+		return
+	}
+	saved := g.cur
+	g.cur = g.at().of(f)
+	g.p.Transform(f.transform(), fn)
+	g.cur = saved
 }
 
 // at is the move what is drawn now takes to the stage.
@@ -140,7 +145,7 @@ func (g *sceneG) circle(x, y, r float64, c style.Color) {
 }
 
 func (g *sceneG) ring(x, y, r, width float64, c style.Color) {
-	panicStub()
+	g.p.Border(ui.Rect{X: f32(x - r), Y: f32(y - r), W: f32(2 * r), H: f32(2 * r)}, g.col(c), f32(width), f32(r))
 }
 
 func (g *sceneG) line(x0, y0, x1, y1, width float64, c style.Color) {
@@ -183,7 +188,6 @@ var sceneTiers = [...]float64{sceneRef, sceneRef * 2, sceneRef * 4}
 // gives no glyph image from about 600 pixels up, and the word would vanish.
 const sceneMaxPx = 512
 
-// TODO(mygo 1.0): a *ui.TextLayout is made by ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and painted with p.Text(l, x, y, color); its Width, Height and Lines are fields, Caret and CaretAt return (x, y, h), IndexAt and PositionAt take (x, y), and its offsets count runes, not UTF-16 units
 // A sceneText is some text measured at sceneRef: w wide, its baseline
 // base under its top; lays holds its shaping at each tier, made when
 // first drawn that big.
@@ -240,12 +244,14 @@ func (p *scenePlan) flash(s string) *sceneText {
 }
 
 func (p *scenePlan) shape(s string) *sceneText {
-	panicStub()
-	var r0 *sceneText
-	return r0
+	font := ui.Font{Family: p.family, Size: sceneRef, Weight: sceneWeight}
+	lay := ui.ShapeText(s, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.FontWeight(font.Weight)), 0)
+	w, h := lay.Width, lay.Height
+	m := font.Metrics()
+	return &sceneText{s: s, family: p.family, lays: [len(sceneTiers)]*ui.TextLayout{lay},
+		w: float64(w), base: float64((h-m.Ascent-m.Descent)/2 + m.Ascent)}
 }
 
-// TODO(mygo 1.0): a *ui.TextLayout is made by ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and painted with p.Text(l, x, y, color); its Width, Height and Lines are fields, Caret and CaretAt return (x, y, h), IndexAt and PositionAt take (x, y), and its offsets count runes, not UTF-16 units
 // at is t's shaping for drawing it size big at scale device pixels a DIP,
 // and that shaping's size.
 func (t *sceneText) at(size, scale float64) (*ui.TextLayout, float64) {
@@ -268,7 +274,22 @@ func (g *sceneG) word(t *sceneText, size, x, y, rot, k float64, c style.Color) {
 }
 
 func (g *sceneG) wordXY(t *sceneText, size, x, y, rot, kx, ky float64, c style.Color) {
-	panicStub()
+	s := size / sceneRef
+	tf := ui.Scaling(f32(s*kx), f32(s*ky)).Then(ui.Rotation(f32(rot * 180 / math.Pi))).Then(ui.Translation(f32(x), f32(y)))
+	if g.boxing {
+		// Its letters reach about 0.8 of the size up and down, and may
+		// reach past their advance at the sides.
+		hw, hh := (t.w/2+sceneRef*0.15)*s*math.Abs(kx), sceneRef*0.8*s*math.Abs(ky)
+		c, sn := math.Cos(rot), math.Sin(rot)
+		for _, d := range [4][2]float64{{-hw, -hh}, {hw, -hh}, {-hw, hh}, {hw, hh}} {
+			px, py := g.at().apply(x+c*d[0]-sn*d[1], y+sn*d[0]+c*d[1])
+			g.box = [4]float64{min(g.box[0], px), min(g.box[1], py), max(g.box[2], px), max(g.box[3], py)}
+		}
+	}
+	lay, tier := t.at(size*max(math.Abs(kx), math.Abs(ky))*g.at().s, float64(g.p.Scale()))
+	m := tier / sceneRef
+	tf = ui.Scaling(f32(1/m), f32(1/m)).Then(tf)
+	g.p.Transform(tf, func() { g.p.Text(lay, f32(-t.w/2*m), f32((35-t.base)*m), g.col(c)) })
 }
 
 // A sceneItem is a word, or in a column a character, as a shot lays it
@@ -664,7 +685,276 @@ func scrambled(text string, seed, t float64) string {
 // entries. par is how far the shot has moved, for the near words to move
 // more.
 func (g *sceneG) drawLine(s *sceneShot, L *sceneLayout, k int, col, heroCol, acc style.Color, par [2]float64) {
-	panicStub()
+	t := g.t
+	entry := sceneEntries[k][s.idx%3]
+	g.in(L.frame(), func() {
+		c, sn := math.Cos(-L.rot), math.Sin(-L.rot)
+		px, py := par[0]*c-par[1]*sn, par[0]*sn+par[1]*c
+		lim := min(g.W, g.H) * 0.07
+		last := -1
+		for i := range L.items {
+			it := &L.items[i]
+			w := &s.words[it.wi]
+			u := t - w.start
+			sung := u >= 0
+			if sung {
+				last = i
+			}
+			cc := col
+			if it.hero && sung {
+				cc = heroCol
+			}
+			sd := s.seed*13 + float64(i)
+			lead := -0.2
+			if it.hero {
+				lead = 0.35
+			}
+			sp := g.spread(w, s)
+			x := it.cx*(1+sp) + clamp(px*lead, -lim, lim)
+			y := it.cy*(1+sp) + clamp(py*lead, -lim, lim)
+			hp := 1.0
+			if it.hero {
+				hp = heroPop(u)
+			}
+			put := func(txt *sceneText, k, ox, oy, r float64, c style.Color, a float64) {
+				g.withAlpha(a, func() {
+					x, y, r := x+ox, y+oy, r+it.rot
+					if g.misreg.A > 0 {
+						d := it.size * 0.025
+						g.word(txt, it.size, x+d, y+d*0.6, r, k, g.misreg)
+					}
+					if it.hero && g.letters != nil && txt == it.t {
+						g.letters(it, x, y, r, k, c)
+						return
+					}
+					g.word(txt, it.size, x, y, r, k, c)
+				})
+			}
+			at := sim{x: x, y: y, r: it.rot, s: 1}
+			box := func(fn func()) { g.in(at, fn) }
+			// The main word of a dark set lands in red and cyan, coming
+			// together.
+			rgb := func(k, a float64, flip float64) {
+				if !(it.hero && s.main && sung && u < 0.35 && sceneDark(sceneSetOf(g, s)) && !g.still && g.beat > 0) {
+					return
+				}
+				o := it.size * 0.07 * math.Exp(-u*9) * g.beat
+				for j, cc := range []style.Color{style.Hex("#ff2d55"), style.Hex("#19d3ff")} {
+					d := o * float64(j*2-1)
+					g.withAlpha(0.85*a, func() { g.wordXY(it.t, it.size, x+d, y, it.rot, k*flip, k, cc) })
+				}
+			}
+			if g.still {
+				p := clamp((t-max(w.start-0.12, s.at))/0.25, 0, 1)
+				if p > 0 {
+					put(it.t, 1, 0, 0, 0, cc, p)
+				}
+				continue
+			}
+			if entry != enFlip {
+				rgb(hp, 1, 1)
+			}
+			switch entry {
+			case enType:
+				if sung {
+					put(it.t, hp*mix(1.12, 1, eoc(u/0.05)), 0, 0, 0, cc, 1)
+				}
+			case enScramble:
+				if !sung {
+					if t < s.at-0.05 {
+						continue
+					}
+					gt := g.plan.flash(scrambled(s.words[it.wi].text, sd, t))
+					if L.column {
+						gt = g.plan.flash(scrambled(string([]rune(s.words[it.wi].text)[0]), sd, t))
+					}
+					kx := 1.0
+					if gt.w > 0 && !L.column {
+						kx = min(1, it.w/(gt.w*it.size/sceneRef))
+					}
+					g.withAlpha(0.32, func() { g.wordXY(gt, it.size, x, y, it.rot, kx, 1, col) })
+					continue
+				}
+				put(it.t, hp*mix(1.12, 1, eoc(u/0.12)), 0, 0, 0, cc, 1)
+			case enBoxed:
+				bu := u + 0.12
+				if bu < 0 {
+					continue
+				}
+				bw, bh := it.w+it.size*0.14, it.size*1.08
+				bin, bout := eoc(bu/0.12), clamp((u-0.15)/0.25, 0, 1)
+				if bout < 1 {
+					sc := bin * (1 - bout*0.25)
+					box(func() {
+						g.withAlpha(1-bout, func() {
+							g.grow(-bw*sc/2, -bh*sc/2, bw*sc, bh*sc)
+							g.p.Border(ui.Rect{X: f32(-bw * sc / 2), Y: f32(-bh * sc / 2), W: f32(bw * sc), H: f32(bh * sc)}, g.col(acc), 1.5, 0)
+						})
+					})
+				}
+				if sung {
+					put(it.t, hp*mix(0.6, 1, eoc(u/0.12)), 0, 0, 0, cc, 1)
+				}
+			case enMask:
+				if u < -0.1 {
+					continue
+				}
+				hm := 1.0
+				if it.hero {
+					hm = 1.12
+				}
+				bw, bh := (it.w+it.size*0.08)*hm, it.size*1.02*hm
+				if sung {
+					put(it.t, hp, 0, 0, 0, cc, 1)
+				}
+				for j, m := range [2]struct {
+					d  float64
+					c  style.Color
+					hh float64
+				}{{0, acc, 1}, {0.05, col, 0.3}} {
+					_ = j
+					mm, rr := (u+0.1-m.d)/0.1, (u-m.d)/0.14
+					if mm <= 0 || rr >= 1 {
+						continue
+					}
+					x0 := 0.0
+					if rr > 0 {
+						x0 = eio(rr)
+					}
+					x1 := eoc(mm)
+					if x1 <= x0 {
+						continue
+					}
+					box(func() { g.rect(-bw/2+bw*x0, -bh/2+(1-m.hh)*bh/2, bw*(x1-x0), bh*m.hh, m.c) })
+				}
+			case enSplit:
+				if !sung {
+					continue
+				}
+				e := eoc(u / 0.24)
+				if e >= 1 {
+					put(it.t, hp, 0, 0, 0, cc, 1)
+					continue
+				}
+				if g.panned {
+					// Over a panel the halves would be cut again (panned):
+					// in a shot with panels the word rises in, the same in
+					// and out of them.
+					put(it.t, hp, 0, (1-e)*it.size*0.3, 0, cc, clamp(e*3, 0, 1))
+					continue
+				}
+				off := (1 - e) * it.size * 0.6
+				// Each half is cut to the word's own box; they overlap by a
+				// pixel, or their soft edges would leave a seam.
+				hw, hh := it.w*hp/2+off+4, it.size*hp*0.85
+				for _, side := range [2]float64{-1, 1} {
+					top := -0.5
+					if side < 0 {
+						top = -hh
+					}
+					g.clipIn(at, ui.Rect{X: f32(-hw), Y: f32(top), W: f32(2 * hw), H: f32(hh + 0.5)}, 0, func() {
+						put(it.t, hp, side*off, 0, 0, cc, clamp(e*3, 0, 1))
+					})
+				}
+			case enScatter:
+				p := (t - max(w.start-0.18, s.at-0.02)) / 0.4
+				if p < 0 {
+					continue
+				}
+				e := backOut(p)
+				fx, fy, fr := (rnd(sd, 4)-0.5)*g.W*0.55*g.amp(), (rnd(sd, 5)-0.5)*g.H*0.55*g.amp(), (rnd(sd, 6)-0.5)*3*g.amp()
+				c := col
+				if sung {
+					c = cc
+				}
+				put(it.t, hp, fx*(1-e), fy*(1-e), fr*(1-e), c, clamp(p*3, 0, 1))
+			case enInk:
+				// Faint before it is sung, inked as it is.
+				if !sung {
+					put(it.t, 1, 0, 0, 0, col, 0.22*clamp((t-s.at)/0.08, 0, 1))
+					continue
+				}
+				e := eoc(u / 0.18)
+				if e < 1 {
+					put(it.t, 1, 0, 0, 0, col, 0.22*(1-e))
+				}
+				put(it.t, hp, 0, 0, 0, cc, e)
+			case enEcho:
+				if !sung {
+					continue
+				}
+				e := eoc(u / 0.35)
+				if e < 1 {
+					for j := 5.0; j >= 1; j-- {
+						put(it.t, hp, j*it.size*0.22*(1-e), -j*it.size*0.14*(1-e), 0, cc, (1-e)*(0.5-j*0.08))
+					}
+				}
+				put(it.t, hp, 0, 0, 0, cc, 1)
+			case enArc:
+				p := (t - max(w.start-0.15, s.at-0.02)) / 0.4
+				if p < 0 {
+					continue
+				}
+				e := eoc(p)
+				an, rr := (1-e)*1.5, mix(1.5, 1, e)
+				ca, sa := math.Cos(an), math.Sin(an)
+				c := col
+				if sung {
+					c = cc
+				}
+				put(it.t, hp, (x*ca-y*sa)*rr-x, (x*sa+y*ca)*rr-y, an, c, clamp(p*3, 0, 1))
+			case enFlip:
+				if !sung {
+					continue
+				}
+				e := eoc(u / 0.28)
+				sx := max(0.02, math.Sin(e*math.Pi/2))
+				fa := clamp(e*4, 0, 1)
+				rgb(hp, fa, sx)
+				g.withAlpha(fa, func() { g.wordXY(it.t, it.size, x, y, it.rot, sx*hp, hp, cc) })
+			default: // enSlam
+				if !sung {
+					continue
+				}
+				e := eoc(u / 0.18)
+				sc := 1 + (1-e)*0.6*g.amp()
+				if e < 1 {
+					put(it.t, sc*1.25, 0, 0, 0, cc, (1-e)*0.25)
+				}
+				put(it.t, sc*hp, 0, 0, 0, cc, clamp(e*3, 0, 1))
+			}
+		}
+		// The typewriter's caret.
+		if entry == enType && !g.still && t >= s.at-0.05 && len(L.items) > 0 {
+			before := last < 0
+			it := &L.items[max(last, 0)]
+			typing := !before && t < s.words[len(s.words)-1].end
+			rate := 2.5
+			if before {
+				rate = 3
+			}
+			if typing || int(math.Floor(t*rate))%2 == 0 {
+				sp := 0.0
+				if !before {
+					sp = g.spread(&s.words[it.wi], s)
+				}
+				if L.column {
+					y := it.cy*(1+sp) + it.size*0.58
+					if before {
+						y = it.cy*(1+sp) - it.size*0.62
+					}
+					g.rect(it.cx*(1+sp)-it.size*0.4, y, it.size*0.8, it.size*0.09, acc)
+				} else {
+					left := it.cx - it.w/2 + it.cx*sp
+					x := left + it.w + it.size*0.06
+					if before {
+						x = left - it.size*0.12
+					}
+					g.rect(x, it.cy*(1+sp)-it.size*0.47, max(3, it.size*0.1), it.size*0.95, acc)
+				}
+			}
+		}
+	})
 }
 
 // sceneSetOf is the set shot s is drawn on.
@@ -673,7 +963,43 @@ func sceneSetOf(g *sceneG, s *sceneShot) int { return g.setOf(s.sec) }
 // heroFrame frames shot s's main word as it lands: a box, or corner
 // brackets.
 func (g *sceneG) heroFrame(k int, s *sceneShot, brackets bool, c style.Color, par [2]float64) {
-	panicStub()
+	if s == nil || len(s.words) == 0 {
+		return
+	}
+	hw := &s.words[s.hero]
+	if g.t < hw.start {
+		return
+	}
+	L := g.layout(s, k)
+	bx, by, bw, bh, ok := L.heroBox()
+	if !ok {
+		return
+	}
+	x, y := L.frame().apply(bx+bw/2, by+bh/2)
+	sp := g.spread(hw, s)
+	lim := min(g.W, g.H) * 0.07
+	arrive := g.t - hw.start
+	e := eoc(arrive / 0.3)
+	rx := L.cx + (x-L.cx)*(1+sp) + clamp(par[0]*0.35, -lim, lim)
+	ry := L.cy + (y-L.cy)*(1+sp) + clamp(par[1]*0.35, -lim, lim)
+	w, h := bw*mix(1.3, 1, e), bh*mix(1.3, 1, e)
+	pad := 4 + 7*(1-math.Exp(-arrive/0.03))*math.Exp(-arrive*12)
+	x0, y0, ww, hh := -w/2-pad, -h/2-pad, w+pad*2, h+pad*2
+	g.in(sim{x: rx, y: ry, r: L.rot, s: 1}, func() {
+		g.withAlpha(e, func() {
+			if !brackets {
+				g.p.Border(ui.Rect{X: f32(x0), Y: f32(y0), W: f32(ww), H: f32(hh)}, g.col(c), 1.5, 0)
+				g.rect(x0-3, y0-3, 6, 6, c)
+				g.rect(x0+ww-3, y0+hh-3, 6, 6, c)
+				return
+			}
+			l := min(ww, hh) * 0.28
+			for _, k := range [4][4]float64{{x0, y0, 1, 1}, {x0 + ww, y0, -1, 1}, {x0, y0 + hh, 1, -1}, {x0 + ww, y0 + hh, -1, -1}} {
+				g.line(k[0], k[1]+k[3]*l, k[0], k[1], 3, c)
+				g.line(k[0], k[1], k[0]+k[2]*l, k[1], 3, c)
+			}
+		})
+	})
 }
 
 // shotState is the shot of section si now, and the one before it while
