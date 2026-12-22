@@ -17,7 +17,6 @@ import (
 
 var fetchArtistIntro = sourceArtistIntro
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // introView is the dialog of an introduction.
 type introView struct {
 	open     bool
@@ -27,7 +26,6 @@ type introView struct {
 	loading  bool
 	sections []music.IntroSection
 	err      string
-	scroll   ui.ScrollState
 }
 
 // introLine is the two lines of an introduction in a page's header, which

@@ -51,7 +51,6 @@ func (a *app) playlistDetailsHead(ref music.Ref, pl *music.Playlist) func(ink pa
 				if n := max(pl.TrackCount, len(pl.Tracks)); n > 0 {
 					meta += fmt.Sprintf(" · %d 首", n)
 				}
-				// TODO(mygo 1.0): .TextColor(ink.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(meta).Style(s.FontSize(12), s.TextColor(ink.muted), s.SingleLine(true))
 			})
 		})

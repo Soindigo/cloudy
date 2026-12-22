@@ -49,7 +49,6 @@ func (a *app) supportMoves() bool {
 
 // heartTile is the heart on its round square, in the reds of the app.
 func heartTile(size, radius, icon float32) {
-	// TODO(mygo 1.0): .Shadow(style.Hex("#e5484d").Alpha(0.32)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(radius), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: style.Hex("#e5484d").Alpha(0.32)})).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			p.FillGradient(r, ui.LinearGradient{From: style.Hex("#f07a7e"), To: style.Hex("#a52a40"), Angle: 145}, radius)
@@ -64,16 +63,22 @@ func heartTile(size, radius, icon float32) {
 // on a round of its color while it has none or it is not read yet, ringed
 // in the card's fill. The picture fades in over the letter.
 func (a *app) supportRound(s supporter, size, font float32) ui.Element {
-	panicStub()
-	var r0 ui.Element
-	return r0
+	pic := now(func() *ui.Bitmap { return a.supportAvatar(s) })
+	in := nArtIn(func() bool { return pic() != nil })
+	round := ui.Box().Style(style.Width(size), style.Height(size), style.Radius(999), centered, style.Shrink(0), style.Background(supportTint(s.Name)),
+		style.BorderWidth(2), style.BorderColor(style.RGBA(0, 0, 0, 0.12)))
+	return round.Children(func() {
+		ui.Show(func() bool { return in.Get() < 1 }, func() {
+			ui.Text(supportInitial(s.Name)).Style(style.FontSize(font), style.FontWeight(700), style.TextColor(white), ui.LiveOpacity(func() float32 { return 1 - in.Get() }))
+		})
+		artImage(pic, size/2, in)
+	})
 }
 
 // supportCodeFace is a pay code on white, or where the app has none, a
 // box that says so.
 func supportCodeFace(bmp *ui.Bitmap, label string, size float32) {
 	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(8), style.Background(white), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if bmp != nil {
 			// A wider white edge than the code's own, for phones to find it.
 			ui.Image(bmp).Fit(ui.Contain).Style(style.Width(size*0.88), style.Height(size*0.88))
@@ -96,12 +101,48 @@ func supportCodeFace(bmp *ui.Bitmap, label string, size float32) {
 
 // supportCodeDialog shows the code chosen large, for a phone held to it.
 func (a *app) supportCodeDialog() {
-	panicStub()
+	st := &a.support
+	follow(func() bool { return st.large && !a.settingsView.open }, func(gone, _ bool) {
+		if gone {
+			st.large = false
+			a.redraw()
+		}
+	})
+	a.dialog("support-code-large", 0.35, &st.large, func(panel ui.Element) {
+		ink := a.inkOn(false)
+		label := now(func() string { return supportMethods[st.method].label + "收款码" })
+		panel.Style(style.Width(400), style.TextColor(ink.text)).Label(label)
+		a.dialogPane(panel, 26, false)
+		panel.Children(func() {
+			by(func() int { return st.method }, func(method int) {
+				m := supportMethods[method]
+				dialogHeader(ink, "用"+m.app+"扫一扫", "金额随意，谢谢你", func() { st.large = false })
+				ui.Row().Style(style.Justify(style.Center), style.Padding(4, 28, 0, 28)).Children(func() {
+					ui.Box().Style(style.Padding(10), style.Radius(20), style.Background(m.tint)).Children(func() {
+						supportCodeFace(supportCodes()[method], m.label, 300)
+					})
+				})
+				dialogFooter(func() {
+					other := supportMethods[1-method]
+					settingButton(ink, "换成"+other.label, nil, false, false).OnClick(func() { st.method = 1 - method })
+					primaryButton("好的", nil).OnClick(func() { st.large = false })
+				})
+			})
+		})
+	})
 }
 
 // supportLine is the line at the foot of 更新内容 that opens the page.
 func (a *app) supportLine(ink paneInk, then func()) {
-	panicStub()
+	b := ui.ButtonBase().Style(style.Height(32), style.Gap(6), style.Align(style.Center), style.Grow(1), style.Shrink(1), style.MinWidth(0),
+		style.Cursor(style.CursorPointer), style.TextColor(ink.muted), style.Hover(style.TextColor(pal.accent)), turnColors).
+		FocusRing(false).Label("支持一下 nya")
+	b.Children(func() {
+		ui.Icon(iconHeart).Style(style.Width(13), style.Height(13), style.TextColor(pal.accent))
+		ui.Text("喜欢这次更新？支持一下 nya").Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		ui.Icon(supportIconNext).Style(style.Width(11), style.Height(11))
+	})
+	b.OnClick(then)
 }
 
 // supportWords are what a search of the settings finds the strip by.
