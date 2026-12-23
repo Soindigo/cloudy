@@ -106,19 +106,34 @@ func (a *app) loadDrawerComments() {
 // it has none.
 func (a *app) pageThread() string {
 	ref := a.route.ref
-	if ref.Source != music.NetEase {
-		return ""
-	}
 	if sourceExtensions(ref).Threads == nil {
 		return ""
 	}
+	// NetEase's go by its IDs, known before the page comes; another
+	// source's page names its own.
+	netease := ref.Source == music.NetEase
 	switch a.route.page {
 	case pageAlbum:
-		return "R_AL_3_" + ref.ID
+		if netease {
+			return "R_AL_3_" + ref.ID
+		}
+		if d := a.albums[ref]; d != nil && d.album != nil {
+			return d.album.Album.Thread
+		}
 	case pagePlaylist:
-		return "A_PL_0_" + ref.ID
+		if netease {
+			return "A_PL_0_" + ref.ID
+		}
+		if pl := a.playlists[ref]; pl != nil {
+			return pl.Thread
+		}
 	case pagePodcast:
-		return "A_DR_14_" + ref.ID
+		if netease {
+			return "A_DR_14_" + ref.ID
+		}
+		if d := a.podcasts[ref]; d != nil && d.show != nil {
+			return d.show.Thread
+		}
 	}
 	return ""
 }
@@ -439,15 +454,23 @@ func grouped(n int) string {
 	return s
 }
 
-// commentPill brings out the comments of the page, n of them.
+// commentPill brings out the comments of the page, n of them, where it has
+// any to bring.
 func (a *app) commentPill(c *ui.Context, n int, fit headFit) {
+	if a.pageThread() == "" {
+		return
+	}
 	if a.socialPill(c, "comments", iconComment, "评论", false, a.pageCommentCount(n), "条评论", a.pal.text, a.ownCommentsOut(), fit).Clicked() {
 		a.togglePageComments()
 	}
 }
 
-// sharePill offers the link of a page, of kind, named name, shared n times.
+// sharePill offers the link of a page, of kind, named name, shared n times,
+// where it has one.
 func (a *app) sharePill(c *ui.Context, kind, name, url string, n int, fit headFit) {
+	if url == "" {
+		return
+	}
 	b := a.socialPill(c, "share", iconShare, "分享", true, n, "次分享", a.pal.text, false, fit)
 	if b.Clicked() {
 		a.menuBelow(b, false, [][]menuAction{a.linkActions(kind, name, url)}, nil)

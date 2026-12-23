@@ -9,10 +9,10 @@ import (
 	"github.com/nya-owo/cloudy/internal/music"
 )
 
-// dislikeKind is what not liking tr tells NetEase, if anything: the
+// dislikeKind is what not liking tr tells its source, if anything: the
 // personal FM playing it, or the day's recommendation it is one of.
 func (a *app) dislikeKind(tr *music.Track) (label string, do func()) {
-	if a.profile == nil || tr == nil || tr.IsEpisode() || tr.Source != music.NetEase {
+	if a.profile == nil || tr == nil || tr.IsEpisode() || tr.Source != accountSource() {
 		return "", nil
 	}
 	if cur := a.pl.Current(); cur != nil && cur.Ref() == tr.Ref() && strings.HasPrefix(a.pl.Radio(), "fm:") {
@@ -29,7 +29,7 @@ func (a *app) dislikeKind(tr *music.Track) (label string, do func()) {
 // playing (#403): where 不感兴趣 stood for the FM and the day's songs, which
 // the song's menu keeps.
 func (a *app) npAddButton(c *ui.Context, tr *music.Track, size float32, color ui.Color) {
-	if tr == nil || tr.IsEpisode() || tr.Source != music.NetEase {
+	if tr == nil || !listable(tr) {
 		return
 	}
 	// In a slot as wide as the heart's and the comments', which it stands

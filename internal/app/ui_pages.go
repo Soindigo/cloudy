@@ -423,7 +423,7 @@ func (a *app) playlistHeader(c *ui.Context, ref music.Ref, pl *music.Playlist) {
 						}
 					}
 					a.commentPill(c, pl.Comments, fit)
-					if !pl.Private && pl.URL != "" {
+					if !pl.Private {
 						// Nobody else can open a private one's link.
 						a.sharePill(c, "歌单", pl.Name, pl.URL, pl.Shares, fit)
 					}

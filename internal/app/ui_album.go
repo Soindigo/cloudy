@@ -101,11 +101,10 @@ func (a *app) albumHeader(c *ui.Context, d *albumData) {
 				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
 					a.playList(d.album.Tracks, false)
 				}
-				if ref.Source != music.NetEase {
-					return
-				}
-				if a.savePill(c, a.albumSaved(ref), d.counts.Saved, fit).Clicked() {
-					a.toggleAlbum(*al)
+				if ref.Source == accountSource() && accountCan("saveAlbum") {
+					if a.savePill(c, a.albumSaved(ref), d.counts.Saved, fit).Clicked() {
+						a.toggleAlbum(*al)
+					}
 				}
 				a.commentPill(c, d.counts.Comments, fit)
 				a.sharePill(c, "专辑", al.Name, al.URL, d.counts.Shares, fit)

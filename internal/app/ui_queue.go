@@ -154,7 +154,7 @@ func (a *app) queueRows(c *ui.Context, list *ui.ListState, at *int, look queueLo
 			})
 		})
 		if row.Clicked() && !playing {
-			if !tr.Unavailable || tr.Source != music.NetEase {
+			if !tr.Unavailable || tr.Source != accountSource() {
 				pl.Jump(i)
 			} else {
 				// It may play now, a membership renewed: the player takes

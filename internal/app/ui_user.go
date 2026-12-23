@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
@@ -120,6 +121,10 @@ func (a *app) loadUser(ref music.Ref) {
 		u, err := userDetail(ref)
 		a.post(func() {
 			d.loading--
+			if errors.Is(err, music.ErrUnsupported) && a.ownPage(ref) {
+				// A source without Social still says who signed in.
+				u, err = &music.User{ID: a.profile.ID, Name: a.profile.Name, ImageURL: a.profile.ImageURL}, nil
+			}
 			if err != nil {
 				d.err = "用户加载失败"
 				return
@@ -215,7 +220,9 @@ func (a *app) userPage(c *ui.Context) {
 			info.Children(func() {
 				ui.Text(c, "用户").FontSize(12).FontWeight(600).TextColor(p.accent)
 				ui.Text(c, u.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				ui.Text(c, fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followers))).FontSize(13).TextColor(p.muted)
+				if sourceExtensions(r.ref).Social != nil {
+					ui.Text(c, fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followers))).FontSize(13).TextColor(p.muted)
+				}
 				if a.profile != nil && !own && r.ref.Source == accountSource() && accountExtensions().Messages != nil {
 					if b := pillButton(c.Key("private-message"), iconComment, "发私信", p.hover, p.text); b.Clicked() {
 						a.growFrom("private-messages", b, 14)

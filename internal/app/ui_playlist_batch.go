@@ -358,23 +358,34 @@ func (a *app) clickBatch(tracks []music.Track, at int, mods ui.Modifiers) {
 	a.redraw()
 }
 
-// Count without copying the selected songs each frame. NetEase actions
-// must never silently discard the part of a selection from another source.
-func (a *app) batchStats(tracks []music.Track) (count int, foreign bool) {
+// Count without copying the selected songs each frame. What a source does
+// with songs must never silently leave out a part of the selection: foreign
+// says some are not the account's source's, which has the hearts and the
+// playlists, and undownloadable that some can't be downloaded.
+func (a *app) batchStats(tracks []music.Track) (count int, foreign, undownloadable bool) {
+	may := map[string]bool{music.Local: true}
 	for i := range tracks {
 		tr := &tracks[i]
 		if a.batch.selected[tr.Key()] {
 			count++
-			if tr.Source != music.NetEase && tr.Source != music.Local {
+			if tr.Source != accountSource() && tr.Source != music.Local {
 				foreign = true
+			}
+			ok, asked := may[tr.Source]
+			if !asked {
+				ok = sourceExtensions(tr.Ref()).Download != nil
+				may[tr.Source] = ok
+			}
+			if !ok && !a.downloadedSong(tr) {
+				undownloadable = true
 			}
 		}
 	}
-	return count, foreign
+	return count, foreign, undownloadable
 }
 
 func (a *app) batchCount(pl *music.Playlist) int {
-	n, _ := a.batchStats(pl.Tracks)
+	n, _, _ := a.batchStats(pl.Tracks)
 	return n
 }
 
@@ -383,7 +394,7 @@ func (a *app) batchAll(pl *music.Playlist) bool {
 }
 
 func (a *app) downloadBatchCount() int {
-	n, _ := a.batchStats(a.downloadTracks())
+	n, _, _ := a.batchStats(a.downloadTracks())
 	return n
 }
 
@@ -461,10 +472,11 @@ func (a *app) batchBar(c *ui.Context, foreground float32) {
 // Cancel. Those of the liked songs are unliked, the others liked.
 func (a *app) songsBar(c *ui.Context, tracks []music.Track, liked bool, foreground float32) {
 	pal := a.pal
-	chosenN, foreign := a.batchStats(tracks)
+	chosenN, foreign, undownloadable := a.batchStats(tracks)
 	all := len(tracks) > 0 && chosenN == len(tracks)
 	pid := a.openPlaylist()
-	canRemove := !foreign && a.batchActive(pid) && a.profile != nil && a.editable(pid) != nil
+	canRemove := !foreign && a.batchActive(pid) && a.profile != nil && a.editable(pid) != nil && accountCan("removeFromPlaylist")
+	canList := !foreign && accountCan("addToPlaylist")
 	w, _ := c.Size()
 	page := w - a.sideWidth(w)
 	compact, narrow := canRemove && page < 960, canRemove && page < 740
@@ -498,8 +510,11 @@ func (a *app) songsBar(c *ui.Context, tracks []music.Track, liked bool, foregrou
 		ui.Spacer(c)
 		var download, like, toList ui.Element
 		var buttons []ui.Element
-		if !foreign {
+		if !undownloadable {
 			download = pill("batch-download", iconDownload, "下载", pal.accent, pal.onAccent, narrow)
+			buttons = append(buttons, download)
+		}
+		if !foreign {
 			// 喜欢, as the heart says everywhere else: 收藏 is for playlists
 			// and albums.
 			likeLabel, likeIcon := "喜欢", iconHeart
@@ -507,12 +522,12 @@ func (a *app) songsBar(c *ui.Context, tracks []music.Track, liked bool, foregrou
 				likeLabel, likeIcon = "取消喜欢", iconHeartFill
 			}
 			like = pill("batch-like", likeIcon, likeLabel, pal.hover.Over(pal.bg), pal.text, narrow)
-			buttons = append(buttons, download, like)
+			buttons = append(buttons, like)
 		}
 		next := pill("batch-next", iconNext, "下一首播放", pal.hover.Over(pal.bg), pal.text, compact)
 		queue := pill("batch-queue", iconQueue, "加入队列", pal.hover.Over(pal.bg), pal.text, compact)
 		buttons = append(buttons, next, queue)
-		if !foreign {
+		if canList {
 			toList = pill("batch-playlist", iconPlus, "加入歌单", pal.hover.Over(pal.bg), pal.text, compact)
 			buttons = append(buttons, toList)
 		}
@@ -538,7 +553,7 @@ func (a *app) songsBar(c *ui.Context, tracks []music.Track, liked bool, foregrou
 			return chosen
 		}
 		switch {
-		case !foreign && download.Clicked():
+		case !undownloadable && download.Clicked():
 			// The choice stays until the dialog says which of the songs
 			// are downloaded already and the listener confirms (#86).
 			a.confirmBatchDownload(a.chosenOf(tracks))
@@ -552,7 +567,7 @@ func (a *app) songsBar(c *ui.Context, tracks []music.Track, liked bool, foregrou
 			a.playNext(take())
 		case queue.Clicked():
 			a.addAllToQueue(take())
-		case !foreign && toList.Clicked():
+		case canList && toList.Clicked():
 			// The choice stays until a playlist is picked: the menu may
 			// be closed without one.
 			a.addAllMenu(toList, false, a.chosenOf(tracks))
