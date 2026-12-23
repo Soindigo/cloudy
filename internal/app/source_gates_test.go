@@ -222,3 +222,25 @@ func TestPlaylistsOfAnotherMainSourceWithPartLibrary(t *testing.T) {
 		t.Fatalf("made %+v, saved %+v, %v", made, saved, err)
 	}
 }
+
+// The switch of 计入听歌记录 turns on the main source's, and stays on.
+func TestScrobbleSwitchOfAnotherMainSource(t *testing.T) {
+	a, src := otherMain(t)
+	src.ext.Scrobble = testmusic.Ext().Scrobble
+	a.settingsView.open, a.settingsView.tab = true, settingsAccount
+	tt := ui.NewTester(a.view, 1200, 800)
+	settle(tt)
+	// Its words stand at the left of the row, the switch at the right.
+	words, ok := tt.Find("计入other听歌记录")
+	if !ok {
+		t.Fatal("no switch")
+	}
+	for x := words.X + words.W; x < 1200 && !a.scrobbleOn(); x += 20 {
+		tt.ClickAt(x, words.Y+words.H)
+		tt.Frame()
+	}
+	settle(tt)
+	if !a.settings.ScrobbleTo["other"] || a.settings.Scrobble {
+		t.Fatalf("after the switch: other's %v, NetEase's %v", a.settings.ScrobbleTo, a.settings.Scrobble)
+	}
+}
