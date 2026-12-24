@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"golang.org/x/image/vector"
@@ -148,7 +149,8 @@ func (a *app) readTaskbarDark() {
 	} else {
 		a.thumbDark = mygo.Theme.IsDark()
 	}
-	if a.tray != nil {
+	// AppKit tints macOS's template itself; setting it again can feed back into appearance notifications.
+	if a.tray != nil && runtime.GOOS != "darwin" {
 		if err := a.tray.SetIcon(trayIcon(a.thumbDark)); err != nil {
 			log.Println("tray icon:", err)
 		}
